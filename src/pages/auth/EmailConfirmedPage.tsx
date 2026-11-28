@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { authLinkMessage, passwordLink, useAuthLink } from '@/lib/authCallback'
+import { authLinkMessage, githubCallback, passwordLink, useAuthLink } from '@/lib/authCallback'
 import { ROUTES } from '@/constants/routes'
+import { GithubCallbackPage } from './GithubCallbackPage'
 import { AuthCard } from './AuthCard'
 
 type Status = 'working' | 'confirmed' | 'error' | 'idle'
 
 /** Landing page for the signup confirmation redirect. */
-export const EmailConfirmedPage: React.FC = () => {
+const EmailConfirmation: React.FC = () => {
   const navigate = useNavigate()
   const authLink = useAuthLink()
   const [status, setStatus] = useState<Status>('working')
@@ -79,5 +80,7 @@ export const EmailConfirmedPage: React.FC = () => {
     </AuthCard>
   )
 }
+
+export const EmailConfirmedPage = () => githubCallback ? <GithubCallbackPage /> : <EmailConfirmation />
 
 export default EmailConfirmedPage

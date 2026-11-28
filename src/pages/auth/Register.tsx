@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input'
 import { ROUTES } from '@/constants/routes'
 import { emailIssue, strongPasswordIssue, validateName, validatePhone } from '@/utils/validation'
 import { AuthCard } from './AuthCard'
+import { GithubSignIn } from './GithubSignIn'
 
 export const Register: React.FC = () => {
   const navigate = useNavigate()
@@ -91,6 +92,7 @@ export const Register: React.FC = () => {
           <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading}>{loading ? 'Creating account...' : 'Create account'}</Button>
         </form>
       )}
+      {!message && <GithubSignIn disabled={loading} />}
       {!message && <p className="mt-6 text-center text-sm text-slate-500">Already a member? <Link to={ROUTES.LOGIN} className="font-semibold text-[#0504AA] hover:text-[#C9A227]">Sign in</Link></p>}
     </AuthCard>
   )

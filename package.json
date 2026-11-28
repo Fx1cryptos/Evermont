@@ -16,7 +16,7 @@
     "support:worker:build": "tsc -p tsconfig.support-worker.json",
     "support:worker": "node .support-worker/scripts/support-worker.js",
     "test:support": "node --test --test-concurrency=1 tests/support*.mjs",
-    "test:db": "node --test supabase/tests/support.test.mjs"
+    "test:db": "node --test supabase/tests/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.38.0",

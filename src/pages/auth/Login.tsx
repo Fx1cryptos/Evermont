@@ -8,6 +8,7 @@ import { ROUTES } from '@/constants/routes'
 import { getRememberMe, setRememberMe } from '@/lib/authStorage'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import { AuthCard } from './AuthCard'
+import { GithubSignIn } from './GithubSignIn'
 
 export const Login: React.FC = () => {
   const navigate = useNavigate()
@@ -60,6 +61,7 @@ export const Login: React.FC = () => {
         </div>
         <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading || !isSupabaseConfigured}>{loading ? 'Signing in...' : 'Sign in'}</Button>
       </form>
+      <GithubSignIn remember={remember} disabled={loading} />
       <p className="mt-6 text-center text-sm text-slate-500">New member? <Link to={ROUTES.REGISTER} className="font-semibold text-[#0504AA] hover:text-[#C9A227]">Create account</Link></p>
     </AuthCard>
   )

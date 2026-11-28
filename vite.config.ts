@@ -14,8 +14,13 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
     SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY,
   }, supabaseUrl)
 
+  const oauthOrigin = env.EVERMONT_GITHUB_OAUTH_ORIGIN?.trim() || ''
+  const githubOAuthOrigin = env.VERCEL_ENV === 'preview' &&
+    supabaseUrl === 'https://buwormipuvioeqowwseq.supabase.co' &&
+    /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(oauthOrigin) ? oauthOrigin : ''
+
   return {
-    // Only the two explicitly classified public values below enter browser code.
+    // Only the explicitly classified public values below enter browser code.
     envPrefix: [],
     plugins: [react()],
     ssr: { noExternal: ['react-helmet-async'] },
@@ -30,6 +35,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
       allowedHosts: true,
     },
     define: {
+      'import.meta.env.VITE_GITHUB_OAUTH_ORIGIN': JSON.stringify(githubOAuthOrigin),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
     },

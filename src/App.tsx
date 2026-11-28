@@ -74,7 +74,7 @@ export const AppRoutes: React.FC = () => (
     <Route path={ROUTES.REGISTER} element={<Auth title="Open an Account"><Register /></Auth>} />
     <Route path={ROUTES.FORGOT_PASSWORD} element={<Auth title="Forgot Password"><ForgotPasswordPage /></Auth>} />
     <Route path={ROUTES.RESET_PASSWORD} element={<Auth title="Reset Password"><ResetPasswordPage /></Auth>} />
-    <Route path="/auth/callback" element={<Auth title="Email confirmed"><EmailConfirmedPage /></Auth>} />
+    <Route path="/auth/callback" element={<Auth title="Member authentication"><EmailConfirmedPage /></Auth>} />
 
     <Route path={ROUTES.DASHBOARD} element={<Private title="Dashboard"><MemberDashboardPage /></Private>} />
     <Route path={ROUTES.ACCOUNTS} element={<Private title="My Accounts"><AccountsPage /></Private>} />

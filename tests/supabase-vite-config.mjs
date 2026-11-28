@@ -13,7 +13,7 @@ const keyFor = (ref, role = 'anon') => {
 
 test('Vite accepts the unprefixed public key without crossing environment boundaries', async () => {
   const names = ['VERCEL_ENV', 'STAGING_SUPABASE_PROJECT_REF', 'VITE_SUPABASE_URL', 'SUPABASE_URL',
-    'NEXT_PUBLIC_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY']
+    'NEXT_PUBLIC_SUPABASE_URL', 'EVERMONT_GITHUB_OAUTH_ORIGIN', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY']
   const saved = Object.fromEntries(names.map(name => [name, process.env[name]]))
   const configure = (environment, ref, key, extra = {}) => {
     Object.assign(process.env, Object.fromEntries(names.map(name => [name, ''])), {
@@ -29,8 +29,10 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
   }
 
   try {
-    const prod = await configure('production', productionRef, keyFor(productionRef))
+    const origin = 'https://approved-staging.vercel.app'
+    const prod = await configure('production', productionRef, keyFor(productionRef), { EVERMONT_GITHUB_OAUTH_ORIGIN: origin })
     assert.deepEqual(prod.config.define, {
+      'import.meta.env.VITE_GITHUB_OAUTH_ORIGIN': JSON.stringify(''),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(url(productionRef)),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(keyFor(productionRef)),
     })
@@ -44,6 +46,17 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
     const preview = { STAGING_SUPABASE_PROJECT_REF: stagingRef }
     const staging = await configure('preview', stagingRef, keyFor(stagingRef), preview)
     assert.equal(staging.config.define['import.meta.env.VITE_SUPABASE_URL'], JSON.stringify(url(stagingRef)))
+    assert.equal(staging.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(''))
+    const enabled = await configure('preview', stagingRef, keyFor(stagingRef), {
+      ...preview, EVERMONT_GITHUB_OAUTH_ORIGIN: origin,
+    })
+    assert.equal(enabled.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(origin))
+    for (const invalid of ['https://evermontcredit.online', origin + '/unexpected', 'http://approved-staging.vercel.app']) {
+      const rejected = await configure('preview', stagingRef, keyFor(stagingRef), {
+        ...preview, EVERMONT_GITHUB_OAUTH_ORIGIN: invalid,
+      })
+      assert.equal(rejected.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(''))
+    }
     await assert.rejects(configure('preview', stagingRef, keyFor(productionRef), preview), /other-project anon key/)
     await assert.rejects(configure('preview', productionRef, keyFor(productionRef), {
       STAGING_SUPABASE_PROJECT_REF: productionRef,
