@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { getRecoveryAuth, supabase } from '@/lib/supabase'
 import { authLinkMessage, passwordLink, useAuthLink } from '@/lib/authCallback'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -25,14 +25,31 @@ export const ResetPasswordPage: React.FC = () => {
 
   useEffect(() => {
     if (!passwordLink) { setStatus('missing'); return }
+    const link = passwordLink
     let active = true
-    void passwordLink.verify(supabase.auth).then(id => {
+    void Promise.resolve().then(() => link.verify(supabase.auth, getRecoveryAuth())).then(async id => {
+      const current = await supabase.auth.getSession()
+      if (current.error || !link.matchesSession(current.data.session?.access_token) || current.data.session?.user.id !== id) {
+        throw Error('Recovery session changed')
+      }
       if (active) { setRecipient(id); setStatus('ready') }
     }).catch(() => {
       if (active) { setError(authLinkMessage(authLink)); setStatus('error') }
     })
     return () => { active = false }
   }, [authLink])
+
+  useEffect(() => {
+    if (status !== 'ready' || !passwordLink) return
+    const link = passwordLink
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!link.matchesSession(session?.access_token)) {
+        setStatus(current => current === 'ready' ? 'error' : current)
+        setError('Your recovery session changed. Request a fresh link.')
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [status])
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -42,9 +59,19 @@ export const ResetPasswordPage: React.FC = () => {
     if (password !== confirm) { setError('Passwords do not match.'); return }
     try {
       setLoading(true)
+      const current = await supabase.auth.getSession()
+      if (status !== 'ready' || current.error || !passwordLink?.matchesSession(current.data.session?.access_token)) {
+        throw Error('Your recovery session changed. Request a fresh link.')
+      }
       const { data, error: identityError } = await supabase.auth.getUser()
       if (identityError || !recipient || data.user?.id !== recipient) throw Error('Your session changed. Request a fresh link.')
-      const { error: updateError } = await supabase.auth.updateUser({ password })
+      // The shared portal identity can change while this request is in flight.
+      // Send the write through the isolated client that verified this link.
+      const recovery = getRecoveryAuth()
+      const bound = await recovery.getSession()
+      if (bound.error || !passwordLink.matchesSession(bound.data.session?.access_token) ||
+          bound.data.session?.user.id !== recipient) throw Error('Your recovery session changed. Request a fresh link.')
+      const { error: updateError } = await recovery.updateUser({ password })
       if (updateError) {
         const code = updateError.code || ''
         if (code === 'over_request_rate_limit') throw new Error('Too many attempts. Please wait a moment and try again.')

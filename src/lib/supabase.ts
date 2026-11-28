@@ -63,3 +63,24 @@ export const supabase = createClient(
     },
   },
 )
+
+// Keep recovery PKCE separate from ordinary sign-in and email confirmation.
+// Only the verifier must survive opening an email in another tab. An exchange
+// cannot install a portal session until the recovery purpose has been checked.
+let recoveryAuth: typeof supabase.auth | undefined
+export function getRecoveryAuth() {
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) throw Error('Recovery unavailable')
+  if (recoveryAuth) return recoveryAuth
+  const memory = new Map<string, string>()
+  return recoveryAuth = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      flowType: 'pkce', storageKey: 'evermont-' + projectRefFromUrl(supabaseUrl) + '-recovery',
+      detectSessionInUrl: false, autoRefreshToken: false, persistSession: true,
+      storage: {
+        getItem: key => key.endsWith('-code-verifier') ? authStorage.getItem(key) : memory.get(key) ?? null,
+        setItem: (key, value) => { if (key.endsWith('-code-verifier')) authStorage.setItem(key, value); else memory.set(key, value) },
+        removeItem: key => { if (key.endsWith('-code-verifier')) authStorage.removeItem(key); else memory.delete(key) },
+      },
+    },
+  }).auth
+}
