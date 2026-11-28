@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { assistMember } from './assistant.js'
-import { sendSupportEmail, sendSupportReply } from './gmail.js'
+import { handoffAdminEmail, sendSupportEmail, sendSupportReply } from './gmail.js'
 
 type OutboxRow = {
   id: string
@@ -63,6 +63,31 @@ async function failJob(client: SupabaseClient, job: OutboxRow, error: unknown): 
   }
 }
 
+// This destination is a notification preference, never an authorization grant.
+export async function handoffCopy(client: SupabaseClient): Promise<string | undefined> {
+  const configuredId = process.env.SUPPORT_HANDOFF_ADMIN_USER_ID?.trim()
+  let id = configuredId
+  if (!id) {
+    // A profile is only a lookup hint. An absent/ambiguous profile must not
+    // interrupt the existing mailbox notification or confer access.
+    const profile = await client.from('profiles').select('id').ilike('email', handoffAdminEmail).maybeSingle()
+    if (profile.error || !profile.data?.id) return undefined
+    id = profile.data.id as string
+  }
+  const role = await client.from('admin_roles').select('role').eq('user_id', id).maybeSingle()
+  if (role.error || !['SUPER_ADMIN','ADMIN','SUPPORT'].includes(role.data?.role)) {
+    if (!configuredId) return undefined
+    throw new Error('Handoff recipient does not have support reply access')
+  }
+  const identity = await client.auth.admin.getUserById(id)
+  const user = identity.data.user
+  if (identity.error || user?.id !== id || !user.email_confirmed_at || user.email?.toLowerCase() !== handoffAdminEmail) {
+    if (!configuredId) return undefined
+    throw new Error('Handoff recipient identity could not be verified')
+  }
+  return user.email.toLowerCase()
+}
+
 export async function deliverSupportNotification(client: SupabaseClient, job: OutboxRow): Promise<boolean> {
   try {
     if (job.event_type === 'support_staff_alert' && job.conversation_id) {
@@ -81,7 +106,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
         subject: ticket.subject,
         priority: ticket.priority,
         status: ticket.status,
-      }, job.attempt_count > 1)
+      }, job.attempt_count > 1, alert === 'handoff' ? await handoffCopy(client) : undefined)
       await completeJob(client, job)
       return true
     }

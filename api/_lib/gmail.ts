@@ -202,6 +202,7 @@ export async function sendSupportReply(input: {
   return sendRawGmailMessage(context.accessToken, raw, input.threadId || undefined)
 }
 
+export const handoffAdminEmail = 'fxcrypto1invest@gmail.com'
 export const supportMailbox = 'evermontcreditunion@gmail.com'
 export function notificationReference(id: string) { return `<notice.${id}@evermontcredit.online>` }
 export function createRawMessage(content: SupportEmailContent, sender: string, recipient: string): string {
@@ -280,7 +281,7 @@ async function previousNotification(accessToken: string, sender: string, recipie
     return null
 }
 
-export async function sendSupportEmail(content: SupportEmailContent, retry = false): Promise<GmailSendResult> {
+export async function sendSupportEmail(content: SupportEmailContent, retry = false, handoffRecipient?: string): Promise<GmailSendResult> {
   const context = await getGmailContext()
   assertGmailSenderMatches(context)
   if (context.senderEmail !== supportMailbox || process.env.SUPPORT_NOTIFICATION_EMAIL?.trim().toLowerCase() !== supportMailbox) {
@@ -291,5 +292,10 @@ export async function sendSupportEmail(content: SupportEmailContent, retry = fal
     const previous = await previousNotification(context.accessToken,supportMailbox,supportMailbox,content.notificationId)
     if (previous) return previous
   }
-  return sendRawGmailMessage(context.accessToken,createRawMessage(content,supportMailbox,supportMailbox))
+  let message = createRawMessage(content,supportMailbox,supportMailbox)
+  if (handoffRecipient) {
+    if (content.alert !== 'handoff' || handoffRecipient !== handoffAdminEmail) throw new Error('Invalid handoff notification destination')
+    message = 'Bcc: ' + handoffRecipient + '\r\n' + message
+  }
+  return sendRawGmailMessage(context.accessToken,message)
 }

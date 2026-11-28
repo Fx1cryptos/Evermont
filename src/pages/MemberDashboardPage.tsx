@@ -51,21 +51,21 @@ function DemoAccounts({ memberId, accounts, hidden }: { memberId: string; accoun
     ['dashboard-demo-accounts', memberId],
     () => transactionService.getDemoAccountHistories(memberId),
   )
-  if (error) return <p role="alert" className="private-surface p-4 text-sm">Demo activity could not be loaded.{' '}
-    <button type="button" className="font-semibold underline" onClick={() => void mutate()}>Retry demo activity</button>
+  if (error) return <p role="alert" className="private-surface p-4 text-sm">Illustrative activity could not be loaded.{' '}
+    <button type="button" className="font-semibold underline" onClick={() => void mutate()}>Retry activity</button>
   </p>
-  if (isLoading) return <p role="status" className="text-sm text-slate-600">Checking for demo activity…</p>
+  if (isLoading) return <p role="status" className="text-sm text-slate-600">Checking for illustrative activity…</p>
   return data?.map(({ accountId, balance, entries }) => {
     const account = accounts.find(account => account.id === accountId)
     if (!account || account.userId !== memberId) return null
     const money = (value: string | null) => hidden ? '••••••' : activityMoney(value ?? '0', account.currency)
     return (
       <section key={accountId} className="private-surface p-4 sm:p-6">
-        <p className="private-overline">Demo account · {account.accountType}{account.accountNumber?.length > 4 ? ` · ••••${account.accountNumber.slice(-4)}` : null}</p>
-        <h2 className="private-heading">Simulated balance</h2>
+        <p className="private-overline">Illustrative ledger · {account.accountType}{account.accountNumber?.length > 4 ? ` · ••••${account.accountNumber.slice(-4)}` : null}</p>
+        <h2 className="private-heading">Illustrative balance</h2>
         <p className="mt-2 break-words text-2xl font-semibold tabular-nums text-[#07142D]">{money(balance)}</p>
-        <p className="mt-1 text-sm text-slate-600">Synthetic activity only. This balance is not available to spend or transfer.</p>
-        <h3 className="mt-5 font-semibold">Demo transactions ({entries.length})</h3>
+        <p className="mt-1 text-sm text-slate-600">Sample entries only. This is not money in your account and cannot be spent or transferred.</p>
+        <h3 className="mt-5 font-semibold">Sample entries ({entries.length})</h3>
         <p className="text-xs text-slate-600">Oldest first</p>
         <ol className="mt-2 divide-y divide-slate-200">
           {entries.map(entry => (
@@ -77,7 +77,7 @@ function DemoAccounts({ memberId, accounts, hidden }: { memberId: string; accoun
               <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums sm:grid-cols-3">
                 <div><dt className="text-slate-600">Debit</dt><dd className="break-words">{money(entry.debit)}</dd></div>
                 <div><dt className="text-slate-600">Credit</dt><dd className="break-words">{money(entry.credit)}</dd></div>
-                <div><dt className="text-slate-600">Running demo balance</dt><dd className="break-words font-semibold">{money(entry.runningBalance)}</dd></div>
+                <div><dt className="text-slate-600">Running illustrative balance</dt><dd className="break-words font-semibold">{money(entry.runningBalance)}</dd></div>
               </dl>
             </li>
           ))}
@@ -162,7 +162,7 @@ export const MemberDashboardPage: React.FC = () => {
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
         <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Your portfolio</h2>
-        <p className="mt-2 text-sm text-blue-100">Recorded account balances · excluding simulated funds</p>
+        <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
         {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null || a.balance === '' || !Number.isFinite(Number(a.balance))) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
         <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">

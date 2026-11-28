@@ -96,7 +96,10 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         : 'Handoff could not be confirmed. You can still send a message to the team.',
     )
     setBusy(false)
-    if (ok) void mutate().catch(() => undefined)
+    if (ok) {
+      void mutate().catch(() => undefined)
+      void memberAction(id, 'notify')
+    }
   }
   return (
     <PortalShell title={data?.conversation.subject || 'Conversation'} eyebrow="Private correspondence">

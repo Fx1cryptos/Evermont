@@ -39,7 +39,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
         const { count, error } = await client.from('support_messages').select('id',{count:'exact',head:true})
           .eq('sender_role','member').eq('read_by_support',false).eq('is_internal',false)
         if (error || count === null) throw new Error('Unread count unavailable')
-        response.status(200).json({ unread: count })
+        const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
+          .eq('human_requested',true).eq('status','pending_support').is('assigned_to',null)
+        if (handoffs.error || handoffs.count === null) throw new Error('Handoff count unavailable')
+        response.status(200).json({ unread: count, waiting: handoffs.count })
         return
       }
       const id = getQueryString(request, 'id')
@@ -172,7 +175,16 @@ export default async function handler(request: RequestLike, response: ResponseLi
           response.status(200).json({read:true,readMessageIds:(receipts ?? []).map(row=>row.id)}); return
         }
         console.info({event:'support.member.notification_requested'})
-        const [result] = await Promise.all([processConversationNotification(client, conversationId), assistMember(client, conversationId,user.id)])
+        await assistMember(client, conversationId,user.id).catch(() => false)
+        // A handoff can queue a member notification and a staff alert. Use the
+        // existing atomic scoped claim; leave further jobs durable for retry.
+        const result = { sent: 0, failed: 0 }
+        for (let n = 0; n < 3; n++) {
+          const next = await processConversationNotification(client, conversationId)
+          result.sent += next.sent
+          result.failed += next.failed
+          if (!next.sent && !next.failed) break
+        }
         response.status(202).json({ result })
         return
       }

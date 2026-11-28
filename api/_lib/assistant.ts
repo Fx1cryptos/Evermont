@@ -6,7 +6,6 @@ const human = 'A member support agent can review this question.'
 export async function approvedAnswer(messages: string[], articles: Article[]): Promise<string | null> {
   const key = process.env.GEMINI_API_KEY
   const model = process.env.GEMINI_MODEL
-  if (!key || !model || !/^gemini-[a-z0-9.-]+$/.test(model)) return null
   // Treat stored article data as input too; malformed rows never reach Gemini or a member.
   articles = articles.filter(a => a && typeof a.topic === 'string' && a.topic !== 'human' &&
     /^[a-z][a-z0-9_-]{0,39}$/.test(a.topic) && typeof a.keywords === 'string' && a.keywords.trim() &&
@@ -21,6 +20,12 @@ export async function approvedAnswer(messages: string[], articles: Article[]): P
   const topics = current.length || !followup ? current : signals[signals.length - 2] ?? []
   const candidates = articles.filter(a => topics.includes(a.topic)).slice(0,8)
   if (!candidates.length) return human
+  // The portal's suggested questions and other plain navigation requests can
+  // be answered from a single published reference even during a provider outage.
+  const navigation = /^(?:where (?:is|are|can i (?:find|view|see|check))|how (?:do|can) i (?:find|view|see|check|open|access)) (?:my |the )?(?:statements?|activation|profile|cards?|beneficiaries|transactions?|transaction history|security settings)[?.! ]*$/i
+  const fallback = candidates.length === 1 && (navigation.test(latest.trim()) ||
+    (followup && navigation.test((messages[messages.length - 2] || '').trim()))) ? candidates[0].answer : null
+  if (!key || !model || !/^gemini-[a-z0-9.-]+$/.test(model)) return fallback
   try {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -49,11 +54,11 @@ export async function approvedAnswer(messages: string[], articles: Article[]): P
         signal: AbortSignal.timeout(6000),
       },
     )
-    if (!response.ok) return null
+    if (!response.ok) return fallback
     const answer = (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim()
     return candidates.find(a => a.topic === answer)?.answer ?? human
   } catch {
-    return null
+    return fallback
   }
 }
 
@@ -93,7 +98,6 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     if (result.error) throw new Error('Could not persist support handling')
     return result.data === true && body !== null
   }
-  if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) return finish(null)
   const articles = await client.from('support_knowledge_articles').select('topic,keywords,answer')
     .eq('published',true).order('topic')
   // This read-only support tool uses the conversation already verified against the JWT owner.

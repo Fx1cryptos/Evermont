@@ -21,4 +21,4 @@ export function activityDate(value: string) {
   }) : 'Date unavailable'
 }
 
-export const activityDisclosure = 'This activity includes demonstration records for illustration. They do not represent real money movement.'
+export const activityDisclosure = 'This activity includes illustrative entries. They do not represent real money movement.'

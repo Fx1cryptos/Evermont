@@ -658,6 +658,7 @@ test('missing Gemini configuration requests human support for the owned active t
     }
     if(url.pathname.endsWith('/support_conversations')) return json([{id:ticket,human_requested:false,status:'open',assigned_to:null}])
     if(url.pathname.endsWith('/support_messages')) return json([{id:notice,sender_role:'member',body:'Help'}])
+    if(url.pathname.endsWith('/support_knowledge_articles')) return json([])
     throw Error('Unexpected request')
   }
   assert.equal(await assistMember(client,ticket,member),false)
@@ -752,6 +753,11 @@ test('dashboard unread total requires an authorized inbox viewer and excludes in
   transport=async (url,opt)=>{
     if(url.pathname.endsWith('/auth/v1/user')) return json({id:member})
     if(url.pathname.endsWith('/admin_roles')) return json(authorized?[{role:'OPERATIONS'}]:[])
+    if(url.pathname.endsWith('/support_conversations')) {
+      assert.equal(opt.method,'HEAD')
+      for (const [field,value] of Object.entries({human_requested:'eq.true',status:'eq.pending_support',assigned_to:'is.null'})) assert.equal(url.searchParams.get(field),value)
+      return new Response(null,{headers:{'content-range':'0-0/2'}})
+    }
     assert.ok(url.pathname.endsWith('/support_messages'))
     assert.equal(opt.method,'HEAD')
     for(const [field,value] of Object.entries({sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false'}))
@@ -766,7 +772,7 @@ test('dashboard unread total requires an authorized inbox viewer and excludes in
   }
   assert.equal((await get()).code,403); assert.equal(reads,0)
   authorized=true
-  assert.deepEqual((await get()).body,{unread:7}); assert.equal(reads,1)
+  assert.deepEqual((await get()).body,{unread:7,waiting:2}); assert.equal(reads,1)
 })
 
 test('staff alerts retry temporary Gmail failures and reconcile an accepted send without duplicating it', async () => {
@@ -776,10 +782,13 @@ test('staff alerts retry temporary Gmail failures and reconcile an accepted send
   env('GMAIL_FROM_EMAIL', supportMailbox)
   env('SUPPORT_NOTIFICATION_EMAIL', supportMailbox)
 
+  env('SUPPORT_HANDOFF_ADMIN_USER_ID', member)
   let accepted = false
   const bodies = []
   const writes = []
   transport = async (url, opt) => {
+    if (url.pathname.endsWith('/admin_roles')) return json([{role:'ADMIN'}])
+    if (url.pathname.endsWith('/admin/users/'+member)) return json({id:member,email:'fxcrypto1invest@gmail.com',email_confirmed_at:'2026-01-01'})
     if (url.hostname === 'oauth2.googleapis.com') return json({ access_token: 'fixture' })
     if (url.pathname.endsWith('/profile')) return json({ emailAddress: supportMailbox })
     if (url.pathname.endsWith('/users/me/messages')) {
@@ -789,6 +798,7 @@ test('staff alerts retry temporary Gmail failures and reconcile an accepted send
     if (url.pathname.endsWith('/send')) {
       const mime = Buffer.from(JSON.parse(opt.body).raw, 'base64url').toString()
       assert.ok(mime.includes('To: ' + supportMailbox))
+      assert.match(mime,/^Bcc: fxcrypto1invest@gmail\.com\r?$/m)
       bodies.push(Buffer.from(mime.split('\r\n\r\n')[1], 'base64').toString())
       if (bodies.length === 1) return json({}, 503)
       accepted = true
@@ -1021,4 +1031,46 @@ test('legacy and current receipt requests acknowledge only visible replies in th
   owner = 'other'
   assert.equal((await mark('messageIds')).code,403)
   assert.equal(writes,2)
+})
+
+
+test('published navigation answers survive provider downtime; ambiguous or personal requests go to staff', async () => {
+  const {approvedAnswer} = await load('/api/_lib/assistant.ts')
+  const article = {topic:'statements',keywords:'statement',answer:'Open Statements to view available documents.'}
+  env('GEMINI_API_KEY','')
+  transport = async () => { throw Error('Unexpected provider request') }
+  assert.equal(await approvedAnswer(['Where can I find statements?'],[article]),article.answer)
+  assert.equal(await approvedAnswer(['Where can I find statements?', 'tell me more'],[article]),article.answer)
+  assert.equal(await approvedAnswer(['Where can I find statements?'],[article,{...article,topic:'billing'}]),null)
+  assert.match(await approvedAnswer(['My statement has a fraudulent payment'],[article]),/agent/)
+  env('GEMINI_API_KEY','fixture'); env('GEMINI_MODEL','gemini-fixture')
+  transport=async()=>json({},503)
+  assert.equal(await approvedAnswer(['Where can I find statements?'],[article]),article.answer)
+})
+
+test('handoff email requires both the configured administrator role and the confirmed Auth identity', async () => {
+  const {handoffCopy}=await load('/api/_lib/notifications.ts')
+  env('SUPPORT_HANDOFF_ADMIN_USER_ID',member)
+  const address='fxcrypto1invest@gmail.com'
+  let role='ADMIN', email=address, confirmed=true
+  transport=async url=>{
+    if(url.pathname.endsWith('/profiles')) {
+      assert.equal(url.searchParams.get('email'),'ilike.'+address)
+      return json([{id:member}])
+    }
+    if(url.pathname.endsWith('/admin_roles')) {
+      assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+      return json([{role}])
+    }
+    assert.ok(url.pathname.endsWith('/admin/users/'+member))
+    return json({id:member,email,email_confirmed_at:confirmed?'2026-01-01':null})
+  }
+  assert.equal(await handoffCopy(client),address)
+  role='READ_ONLY'; await assert.rejects(handoffCopy(client),/reply access/)
+  role='ADMIN'; confirmed=false; await assert.rejects(handoffCopy(client),/verified/)
+  confirmed=true; email='other@example.invalid'; await assert.rejects(handoffCopy(client),/verified/)
+  env('SUPPORT_HANDOFF_ADMIN_USER_ID','')
+  assert.equal(await handoffCopy(client),undefined)
+  email=address; assert.equal(await handoffCopy(client),address)
+  role='READ_ONLY'; assert.equal(await handoffCopy(client),undefined)
 })
