@@ -139,6 +139,7 @@ test('Gemini only receives topic labels and returns approved content; provider f
   let sensitiveCalls = 0
   transport = async () => { sensitiveCalls++; return json({}) }
   assert.match(await approvedAnswer(['Unauthorized transaction on my statement'], articles), /agent/)
+  assert.match(await approvedAnswer(['My private key for activation'], articles), /agent/)
   assert.equal(sensitiveCalls, 0)
   transport = async () => json({ candidates: [{ content: { parts: [{ text: 'fabricated balance' }] } }] })
   assert.match(await approvedAnswer(['balance'],articles), /agent/)
@@ -163,7 +164,7 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
     }
     return json([{ id: ticket, user_id: owner }])
   }
-  async function run() {
+  async function run(action = 'handoff') {
     const res = {
       status(n) {
         this.code = n
@@ -176,7 +177,7 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
       {
         method: 'POST',
         headers: { authorization: 'Bearer fixture' },
-        body: { action: 'handoff', conversationId: ticket },
+        body: { action, conversationId: ticket },
       },
       res,
     )
@@ -185,6 +186,7 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
   assert.equal(await run(), 200)
   owner = 'other'
   assert.equal(await run(), 403)
+  assert.equal(await run('assistant'), 403)
   assert.equal(updates, 1)
 })
 test('outbox sends minimal notification; import requires mailbox, role, direct reference, SENT label and explicit publication', async () => {
@@ -922,7 +924,7 @@ test('Preview browser build and privileged API/worker clients require the same i
  const {resolveSupabaseUrl,resolveSupabaseAnonKey}=await load('/shared/supabasePublicConfig.ts')
  const {getSupabaseAdmin}=await load('/api/_lib/support.ts')
  const quote=(await load('/api/activation-quote.ts')).default
- const stage='evermontisolatedtest', prod='gdodqiwjcezdznzroupw'
+ const stage='buwormipuvioeqowwseq', prod='gdodqiwjcezdznzroupw'
  const url=ref=>'https://'+ref+'.supabase.co'
  const anon=ref=>'eyJ0.'+Buffer.from(JSON.stringify({role:'anon',ref})).toString('base64url')+'.synthetic'
  const good={VERCEL_ENV:'preview',STAGING_SUPABASE_PROJECT_REF:stage,VITE_SUPABASE_URL:url(stage),
@@ -939,6 +941,7 @@ test('Preview browser build and privileged API/worker clients require the same i
  for(const change of [
    {VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod),NEXT_PUBLIC_SUPABASE_URL:url(prod)},
    {STAGING_SUPABASE_PROJECT_REF:prod,VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod),NEXT_PUBLIC_SUPABASE_URL:url(prod)},
+   {STAGING_SUPABASE_PROJECT_REF:'other',VITE_SUPABASE_URL:url('other'),SUPABASE_URL:url('other'),NEXT_PUBLIC_SUPABASE_URL:url('other')},
    {STAGING_SUPABASE_PROJECT_REF:undefined},{STAGING_SUPABASE_PROJECT_REF:''},{STAGING_SUPABASE_PROJECT_REF:'anotherproject'},
    {VITE_SUPABASE_URL:undefined},{SUPABASE_URL:undefined},{VITE_SUPABASE_URL:url(prod)},
    {SUPABASE_URL:url('anotherproject')},{NEXT_PUBLIC_SUPABASE_URL:url(prod)},
@@ -961,6 +964,8 @@ test('Preview browser build and privileged API/worker clients require the same i
  transport=async u=>{assert.equal(u.origin,url(stage));return json({message:'No session'},401)}
  assert.equal(await requestQuote(),401) // reached fixture Auth on staging
  const production={VERCEL_ENV:'production',VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod)}
+ bind({...good,VERCEL_ENV:'production'})
+ assert.throws(()=>getSupabaseAdmin(),/Production Supabase target/)
  assert.equal(resolveSupabaseUrl(production,true),url(prod))
  assert.throws(()=>resolveSupabaseUrl({...production,VITE_SUPABASE_URL:url(stage)},true))
 })
@@ -980,4 +985,40 @@ test('worker recovery distinguishes failed database reads from skipped support t
     }
     assert.equal(await recoverExpiredSupportTurns(client), status === 200)
   }
+})
+
+test('legacy and current receipt requests acknowledge only visible replies in the verified member ticket', async () => {
+  const { default: handler } = await load('/api/support.ts')
+  env('SUPABASE_URL', origin)
+  env('SUPABASE_SERVICE_ROLE_KEY', 'fixture')
+  delete process.env.VERCEL_ENV
+  delete process.env.STAGING_SUPABASE_PROJECT_REF
+  delete process.env.VITE_SUPABASE_URL
+  let owner = member, writes = 0
+  transport = async (url, opt) => {
+    if (url.pathname.endsWith('/user')) return json({ id: member })
+    if (url.pathname.endsWith('/admin_roles')) return json([])
+    if (url.pathname.endsWith('/support_conversations')) return json([{ id: ticket, user_id: owner }])
+    assert.equal(opt.method, 'PATCH')
+    assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
+    assert.equal(url.searchParams.get('is_internal'), 'eq.false')
+    assert.equal(url.searchParams.get('sender_role'), 'in.(support,system)')
+    assert.equal(url.searchParams.get('id'), 'in.(' + notice + ')')
+    writes++
+    return json([{ id: notice }])
+  }
+  const mark = async field => {
+    const res = {status(n){this.code=n;return this},json(value){this.body=value},setHeader(){}}
+    await handler({method:'POST',headers:{authorization:'Bearer fixture'},
+      body:{action:'read',conversationId:ticket,[field]:[notice]}},res)
+    return res
+  }
+  for (const field of ['ids','messageIds']) {
+    const result = await mark(field)
+    assert.equal(result.code,200)
+    assert.deepEqual(result.body.readMessageIds,[notice])
+  }
+  owner = 'other'
+  assert.equal((await mark('messageIds')).code,403)
+  assert.equal(writes,2)
 })

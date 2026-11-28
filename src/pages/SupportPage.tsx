@@ -2,7 +2,7 @@ import { complaintCategories, complaintSubject, type ComplaintCategory } from '.
 import React, { useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
-import { MessageCircle, Plus } from 'lucide-react'
+import { MessageCircle, Headphones } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
@@ -22,12 +22,12 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const sending = useRef(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<ComplaintCategory>('General Enquiry')
-  const [human, setHuman] = useState(true)
+  const [params] = useSearchParams()
+  const [human, setHuman] = useState(params.get("chat") !== "ai")
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [creating, setCreating] = useState(false)
-  const [params] = useSearchParams()
-  const [showForm, setShowForm] = useState(params.get("chat") === "1")
+  const [showForm, setShowForm] = useState(["ai", "1"].includes(params.get("chat") ?? ""))
   const [error, setError] = useState('')
   const inbox = useSWR(
     user ? ['support-list', user.id] : null,
@@ -42,9 +42,9 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (sending.current || creating || !user || !subject.trim() || !body.trim()) return
+    if (sending.current || creating || !user || (human && !subject.trim()) || !body.trim()) return
     sending.current = true
-    const title = human ? complaintSubject(category, subject) : 'Question: ' + subject.trim()
+    const title = human ? complaintSubject(category, subject) : 'Question: Portal guidance'
     const draft = JSON.stringify([user.id, title, body])
     setCreating(true)
     setError('')
@@ -55,7 +55,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       if (result.error || typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
     } catch {
-      setError('Delivery could not be confirmed. Your draft is here; retry Send to Support.')
+      setError('Delivery could not be confirmed. Your draft is here. Please try sending again.')
     } finally {
       sending.current = false
       setCreating(false)
@@ -68,28 +68,26 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           <strong className="mb-2 block text-2xl font-semibold text-white">Your private inbox</strong>Ask a
           question, follow a request, or reach your member support team.
         </p>
-        <button
-          type="button"
-          onClick={() => setShowForm(!showForm)}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 py-3 text-sm font-semibold text-white shadow-sm"
-        >
-          <Plus className="size-4" />
-          Chat with EVERMONT Support
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={creating} aria-pressed={showForm && human} onClick={() => { setHuman(true); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0504AA]"><Headphones size={16} /> Chat with EVERMONT Support</button>
+          <button type="button" disabled={creating} aria-pressed={showForm && !human} onClick={() => { setHuman(false); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl border border-[#C9A227] px-4 py-3 text-sm font-semibold"><MessageCircle size={16} /> Ask EVERMONT AI</button>
+        </div>
       </div>
       {showForm && (
         <form
           onSubmit={create}
           className="mt-6 rounded-2xl border border-[#C9A227]/50 bg-white p-6 shadow-sm"
         >
-          <h2 className="text-lg font-semibold text-[#0504AA]">Ask EVERMONT Support</h2><label><input type="checkbox" checked={human} disabled={creating} onChange={e=>setHuman(e.target.checked)} /> Send directly to a human agent</label>
+          <h2 className="private-heading">{human ? 'Message a support agent' : 'Ask EVERMONT AI'}</h2>
+          <p className="mt-1 text-sm text-slate-600">{human ? 'Your message goes directly to the member support inbox.' : 'Get guidance on using the member portal. For account balances, disputed payments or personal issues, contact a support agent.'}</p>
+          {!human && <div className="mt-4 flex flex-wrap gap-2">{['Where can I find statements?', 'How do I check activation?'].map(prompt => <button type="button" key={prompt} disabled={creating} onClick={() => setBody(prompt)} className="rounded-full border px-3 py-2 text-sm text-[#0504AA]">{prompt}</button>)}</div>}
           <div className="mt-4 grid gap-4">
             {human && <label>Complaint category
               <select value={category} disabled={creating} onChange={e => setCategory(e.target.value as ComplaintCategory)} className="block w-full rounded-xl border p-3">
                 {complaintCategories.map(item => <option key={item}>{item}</option>)}
               </select>
             </label>}
-            <input
+            {human && <input
               disabled={creating}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
@@ -98,7 +96,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               placeholder="Subject"
               aria-label="Subject"
               className="rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-[#0504AA]"
-            />
+            />}
             <textarea
               disabled={creating}
               value={body}
@@ -111,10 +109,10 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               className="rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-[#0504AA]"
             />
             <button
-              disabled={creating || !subject.trim() || !body.trim()}
+              disabled={creating || (human && !subject.trim()) || !body.trim()}
               className="w-fit rounded-xl bg-[#0504AA] px-5 py-3 font-semibold text-white disabled:opacity-60"
             >
-              {creating ? 'Starting...' : 'Send to Support'}
+              {creating ? 'Sending…' : human ? 'Send to Support' : 'Send to EVERMONT AI'}
             </button>
           </div>
         </form>

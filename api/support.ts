@@ -131,7 +131,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const body = bodyRecord(request.body)
       const action = getString(body?.action, 20)
       const conversationId = getString(body?.conversationId, 36)
-      if (!['notify','handoff','read'].includes(action || '') && !canManageSupport(user)) {
+      if (!['notify','handoff','read','assistant'].includes(action || '') && !canManageSupport(user)) {
         response.status(403).json({ error: 'You do not have permission to respond to support tickets.' })
         return
       }
@@ -148,9 +148,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
 
-      if (['notify','handoff','read'].includes(action || '')) {
+      if (['notify','handoff','read','assistant'].includes(action || '')) {
         if (conversation.user_id !== user.id) {
           response.status(403).json({ error: 'You cannot process notifications for another member.' })
+          return
+        }
+        if (action === 'assistant') {
+          const answered = await assistMember(client, conversationId, user.id)
+          response.status(200).json({ answered })
           return
         }
         if (action === 'handoff') {
@@ -160,11 +165,11 @@ export default async function handler(request: RequestLike, response: ResponseLi
           return
         }
         if (action === 'read') {
-          const ids = body?.ids
-          if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => typeof id !== 'string' || !UUID_PATTERN.test(id))) { response.status(400).json({error:'Invalid receipts.'}); return }
-          const {error} = await client.from('support_messages').update({read_by_member:true}).eq('conversation_id',conversationId).eq('is_internal',false).in('sender_role',['support','system']).in('id',ids)
+          const ids = body?.ids ?? body?.messageIds
+          if (!Array.isArray(ids) || !ids.length || ids.length > (body?.ids ? 100 : 500) || ids.some(id => typeof id !== 'string' || !UUID_PATTERN.test(id))) { response.status(400).json({error:'Invalid receipts.'}); return }
+          const {data: receipts,error} = await client.from('support_messages').update({read_by_member:true}).eq('conversation_id',conversationId).eq('is_internal',false).in('sender_role',['support','system']).in('id',ids).select('id')
           if (error) throw error
-          response.status(200).json({read:true}); return
+          response.status(200).json({read:true,readMessageIds:(receipts ?? []).map(row=>row.id)}); return
         }
         console.info({event:'support.member.notification_requested'})
         const [result] = await Promise.all([processConversationNotification(client, conversationId), assistMember(client, conversationId,user.id)])
@@ -183,7 +188,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           if (note.error) {response.status(503).json({error:'Internal notes are not available.'}); return}
           response.status(201).json({message:{id:note.data}}); return
         }
-        const requestId = body?.requestId
+        const requestId = body?.requestId ?? body?.messageId
         if (typeof requestId !== 'string' || !UUID_PATTERN.test(requestId)) {
           response.status(400).json({error:'A reply request ID is required.'}); return
         }

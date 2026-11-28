@@ -26,7 +26,7 @@ const viewRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'OPERATIONS', 'S
 const manageRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'SUPPORT'])
 
 export function getSupabaseAdmin(): SupabaseClient {
-  const url = requiresStagingTarget(process.env)
+  const url = (requiresStagingTarget(process.env) || process.env.VERCEL_ENV === 'production')
     ? resolveSupabaseUrl(process.env)
     : process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY

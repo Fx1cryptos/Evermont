@@ -72,3 +72,9 @@ textarea:focus {
   nav[aria-label="Mobile member navigation"] { animation: member-drawer-in .16s ease-out; }
   @keyframes member-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 }
+
+.member-drawer { position: fixed; inset: 0 auto 0 0; margin: 0; height: 100dvh; max-height: none; padding: 0; border: 0; background: transparent; }
+.member-drawer::backdrop { background: rgb(7 20 45 / 58%); }
+.private-shell { background: linear-gradient(145deg, #f4f5fa, #faf9f5); }
+.private-shell a[aria-current="page"] { box-shadow: inset 3px 0 #c9a227; }
+.private-shell .account-tile { border-top: 2px solid #0504aa; background: linear-gradient(135deg, white 65%, #f3f4fc); }

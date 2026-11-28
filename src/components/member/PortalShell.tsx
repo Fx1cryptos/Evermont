@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, ShieldCheck, UserRound, WalletCards, X, Home, Landmark, Smartphone } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, ShieldCheck, UserRound, WalletCards, X, Home } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
 import { LOGO_PATH, SITE_NAME, SITE_POSITIONING, SITE_TAGLINE, SITE_TAGLINE_SECOND, SITE_URL, SUPPORT_EMAIL } from '@/config/site'
@@ -8,20 +8,18 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useNotifications } from '@/hooks/useNotifications'
 
 const groups = [
-  { label: 'Main', items: [
+  { label: 'Portfolio', items: [
     { label: 'Overview', to: ROUTES.DASHBOARD, icon: LayoutDashboard },
     { label: 'My Accounts', to: ROUTES.ACCOUNTS, icon: WalletCards },
   ] },
   { label: 'Banking', items: [
     { label: 'Transfers & Payments', to: '/services/ach', icon: Send },
-    { label: 'Wire Transfers', to: '/services/wire', icon: Landmark },
-    { label: 'Check Deposits', to: '/services/check-deposit', icon: Smartphone },
     { label: 'Beneficiaries', to: ROUTES.BENEFICIARIES, icon: UserRound },
     { label: 'Transaction History', to: ROUTES.TRANSACTIONS, icon: Receipt },
     { label: 'Statements', to: '/statements', icon: FileText },
     { label: 'Cards', to: '/services/virtual-card', icon: CreditCard },
   ] },
-  { label: 'Account management', items: [
+  { label: 'Membership', items: [
     { label: 'Notifications', to: '/alerts', icon: Bell },
     { label: 'Activation', to: ROUTES.ACTIVATION, icon: ShieldCheck },
     { label: 'Profile & Security', to: ROUTES.PROFILE, icon: UserRound },
@@ -39,31 +37,49 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const drawer = useRef<HTMLDialogElement>(null)
+  const profileMenu = useRef<HTMLDetailsElement>(null)
   const handleSignOut = async () => { try { await signOut(); navigate(ROUTES.LOGIN, { replace: true }) } catch { /* AuthContext retains the error. */ } }
   const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Member'
 
   useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    const dialog = drawer.current
+    if (!open || !dialog) return
+    dialog.showModal()
+    const screen = window.matchMedia('(min-width: 1024px)')
+    const closeOnDesktop = () => { if (screen.matches) setOpen(false) }
+    screen.addEventListener('change', closeOnDesktop)
+    return () => { screen.removeEventListener('change', closeOnDesktop); dialog.close() }
   }, [open])
+
+  useEffect(() => {
+    if (profileMenu.current) profileMenu.current.open = false
+    setOpen(false)
+  }, [location.pathname, location.search])
 
   const brand = (onNavigate?: () => void) => (
     <Link to={ROUTES.DASHBOARD} onClick={onNavigate} className="flex min-w-0 items-center gap-3" aria-label={`${SITE_NAME} member dashboard`}>
       <img src={LOGO_PATH} alt="" width={42} height={42} className="size-10 shrink-0 rounded-xl object-contain" />
-      <span className="min-w-0"><strong className="block truncate text-sm tracking-tight text-[#07142D]">EVERMONT</strong><small className="block truncate text-[9px] font-bold uppercase tracking-[.13em] text-[#C9A227]">{SITE_POSITIONING}</small></span>
+      <span className="min-w-0"><strong className="block truncate text-sm tracking-tight text-[#07142D]">EVERMONT</strong><small className="block truncate text-[9px] font-bold uppercase tracking-[.13em] text-[#786017]">{SITE_POSITIONING}</small></span>
     </Link>
   )
 
   const linkGroups = (onNavigate?: () => void) => groups.map(group => (
     <div key={group.label}>
-      <p className="mb-1 mt-5 px-3 text-[10px] font-bold uppercase tracking-[.17em] text-slate-400">{group.label}</p>
-      <div className="grid gap-0.5">{group.items.map(({ label, to, icon: Icon }) => <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</NavLink>)}</div>
+      <p className="mb-1 mt-5 px-3 text-[10px] font-bold uppercase tracking-[.17em] text-slate-600">{group.label}</p>
+      <div className="grid gap-0.5">{group.items.map(({ label, to, icon: Icon }) => label === 'Transfers & Payments' ? (
+        <details key={to} open={['/services/ach','/services/wire','/services/transfer','/services/bill-pay','/services/check-deposit','/services/mobile-deposit'].includes(location.pathname) || undefined}>
+          <summary className="cursor-pointer rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-100"><Icon className="mr-2 inline size-4" />{label}</summary>
+          <div className="ml-5 grid border-l border-slate-200 pl-2">{[
+            ['ACH payments',to], ['Transfers','/services/transfer'], ['Wire transfers','/services/wire'], ['Pay bills','/services/bill-pay'], ['Check deposits','/services/check-deposit'], ['Mobile deposits','/services/mobile-deposit']
+          ].map(([name,path]) => <NavLink key={path} to={path} className={navClass} onClick={onNavigate}>{name}</NavLink>)}</div>
+        </details>
+      ) : <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</NavLink>)}</div>
     </div>
   ))
 
   return <div className="private-shell min-h-screen bg-[#f4f4f1] text-[#07142D]">
+    <a href="#member-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to member content</a>
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-slate-200/80 bg-white px-4 pb-4 pt-5 lg:flex">
       {brand()}
       <div className="mt-5 rounded-xl private-hero px-3.5 py-3 text-white"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#C9A227]">Member portal</p><p className="mt-1 text-xs font-medium leading-5 text-white/85">{SITE_TAGLINE}</p></div>
@@ -78,28 +94,28 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
       </div>
     </aside>
 
-    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur lg:ml-[264px]">
+    <header className="relative z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur lg:ml-[264px]">
       <div className="flex min-h-[68px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-slate-200 p-2 text-[#07142D] lg:hidden" aria-label="Open member navigation" aria-expanded={open}><Menu className="size-5" /></button>
           <Link to={ROUTES.DASHBOARD} className="lg:hidden" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
-          <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#C9A227]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
+          <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to="/alerts" className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0504AA]" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span><details className="relative"><summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#07142D] text-sm font-bold text-white" aria-label="Member profile menu">{displayName.charAt(0).toUpperCase()}</summary><div className="private-surface absolute right-0 mt-2 grid w-48 p-2 text-sm"><Link className="p-3" to={ROUTES.PROFILE}>My profile</Link><Link className="p-3" to={ROUTES.SETTINGS}>Security settings</Link><button className="p-3 text-left" onClick={()=>void handleSignOut()}>Sign out</button></div></details></div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to="/alerts" className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#0504AA]" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span><details ref={profileMenu} className="relative" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus() } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}><summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#07142D] text-sm font-bold text-white" aria-label="Member profile menu">{displayName.charAt(0).toUpperCase()}</summary><div className="private-surface absolute right-0 mt-2 grid w-48 p-2 text-sm"><Link className="p-3" to={ROUTES.PROFILE}>My profile</Link><Link className="p-3" to={ROUTES.SETTINGS}>Security settings</Link><button className="p-3 text-left" onClick={()=>void handleSignOut()}>Sign out</button></div></details></div>
       </div>
     </header>
 
-    {open && <div className="fixed inset-0 z-50 bg-[#07142D]/45 lg:hidden" onClick={() => setOpen(false)}>
-      <nav className="flex h-full w-[min(86vw,340px)] flex-col bg-white p-4 shadow-2xl" onClick={event => event.stopPropagation()} aria-label="Mobile member navigation" aria-modal="true" role="dialog">
+    <dialog ref={drawer} onCancel={() => setOpen(false)} aria-label="Mobile member navigation" className="member-drawer" onClick={event => { if(event.target === event.currentTarget) setOpen(false) }}>
+      <nav className="flex h-full w-[min(86vw,340px)] flex-col bg-white p-4 shadow-2xl" onClick={event => event.stopPropagation()} aria-label="Mobile member navigation" >
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">{brand(() => setOpen(false))}<button type="button" onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close navigation"><X className="size-5 shrink-0" /></button></div>
         <div className="my-3 flex items-center gap-3 rounded-xl bg-[#F5F7FB] p-3"><span className="flex size-9 items-center justify-center rounded-full bg-[#0504AA]/10 text-sm font-bold text-[#0504AA]">{displayName.charAt(0).toUpperCase()}</span><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#07142D]">{displayName}</p><p className="truncate text-xs text-slate-500">Secure member access</p></div></div>
         <div className="flex-1 overflow-y-auto pb-4"><a href={SITE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"><Home className="size-4" aria-hidden="true" />Visit EVERMONT Website</a>{linkGroups(() => setOpen(false))}<a href={`mailto:${SUPPORT_EMAIL}`} onClick={() => setOpen(false)} className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"><Headphones className="size-4" aria-hidden="true" />Contact Us</a></div>
         <button type="button" onClick={() => void handleSignOut()} className="mt-3 flex items-center gap-2 border-t border-slate-100 px-3 pt-4 text-sm font-semibold text-slate-600"><LogOut className="size-4" aria-hidden="true" />Log out</button>
       </nav>
-    </div>}
+    </dialog>
 
     <div className="flex min-h-[calc(100vh-4.25rem)] flex-col lg:ml-[264px]">
-      <main className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div><div className="sticky bottom-3 pointer-events-none mx-auto flex max-w-6xl justify-end px-4 pb-2">{!location.pathname.startsWith("/support") && <Link to="/support?chat=1" aria-label="Chat with EVERMONT Support" className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-[#07142D] p-3 text-sm font-semibold text-white shadow-lg"><Headphones size={18}/><span className="hidden sm:inline">Member chat</span></Link>}</div></main>
+      <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div></main>
       <footer className="border-t border-slate-200/80 bg-white px-4 py-5 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><img src={LOGO_PATH} alt="" width={32} height={32} className="size-8 rounded-lg object-contain" /><div className="text-[11px] leading-5 text-slate-500"><p className="font-semibold text-[#07142D]">{SITE_NAME}</p><p>{SITE_TAGLINE_SECOND}</p></div></div><a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm font-semibold text-[#0504AA] hover:text-[#C9A227]">Contact support</a></div></footer>
     </div>
   </div>

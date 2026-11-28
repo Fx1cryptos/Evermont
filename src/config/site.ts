@@ -3,7 +3,7 @@ export const SITE_NAME = 'Evermont Credit Union'
 /** Short form for tight spaces such as logo text. */
 export const SITE_SHORT_NAME = 'Evermont'
 /** How the credit union is positioned. Not a claim of a banking charter. */
-export const SITE_POSITIONING = 'Secured Private Wealth Bank'
+export const SITE_POSITIONING = 'Private Wealth Secured Bank'
 export const SITE_TAGLINE = 'Where Private Wealth Is Protected.'
 export const SITE_TAGLINE_SECOND = 'Built on Integrity. Guided by Excellence.'
 export const SITE_URL = 'https://evermontcredit.online'

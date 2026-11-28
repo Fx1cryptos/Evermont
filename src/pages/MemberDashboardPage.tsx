@@ -1,6 +1,6 @@
 import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, MessageCircle, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import useSWR from 'swr'
 import { SupportPage } from './SupportPage'
@@ -158,14 +158,27 @@ export const MemberDashboardPage: React.FC = () => {
 
       <section className="private-hero p-6 sm:p-9">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">Private wealth / Portfolio</p>
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
-        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Account overview</h2>
-        <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
+        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Your portfolio</h2>
+        <p className="mt-2 text-sm text-blue-100">Recorded account balances · excluding simulated funds</p>
         {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null || a.balance === '' || !Number.isFinite(Number(a.balance))) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
+        <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">
+          <Link to="/alerts" className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><Bell size={15} /> Notifications</Link>
+          <Link to={ROUTES.SETTINGS} className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><ShieldCheck size={15} /> Security settings</Link>
+        </div>
       </section>
+
+      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: 'Make a payment', to: '/services/ach', icon: Send },
+          { label: 'View statements', to: '/statements', icon: FileText },
+          { label: 'Message support', to: '/support?chat=1', icon: Headphones },
+          { label: 'Ask EVERMONT AI', to: '/support?chat=ai', icon: MessageCircle },
+        ].map(({label,to,icon:Icon}) => <Link key={to} to={to} className="private-surface flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA]"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Link>)}
+      </nav>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6 lg:order-2">
@@ -175,7 +188,7 @@ export const MemberDashboardPage: React.FC = () => {
       <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
         <h2 id="account-summary-title" className="private-heading">Accounts</h2>
         {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
-          <li key={account.id} className="rounded-2xl border border-slate-200 bg-white p-4">
+          <li key={account.id} className="account-tile rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold capitalize text-[#0504AA]">{account.accountType}</p>
             <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
             <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>

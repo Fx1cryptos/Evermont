@@ -71,6 +71,7 @@ export function resolveSupabaseUrl(env: Record<string, string | undefined>, requ
     const expected = env.STAGING_SUPABASE_PROJECT_REF?.trim()
     if (!expected || !/^[a-z0-9]+$/.test(expected) || expected === INTENDED_SUPABASE_REF)
       throw new Error('Preview requires a non-production STAGING_SUPABASE_PROJECT_REF.')
+    if (expected !== 'buwormipuvioeqowwseq') throw new Error('Preview requires the approved staging project reference.')
     if (projectRefFromUrl(env.VITE_SUPABASE_URL) !== expected ||
         projectRefFromUrl(env.SUPABASE_URL) !== expected ||
         (env.NEXT_PUBLIC_SUPABASE_URL !== undefined && projectRefFromUrl(env.NEXT_PUBLIC_SUPABASE_URL) !== expected))

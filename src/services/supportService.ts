@@ -17,6 +17,7 @@ export type SupportMessage = {
   id: string
   conversation_id: string
   sender_role: 'member' | 'support' | 'system'
+  read_by_support: boolean
   read_by_member: boolean
   body: string
   created_at: string
@@ -24,7 +25,7 @@ export type SupportMessage = {
 
 export async function memberAction(
   conversationId: string,
-  action: 'notify' | 'handoff' | 'read',
+  action: 'notify' | 'handoff' | 'read' | 'assistant',
   ids?: string[],
 ): Promise<boolean> {
   try {
@@ -82,7 +83,7 @@ export const supportService = {
     for (let start = 0; ; start += size) {
       const { data, error } = await supabase
         .from('support_messages')
-        .select('id,conversation_id,sender_role,body,created_at,read_by_member')
+        .select('id,conversation_id,sender_role,body,created_at,read_by_member,read_by_support')
         .eq('conversation_id', conversationId)
         .eq('is_internal', false)
         .order('created_at')

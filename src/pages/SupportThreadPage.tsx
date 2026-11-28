@@ -56,6 +56,17 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
   }, [id, data])
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
+  const assistantMode = data && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
+    (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
+  const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
+  async function retryAssistant() {
+    setBusy(true)
+    const ok = await memberAction(id, 'assistant')
+    setNotice(ok ? 'Checked the current turn for a response.' : 'The assistant could not be reached. Your message is saved. Retry or request a human.')
+    setBusy(false)
+    void mutate().catch(() => undefined)
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault()
     if (!draft.trim() || sending.current || busy || closed) return
@@ -85,6 +96,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         : 'Handoff could not be confirmed. You can still send a message to the team.',
     )
     setBusy(false)
+    if (ok) void mutate().catch(() => undefined)
   }
   return (
     <PortalShell title={data?.conversation.subject || 'Conversation'} eyebrow="Private correspondence">
@@ -98,10 +110,10 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         <header className="flex flex-wrap items-center justify-between gap-4 bg-[#07142D] p-5 text-white">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
-            <h2 className="mt-1 text-xl font-semibold">Secure conversation</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
+            <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
           </div>
           {data && <p className="text-sm">{closed ? 'Conversation closed' : data.conversation.human_requested || data.conversation.assigned_to || (isHumanComplaint(data.conversation.subject) && !data.conversation.assistant_resumed) ? 'Human support' : 'EVERMONT AI Support'}</p>}
-          {data && !closed && (
+          {assistantMode && (
             <button
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 py-2 text-sm"
               onClick={() => void handoff()}
@@ -141,11 +153,14 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 <p className="my-1">
                   {m.sender_role === 'system' ? m.body.replace(/^EVERMONT AI Support: /, '') : m.body}
                 </p>
-                <time className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">Saved to conversation</span>}
+                <time className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
               </article>
             ))
           )}
         </div>
+        {pendingAnswer && <div role="status" className="flex flex-wrap items-center gap-3 border-t bg-blue-50 px-5 py-3 text-sm">Waiting for EVERMONT AI. Your question is saved.
+          <button type="button" disabled={busy} className="font-semibold underline" onClick={() => void retryAssistant()}>{busy ? 'Checking…' : 'Check for a reply'}</button>
+        </div>}
         {notice && (
           <p role="status" className="px-5 py-2 text-sm">
             {notice}
@@ -159,7 +174,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
           data && (
             <form onSubmit={send} className="grid gap-3 border-t p-4">
               <label className="text-sm font-semibold" htmlFor="reply">
-                Message the support team
+                {assistantMode ? 'Message EVERMONT AI' : 'Message the support team'}
               </label>
               <textarea
                 disabled={busy}

@@ -208,10 +208,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
-  const updatePassword = async (_token: string, password: string) => {
+  const updatePassword = async (currentPassword: string, password: string) => {
     setError(null)
     try {
+      const { data: { user: identity }, error: identityError } = await supabase.auth.getUser()
+      if (identityError || !identity?.email || identity.id !== user?.id) throw new Error('Sign in again to change your password.')
+      const verification = await supabase.auth.signInWithPassword({ email: identity.email, password: currentPassword })
+      if (verification.error || verification.data.user?.id !== identity.id) throw new Error('Your current password could not be verified.')
       const { error } = await supabase.auth.updateUser({
+        current_password: currentPassword,
         password,
       })
       if (error) throw error
