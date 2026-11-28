@@ -469,6 +469,54 @@ test('member views read 18 authorized demo rows across pages and preserve proven
   } finally {client.auth.getUser=savedGetUser}
 })
 
+test('dashboard demo history uses every chronological debit and credit and isolates owned accounts', async () => {
+  const { transactionService } = await load('/src/services/transactionService.ts')
+  const originalGetUser = client.auth.getUser
+  let userId = member
+  let foreignRow = false
+  client.auth.getUser = async () => ({ data: { user: { id: userId } }, error: null })
+  const entries = Array.from({ length: 15 }, (_, i) => ({
+    id: 'entry-' + i, member_id: member, account_id: 'demo-checking',
+    created_at: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    credit: i === 0 ? '5000000.15' : i % 2 ? null : '0.01',
+    debit: i === 0 ? null : i === 1 ? '130000.16' : i % 2 ? '0.01' : null,
+    description: 'Synthetic entry ' + i, category: 'fixture',
+  }))
+  transport = async (url, options) => {
+    assert.equal(options.method || 'GET', 'GET')
+    if (url.pathname.endsWith('/accounts')) {
+      assert.equal(url.searchParams.get('user_id'), 'eq.' + userId)
+      return json([{ id: userId === member ? 'demo-checking' : 'other-checking', user_id: userId }])
+    }
+    assert.ok(url.pathname.endsWith('/demo_ledger_entries'))
+    assert.equal(url.searchParams.get('member_id'), 'eq.' + userId)
+    assert.equal(url.searchParams.get('order'), 'created_at.asc,id.asc')
+    const offset = Number(url.searchParams.get('offset'))
+    if (userId !== member) {
+      assert.equal(url.searchParams.get('account_id'), 'in.(other-checking)')
+      return json(foreignRow ? [{ ...entries[0], member_id: userId }] : [])
+    }
+    assert.equal(url.searchParams.get('account_id'), 'in.(demo-checking)')
+    const page = entries.slice(offset, offset + 6)
+    return new Response(JSON.stringify(page), { headers: {
+      'content-type': 'application/json', 'content-range': offset + '-' + (offset + page.length - 1) + '/15',
+    } })
+  }
+  try {
+    const [demo] = await transactionService.getDemoAccountHistories(member)
+    assert.equal(demo.balance, '4870000.00')
+    assert.equal(demo.entries[1].runningBalance, '4869999.99')
+    assert.deepEqual(demo.entries.map(row => row.id), entries.map(row => row.id))
+    assert.equal(demo.entries.at(-1).runningBalance, demo.balance)
+    assert.ok(demo.entries.every(row => row.isSample && row.balanceAfter === null))
+    userId = 'another-member'
+    await assert.rejects(transactionService.getDemoAccountHistories(member), /session/)
+    assert.deepEqual(await transactionService.getDemoAccountHistories(userId), [])
+    foreignRow = true
+    await assert.rejects(transactionService.getDemoAccountHistories(userId), /authorized demo activity/)
+  } finally { client.auth.getUser = originalGetUser }
+})
+
 test('staff retry reconciles an accepted Gmail notification before attempting another send', async () => {
   const { default: handler } = await load('/api/support.ts')
   const { supportMailbox } = await load('/api/_lib/gmail.ts')

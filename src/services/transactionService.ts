@@ -107,13 +107,13 @@ function demoActivity(row: DemoRow): LedgerActivity {
   return {...entry, isSample:true, is_demo:row.is_demo, source:'demo_ledger_entries'}
 }
 
-async function readDemoLedger(memberId: string, accountIds: string[], filters: TransactionFilters): Promise<LedgerActivity[]> {
+async function readDemoLedger(memberId: string, accountIds: string[], filters: TransactionFilters, ascending = false): Promise<LedgerActivity[]> {
   const rows: LedgerActivity[] = []
   const allowed = new Set(accountIds)
   for (let offset = 0;;) {
     const query = supabase.from('demo_ledger_entries').select('*',{count:'exact'})
       .eq('member_id',memberId).in('account_id',accountIds)
-      .order('created_at',{ascending:false}).order('id',{ascending:false})
+      .order('created_at',{ascending}).order('id',{ascending})
     if (filters.status) query.eq('status',filters.status)
     if (filters.startDate) query.gte('created_at',filters.startDate.toISOString())
     if (filters.endDate) query.lte('created_at',filters.endDate.toISOString())
@@ -121,10 +121,52 @@ async function readDemoLedger(memberId: string, accountIds: string[], filters: T
     if (error || !data || data.some(row=>row.member_id !== memberId || !allowed.has(row.account_id))) {
       throw new Error('Unable to load authorized demo activity.')
     }
+    if (ascending && data.some(row => [row.credit, row.debit].some(value =>
+      value != null && !/^\d+(\.\d+)?$/.test(asLedgerDecimal(value) ?? ''),
+    ) || (row.credit == null && row.debit == null))) {
+      throw new Error('Unable to calculate demo balances from the ledger.')
+    }
     rows.push(...data.map(demoActivity))
     offset += data.length
     if (!data.length || (count == null ? data.length < 200 : offset >= count)) return rows
   }
+}
+
+async function verifyMemberAccounts(expectedMember: string) {
+  const {data: auth,error: authError} = await supabase.auth.getUser()
+  if (authError || !auth.user || auth.user.id !== expectedMember) throw new Error('Unable to verify member session.')
+  const memberId = auth.user.id
+  const {data: accounts,error} = await supabase.from('accounts').select('id,user_id').eq('user_id',memberId)
+  if (error || !accounts || accounts.some(account => account.user_id !== memberId)) throw new Error('Unable to verify account access.')
+  const owned = new Set<string>(accounts.map(account => account.id))
+  return { memberId, owned }
+}
+
+export interface DemoAccountHistory {
+  accountId: string
+  balance: string
+  entries: Array<LedgerActivity & { runningBalance: string }>
+}
+
+/** Use a common decimal scale per account so no floating-point rounding accumulates. */
+function calculateDemoHistory(accountId: string, rows: LedgerActivity[]): DemoAccountHistory {
+  const scale = rows.reduce((max, row) =>
+    Math.max(max, row.credit?.split('.')[1]?.length ?? 0, row.debit?.split('.')[1]?.length ?? 0), 0)
+  const units = (value: string | null) => {
+    const [whole, fraction = ''] = (value ?? '0').split('.')
+    return BigInt(whole + fraction.padEnd(scale, '0'))
+  }
+  const decimal = (value: bigint) => {
+    if (!scale) return value.toString()
+    const digits = (value < 0n ? -value : value).toString().padStart(scale + 1, '0')
+    return (value < 0n ? '-' : '') + digits.slice(0, -scale) + '.' + digits.slice(-scale)
+  }
+  let balance = 0n
+  const entries = rows.map(row => {
+    balance += units(row.credit) - units(row.debit)
+    return { ...row, runningBalance: decimal(balance) }
+  })
+  return { accountId, balance: decimal(balance), entries }
 }
 
 export const transactionService = {
@@ -179,14 +221,22 @@ export const transactionService = {
     }
   },
 
+  async getDemoAccountHistories(expectedMember: string): Promise<DemoAccountHistory[]> {
+    const { memberId, owned } = await verifyMemberAccounts(expectedMember)
+    if (!owned.size) return []
+    const rows = await readDemoLedger(memberId, [...owned], {}, true)
+    const byAccount = new Map<string, LedgerActivity[]>()
+    for (const row of rows) {
+      const accountRows = byAccount.get(row.accountId) ?? []
+      accountRows.push(row)
+      byAccount.set(row.accountId, accountRows)
+    }
+    return [...byAccount].map(([accountId, entries]) => calculateDemoHistory(accountId, entries))
+  },
+
   /** Member activity views only. Financial reports and insights use getTransactions. */
   async getMemberActivity(expectedMember: string, filters: TransactionFilters = {}): Promise<LedgerActivity[]> {
-    const {data: auth,error: authError} = await supabase.auth.getUser()
-    if (authError || !auth.user || auth.user.id !== expectedMember) throw new Error('Unable to verify member session.')
-    const memberId = auth.user.id
-    const {data: accounts,error} = await supabase.from('accounts').select('id,user_id').eq('user_id',memberId)
-    if (error || !accounts || accounts.some(account => account.user_id !== memberId)) throw new Error('Unable to verify account access.')
-    const owned = new Set<string>(accounts.map(account => account.id))
+    const { memberId, owned } = await verifyMemberAccounts(expectedMember)
     if (filters.accountId && !owned.has(filters.accountId)) throw new Error('Unable to verify account access.')
     const allowedIds = filters.accountId ? [filters.accountId] : [...owned]
     if (!allowedIds.length) return []

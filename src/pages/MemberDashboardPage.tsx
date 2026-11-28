@@ -1,7 +1,8 @@
-import { activityDate, activityDescription, activityDisclosure, activityMoney } from '@/utils/activityPresentation'
+import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import useSWR from 'swr'
 import { SupportPage } from './SupportPage'
 import { DashboardSkeleton } from '@/components/member/MemberDesk'
 import { PortalShell } from '@/components/member/PortalShell'
@@ -45,6 +46,47 @@ const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (v
   )
 )
 
+function DemoAccounts({ memberId, accounts, hidden }: { memberId: string; accounts: Account[]; hidden: boolean }) {
+  const { data, error, isLoading, mutate } = useSWR(
+    ['dashboard-demo-accounts', memberId],
+    () => transactionService.getDemoAccountHistories(memberId),
+  )
+  if (error) return <p role="alert" className="private-surface p-4 text-sm">Demo activity could not be loaded.{' '}
+    <button type="button" className="font-semibold underline" onClick={() => void mutate()}>Retry demo activity</button>
+  </p>
+  if (isLoading) return <p role="status" className="text-sm text-slate-600">Checking for demo activity…</p>
+  return data?.map(({ accountId, balance, entries }) => {
+    const account = accounts.find(account => account.id === accountId)
+    if (!account || account.userId !== memberId) return null
+    const money = (value: string | null) => hidden ? '••••••' : activityMoney(value ?? '0', account.currency)
+    return (
+      <section key={accountId} className="private-surface p-4 sm:p-6">
+        <p className="private-overline">Demo account · {account.accountType}{account.accountNumber?.length > 4 ? ` · ••••${account.accountNumber.slice(-4)}` : null}</p>
+        <h2 className="private-heading">Simulated balance</h2>
+        <p className="mt-2 break-words text-2xl font-semibold tabular-nums text-[#07142D]">{money(balance)}</p>
+        <p className="mt-1 text-sm text-slate-600">Synthetic activity only. This balance is not available to spend or transfer.</p>
+        <h3 className="mt-5 font-semibold">Demo transactions ({entries.length})</h3>
+        <p className="text-xs text-slate-600">Oldest first</p>
+        <ol className="mt-2 divide-y divide-slate-200">
+          {entries.map(entry => (
+            <li key={entry.id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_1.5fr] md:gap-4">
+              <div className="min-w-0">
+                <p className="break-words text-sm font-semibold">{activityDescription(entry)}</p>
+                <p className="text-xs text-slate-600">{entry.category || entry.entryType || 'Uncategorized'} · {activityDate(entry.createdAt)}</p>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums sm:grid-cols-3">
+                <div><dt className="text-slate-600">Debit</dt><dd className="break-words">{money(entry.debit)}</dd></div>
+                <div><dt className="text-slate-600">Credit</dt><dd className="break-words">{money(entry.credit)}</dd></div>
+                <div><dt className="text-slate-600">Running demo balance</dt><dd className="break-words font-semibold">{money(entry.runningBalance)}</dd></div>
+              </dl>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )
+  }) ?? null
+}
+
 const FEATURE_ICONS: Record<string, React.FC<{ className?: string }>> = {
   transfer: Send,
   ach: Building2,
@@ -85,7 +127,7 @@ export const MemberDashboardPage: React.FC = () => {
     void Promise.all([
       profileService.getProfile(user.id).then(p=>{if(active) setProfile(p)}),
       accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
-      transactionService.getMemberActivity(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
+      transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
     ]).finally(()=>{if(active) setLoading(false)})
     return () => { active = false }
   }, [user,historyAttempt])
@@ -120,6 +162,7 @@ export const MemberDashboardPage: React.FC = () => {
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
         <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Account overview</h2>
+        <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
         {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null || a.balance === '' || !Number.isFinite(Number(a.balance))) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
       </section>
@@ -141,9 +184,10 @@ export const MemberDashboardPage: React.FC = () => {
       </section>
 
       </div>
+      {accounts.length > 0 && <DemoAccounts memberId={user.id} accounts={accounts} hidden={hidden} />}
+
       <div className="grid gap-5">
         <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-          {recent.some(row=>row.isSample) && <p className="border-b border-[#C9A227]/40 bg-amber-50 px-4 py-3 text-sm text-[#07142D]">{activityDisclosure}</p>}
           {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
         </Panel>
       </div>
