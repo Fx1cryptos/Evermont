@@ -33,8 +33,8 @@ const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (v
     return (
       <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
         <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownLeft className="size-4" aria-hidden="true" />}</span>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
-        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{row.isSample && 'Illustrative entry · '}{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
+        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>{row.isSample ? 'Illustrative balance' : 'Balance'} {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
       </li>
     )
   })}</ul> : (
@@ -71,7 +71,7 @@ function DemoAccounts({ memberId, accounts, hidden }: { memberId: string; accoun
           {entries.map(entry => (
             <li key={entry.id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_1.5fr] md:gap-4">
               <div className="min-w-0">
-                <p className="break-words text-sm font-semibold">{activityDescription(entry)}</p>
+                <p className="break-words text-sm font-semibold">Illustrative entry · {activityDescription(entry)}</p>
                 <p className="text-xs text-slate-600">{entry.category || entry.entryType || 'Uncategorized'} · {activityDate(entry.createdAt)}</p>
               </div>
               <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import { submissionGate } from '@/lib/authAttempt'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
@@ -14,6 +15,12 @@ export const Register: React.FC = () => {
   const { signUp } = useAuth()
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '', confirmPassword: '', consent: false })
   const [showPassword, setShowPassword] = useState(false)
+  const submission = React.useRef(submissionGate())
+  const begin = () => {
+    if (!submission.current.begin()) return false
+    setLoading(true); return true
+  }
+  const end = () => { submission.current.end(); setLoading(false) }
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -48,8 +55,8 @@ export const Register: React.FC = () => {
       return
     }
 
+    if (!begin()) return
     try {
-      setLoading(true)
       const result = await signUp(email, form.password, firstName, lastName, phone || undefined)
       if (result.session) {
         navigate(ROUTES.DASHBOARD, { replace: true })
@@ -59,7 +66,7 @@ export const Register: React.FC = () => {
     } catch (signupError) {
       setError(signupError instanceof Error ? signupError.message : 'We could not create your account. Please try again.')
     } finally {
-      setLoading(false)
+      end()
     }
   }
 
@@ -92,7 +99,7 @@ export const Register: React.FC = () => {
           <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading}>{loading ? 'Creating account...' : 'Create account'}</Button>
         </form>
       )}
-      {!message && <GithubSignIn disabled={loading} />}
+      {!message && <GithubSignIn begin={begin} end={end} disabled={loading} />}
       {!message && <p className="mt-6 text-center text-sm text-slate-500">Already a member? <Link to={ROUTES.LOGIN} className="font-semibold text-[#0504AA] hover:text-[#C9A227]">Sign in</Link></p>}
     </AuthCard>
   )

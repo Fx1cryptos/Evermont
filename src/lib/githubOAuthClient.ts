@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { captureAttempt, currentAuthEpoch, guardedInstall, invalidateAuthAttempts } from './authAttempt'
 import { githubCallback } from './authCallback'
 import { completeGithubOAuth, githubReturnUrl, startGithubOAuth, type GithubResult } from './githubOAuth'
 import { isSupabaseConfigured, supabase } from './supabase'
@@ -32,13 +33,25 @@ function oauthClient() {
 export async function redirectToGithub() {
   const url = getGithubReturnUrl()
   if (!url) throw new Error('GitHub sign-in is unavailable.')
-  window.location.assign(await startGithubOAuth(oauthClient().auth, url, sessionStorage))
+  invalidateAuthAttempts()
+  const attempt = captureAttempt()
+  sessionStorage.setItem('evermont-github-epoch', currentAuthEpoch()!)
+  const target = await startGithubOAuth(oauthClient().auth, url, sessionStorage)
+  if (!attempt.current()) throw Error('Sign-in attempt expired.')
+  window.location.assign(target)
 }
 
 // The callback owns the exchange exactly once even if React remounts the page.
 let completion: Promise<GithubResult> | undefined
 export function finishGithubSignIn(): Promise<GithubResult> {
   if (!githubCallback || !getGithubReturnUrl()) return Promise.resolve('invalid')
-  return completion ??= completeGithubOAuth(githubCallback, oauthClient(), supabase.auth, sessionStorage)
+  if (completion) return completion
+  const epoch = sessionStorage.getItem('evermont-github-epoch')
+  sessionStorage.removeItem('evermont-github-epoch')
+  if (!epoch || epoch !== currentAuthEpoch()) return Promise.resolve('invalid')
+  const attempt = captureAttempt()
+  return completion = completeGithubOAuth(githubCallback, oauthClient(), {
+    setSession: tokens => guardedInstall(tokens.access_token, attempt.current, () => supabase.auth.setSession(tokens)),
+  }, sessionStorage, Date.now(), attempt.current)
     .catch(() => 'session')
 }

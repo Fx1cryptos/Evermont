@@ -58,18 +58,6 @@ function decodeBase64Url(data: string): string {
   return Buffer.from(normalized, 'base64').toString('utf8')
 }
 
-function decodeMimeHeader(value: string): string {
-  return value.replace(/=\?([^?]+)\?([bq])\?([^?]+)\?=/gi, (_match, _charset: string, encoding: string, content: string) => {
-    try {
-      if (encoding.toLowerCase() === 'b') return Buffer.from(content, 'base64').toString('utf8')
-      const bytes = content.replace(/_/g, ' ').replace(/=([a-f\d]{2})/gi, (_hexMatch, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-      return Buffer.from(bytes, 'binary').toString('utf8')
-    } catch {
-      return content
-    }
-  }).trim()
-}
-
 function headerValue(headers: Array<{ name?: string; value?: string }>, name: string): string {
   return headers.find(header => header.name?.toLowerCase() === name.toLowerCase())?.value?.trim() || ''
 }
@@ -78,42 +66,6 @@ function parseEmail(value: string): string | null {
   const bracketed = value.match(/<\s*([^<>\s]+@[^<>\s]+)\s*>/)
   const candidate = (bracketed?.[1] || value.match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || '').trim().toLowerCase()
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(candidate) ? candidate : null
-}
-
-function extractText(payload?: GmailFullMessage['payload']): string {
-  if (!payload) return ''
-  const findPart = (parts?: GmailPayloadPart[]): string => {
-    if (!parts) return ''
-    for (const part of parts) {
-      if (part.mimeType === 'text/plain' && part.body?.data) return decodeBase64Url(part.body.data)
-      const nested = findPart(part.parts)
-      if (nested) return nested
-    }
-    return ''
-  }
-  const plainText = payload.body?.data ? decodeBase64Url(payload.body.data) : findPart(payload.parts)
-  if (plainText.trim()) return plainText.trim()
-
-  const html = (payload.parts || []).find(part => part.mimeType === 'text/html' && part.body?.data)?.body?.data
-  if (!html) return ''
-  return decodeBase64Url(html)
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<br\s*\/?\s*>|<\/p\s*>|<\/div\s*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/[ \t]+\n/g, '\n')
-    .trim()
-}
-
-function normalizedSubject(value: string): string {
-  const subject = decodeMimeHeader(value).replace(/^(\s*(re|fw|fwd)\s*:\s*)+/i, '').trim()
-  return (subject || 'Email support request').slice(0, 180)
 }
 
 function escapeLikeValue(value: string): string {
@@ -164,69 +116,6 @@ async function findVerifiedMember(client: SupabaseClient, email: string): Promis
   return authUser.id
 }
 
-function messageReferenceIds(inReplyTo: string, references: string): string[] {
-  return Array.from(new Set(`${references} ${inReplyTo}`.match(/<[^<>]+>/g) || [])).slice(-20)
-}
-
-async function conversationForThread(
-  client: SupabaseClient,
-  threadId: string,
-  userId: string,
-  subject: string,
-  inReplyTo: string,
-  referenceHeader: string,
-): Promise<{ id: string; user_id: string } | null> {
-  const { data: existing, error } = await client.from('support_conversations')
-    .select('id,user_id')
-    .eq('gmail_thread_id', threadId)
-    .limit(1)
-    .maybeSingle()
-  if (error) throw new Error('Gmail thread lookup failed')
-  if (existing) return existing
-
-  const referenceIds = messageReferenceIds(inReplyTo, referenceHeader)
-  if (referenceIds.length) {
-    const { data: priorMessage, error: referenceError } = await client.from('support_messages')
-      .select('conversation_id')
-      .in('gmail_rfc_message_id', referenceIds)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (referenceError) throw new Error('Gmail reply reference lookup failed')
-    if (priorMessage) {
-      const { data: priorConversation, error: priorConversationError } = await client.from('support_conversations')
-        .select('id,user_id')
-        .eq('id', priorMessage.conversation_id)
-        .maybeSingle()
-      if (priorConversationError) throw new Error('Gmail reply conversation lookup failed')
-      if (priorConversation) return priorConversation
-    }
-  }
-
-  const { data: created, error: createError } = await client.from('support_conversations')
-    .insert({
-      user_id: userId,
-      subject,
-      status: 'pending_support',
-      human_requested: true,
-      priority: 'normal',
-      gmail_thread_id: threadId,
-    })
-    .select('id,user_id')
-    .single()
-  if (!createError && created) return created
-
-  if (createError?.code === '23505') {
-    const { data: raced } = await client.from('support_conversations')
-      .select('id,user_id')
-      .eq('gmail_thread_id', threadId)
-      .limit(1)
-      .maybeSingle()
-    return raced || null
-  }
-  throw new Error('Gmail support conversation could not be created')
-}
-
 export function publishedReply(text: string): string | null {
   const match = /^MEMBER REPLY[ \t]*\r?\n([\s\S]{1,4000}?)\r?\nEND REPLY[ \t]*(?:\r?\n|$)/.exec(text.trimStart())
   return match?.[1].trim() || null
@@ -262,7 +151,19 @@ export async function importMessage(client: SupabaseClient, ref: GmailMessageRef
     const {data:notice,error} = await client.from('support_notification_outbox').select('conversation_id').eq('id',noticeId)
       .eq('event_type','support_message').eq('status','sent').eq('payload->>notification_thread',ref.threadId).maybeSingle()
     if (error) throw new Error('Notification reference lookup failed')
-    if (!notice) return 'ignored'
+    if (!notice) {
+      // A permanently unrelated reference must not stall the mailbox. A known
+      // notification awaiting its sent binding must not advance the cursor.
+      const pending = await client.from('support_notification_outbox').select('status,payload')
+        .eq('id',noticeId).eq('event_type','support_message').maybeSingle()
+      if (pending.error) throw Error('Notification status unavailable.')
+      if (pending.data && (pending.data.status !== 'sent' || pending.data.payload?.notification_thread === ref.threadId)) {
+        const queued = await client.from('support_pending_staff_replies').upsert(
+          {gmail_id:ref.id,thread_id:ref.threadId,notice_id:noticeId},{onConflict:'gmail_id',ignoreDuplicates:true})
+        if (queued.error) throw Error('Staff reply could not be queued for reconciliation.')
+      }
+      return 'ignored'
+    }
     const staff = await findVerifiedMember(client,mailbox)
     if (!staff) return 'ignored'
     const role = await client.from('admin_roles').select('role').eq('user_id',staff).maybeSingle()
@@ -276,46 +177,9 @@ export async function importMessage(client: SupabaseClient, ref: GmailMessageRef
     return 'imported'
   }
 
-  const memberId = await findVerifiedMember(client, senderEmail)
-  if (!memberId) return 'ignored'
-
-  const messageBody = (extractText(gmailMessage.payload) || gmailMessage.snippet || '').trim().slice(0, 20000)
-  if (!messageBody) return 'ignored'
-
-  const inReplyTo = headerValue(headers, 'In-Reply-To')
-  const rawReferences = headerValue(headers, 'References')
-  const conversation = await conversationForThread(
-    client,
-    ref.threadId,
-    memberId,
-    normalizedSubject(headerValue(headers, 'Subject')),
-    inReplyTo,
-    rawReferences,
-  )
-  if (!conversation || conversation.user_id !== memberId) return 'ignored'
-
-  const rfcMessageId = headerValue(headers, 'Message-ID').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 998) || null
-  const references = `${rawReferences} ${inReplyTo}`.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 2000) || null
-
-  const { error: insertError } = await client.from('support_messages').insert({
-    conversation_id: conversation.id,
-    sender_id: memberId,
-    sender_role: 'member',
-    body: messageBody,
-    is_internal: false,
-    read_by_member: true,
-    read_by_support: false,
-    source: 'gmail',
-    gmail_message_id: ref.id,
-    gmail_thread_id: ref.threadId,
-    gmail_rfc_message_id: rfcMessageId,
-    gmail_references: references,
-    delivery_status: 'received',
-  })
-  if (insertError?.code === '23505' || insertError?.code === 'PT409') return 'ignored'
-  if (insertError) throw new Error('Gmail message could not be stored')
-
-  return 'imported'
+  // A verified account address does not authenticate an inbound email.
+  // Only the explicitly published, role-checked SENT reply above is eligible.
+  return 'ignored'
 }
 
 async function processReferences(
@@ -445,6 +309,23 @@ async function pollHistory(
   return { ...processed, nextPagePending: false }
 }
 
+// Retry only after the referenced notification is sent. Re-read Gmail and
+// reapply every sender, thread and role check; the queue is never authority.
+export async function reconcileStaffReplies(client: SupabaseClient, mailbox: string, token: string) {
+  const pending = await client.from('support_pending_staff_replies')
+    .select('gmail_id,thread_id,support_notification_outbox!inner(status)').eq('support_notification_outbox.status','sent')
+    .order('gmail_id').limit(25)
+  if (pending.error) throw Error('Staff reply reconciliation unavailable.')
+  let imported = 0
+  for (const row of pending.data || []) {
+    const result = await importMessage(client,{id:row.gmail_id,threadId:row.thread_id},mailbox,token)
+    const removed = await client.from('support_pending_staff_replies').delete().eq('gmail_id',row.gmail_id)
+    if (removed.error) throw Error('Staff reply reconciliation incomplete.')
+    if (result === 'imported') imported++
+  }
+  return imported
+}
+
 export async function syncSupportMailbox(client: SupabaseClient): Promise<SyncResult> {
   const context = await getGmailContext()
   if (!context.senderMatches) {
@@ -461,10 +342,11 @@ export async function syncSupportMailbox(client: SupabaseClient): Promise<SyncRe
   if (!state) throw new Error('Gmail sync is already running or the configured sender changed')
 
   try {
+    const reconciled = await reconcileStaffReplies(client,context.senderEmail,context.accessToken)
     const result = state.history_id
       ? await pollHistory(client, state, context.accessToken, context.senderEmail, context.historyId)
       : await bootstrapMailbox(client, state, context.accessToken, context.senderEmail, context.historyId)
-    return { ...result, lastSyncedAt: new Date().toISOString() }
+    return { ...result, imported:result.imported+reconciled, lastSyncedAt: new Date().toISOString() }
   } catch (error) {
     const safeError = error instanceof Error ? error.message : 'Gmail inbox sync failed'
     await updateSyncState(client, {

@@ -11,6 +11,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const supabaseAnonKey = offline ? '' : await resolveSupabaseAnonKey({
     VITE_SUPABASE_PUBLISHABLE_KEY: env.VITE_SUPABASE_PUBLISHABLE_KEY,
     VITE_SUPABASE_ANON_KEY: env.VITE_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY,
   }, supabaseUrl)
 

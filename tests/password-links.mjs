@@ -10,17 +10,17 @@ for (const type of ['invite','recovery']) test(type + ' establishes only the ver
     return {data:{session:{access_token:'recovery-fixture',user:{id:'fixture-recipient'}}}}
   }}
   assert.equal(cleaned,1)
-  assert.deepEqual(await Promise.all([link.verify(auth,auth),link.verify(auth,auth)]),['fixture-recipient','fixture-recipient'])
+  assert.deepEqual(await Promise.all([link.verify(auth),link.verify(auth)]),['fixture-recipient','fixture-recipient'])
   assert.equal(link.matchesSession('recovery-fixture'),true)
   assert.equal(link.matchesSession('other-session'),false)
-  assert.equal(calls,1); link.finish(); assert.equal(link.matchesSession('recovery-fixture'),false); await assert.rejects(link.verify(auth,auth))
+  assert.equal(calls,1); link.finish(); assert.equal(link.matchesSession('recovery-fixture'),false); await assert.rejects(link.verify(auth))
 })
 
 test('invalid, expired or mismatched links cannot use a previous login', async () => {
   const auth = { initialize: async()=>({}), getSession:async()=>({data:{session:{access_token:'old',user:{id:'previous'}}}}),
     verifyOtp:async()=>({data:{session:null},error:Error()}), exchangeCodeForSession:async()=>({data:{session:null},error:Error()}) }
   for (const tail of ['#type=invite&access_token=different','#type=invite&token_hash=expired','?code=invalid','#error_code=otp_expired'])
-    await assert.rejects(capturePasswordLink(new URL('https://preview.example/reset-password'+tail),()=>{}).verify(auth,auth))
+    await assert.rejects(capturePasswordLink(new URL('https://preview.example/reset-password'+tail),()=>{}).verify(auth))
   assert.equal(capturePasswordLink(new URL('https://preview.example/reset-password'),()=>{}),null)
 })
 
@@ -47,7 +47,7 @@ test('Supabase SDK verifies invite and recovery, installs a session and uses it 
       }
     }}).auth
     const link=capturePasswordLink(new URL('https://preview.example/reset-password#type='+type+'&token_hash=fixture'),()=>{})
-    assert.equal(await link.verify(auth,auth),user.id)
+    assert.equal(await link.verify(auth),user.id)
     assert.equal((await auth.getUser()).data.user.id,user.id)
     assert.equal((await auth.updateUser({password:crypto.randomUUID()})).error,null)
     assert.equal(updates,1)
@@ -63,7 +63,7 @@ test('only the SDK recovery verifier authorizes a PKCE reset, independently of U
     const token = ['header', Buffer.from(JSON.stringify({sub:user.id,exp:now+3600})).toString('base64url'), 'sig'].join('.')
     const stored = new Map()
     const key = 'test-password-' + purpose
-    let exchanges = 0, installs = 0
+    let exchanges = 0
     const makeAuth = () => createClient('https://fixture.invalid', 'fixture-public', {
       auth: { storageKey:key, flowType:'pkce', autoRefreshToken:false, detectSessionInUrl:false,
         storage:{ getItem:k=>stored.get(k)??null, setItem:(k,v)=>stored.set(k,v), removeItem:k=>stored.delete(k) } },
@@ -87,16 +87,15 @@ test('only the SDK recovery verifier authorizes a PKCE reset, independently of U
       assert.equal((await issuer.signInWithOAuth({provider:'github',options:{redirectTo:origin,skipBrowserRedirect:true}})).error,null)
     }
     const link = capturePasswordLink(new URL(origin+'?code=fixture&type=recovery'),()=>{})
-    const portal = { setSession:async()=>{ installs++;return {data:{session:{user,access_token:token}},error:null} } }
+    // No shared portal client participates in either exchange.
     const receiver = makeAuth()
     if (purpose === 'recovery') {
-      assert.equal(await link.verify(portal,receiver),user.id)
+      assert.equal(await link.verify(receiver),user.id)
       link.finish()
-      await assert.rejects(link.verify(portal,receiver))
+      await assert.rejects(link.verify(receiver))
       const reopened = capturePasswordLink(new URL(origin+'?code=fixture'),()=>{})
-      await assert.rejects(reopened.verify(portal,makeAuth()))
-    } else await assert.rejects(link.verify(portal,receiver))
-    assert.equal(installs, purpose==='recovery'?1:0)
+      await assert.rejects(reopened.verify(makeAuth()))
+    } else await assert.rejects(link.verify(receiver))
     assert.equal(exchanges,1)
   }
 })
@@ -108,7 +107,7 @@ test('cancelled, ambiguous and bearer-only callbacks cannot enable the reset for
     let cleaned=0, calls=0
     const link=capturePasswordLink(new URL('https://preview.example/reset-password'+suffix),()=>cleaned++)
     const auth=new Proxy({}, {get(){calls++;throw Error('unexpected SDK call')}})
-    await assert.rejects(link.verify(auth,auth))
+    await assert.rejects(link.verify(auth))
     assert.equal(cleaned,1);assert.equal(calls,0)
   }
   assert.equal(capturePasswordLink(new URL('https://preview.example/auth/callback?code=email'),()=>assert.fail()),null)

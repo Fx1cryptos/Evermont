@@ -45,7 +45,7 @@ function classifyClientKey(key: string, ref: string): { kind: KeyKind; detail: s
   return { kind: 'rejected', detail: 'not an anon or publishable key' }
 }
 
-async function probePublishableKey(url: string, key: string): Promise<'accepted' | 'rejected' | 'unreachable'> {
+async function probePublicKey(url: string, key: string): Promise<'accepted' | 'rejected' | 'unreachable'> {
   const fetchFn = (globalThis as { fetch?: FetchLike }).fetch
   if (!fetchFn) return 'unreachable'
   try {
@@ -121,13 +121,9 @@ export async function resolveSupabaseAnonKey(env: Record<string, string | undefi
       notes.push(`${name}: ${classified.detail}`)
       continue
     }
-    if (classified.kind === 'anon') {
-      console.warn(`[evermont] Using anon key from ${name} for project ${ref}.`)
-      return key
-    }
-    const probe = await probePublishableKey(supabaseUrl, key)
+    const probe = await probePublicKey(supabaseUrl, key)
     if (probe === 'accepted') {
-      console.warn(`[evermont] Using publishable key from ${name} for project ${ref}.`)
+      console.warn(`[evermont] Using public key from ${name} for project ${ref}.`)
       return key
     }
     if (probe === 'unreachable') unreachable = true

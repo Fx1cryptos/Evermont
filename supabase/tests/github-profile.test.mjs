@@ -44,3 +44,26 @@ test('GitHub profile RPC uses only the caller, preserves profiles and cannot gra
     assert.equal((await db.query('select count(*)::int as n from profiles')).rows[0].n,2)
   } finally { await db.close() }
 })
+
+test('confirmed password/invite onboarding is idempotent, caller-only and preserves profiles created by earlier triggers',async()=>{
+ const db=new PGlite(),member=crypto.randomUUID(),other=crypto.randomUUID()
+ try {
+  await db.exec(`create role authenticated; create role anon; create schema auth;
+   create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
+   create table auth.users(id uuid,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+   create table auth.identities(user_id uuid,provider text);
+   create table profiles(id uuid primary key,email text,first_name text,last_name text,phone text);
+   alter table profiles enable row level security;`)
+  await db.exec(readFileSync('supabase/migrations/20261128211000_confirmed_email_profile.sql','utf8'))
+  await db.query("insert into auth.users values($1,'test@example.invalid',null,'{}'),($2,'other@example.invalid',now(),'{}')",[member,other])
+  await db.query("insert into auth.identities values($1,'email'),($2,'email')",[member,other])
+  await db.query("select set_config('test.uid',$1,false)",[member])
+  const call=()=>db.query('select ensure_confirmed_email_profile()')
+  await db.exec('set role anon');await assert.rejects(call)
+  await db.exec('set role authenticated');await assert.rejects(call)
+  await db.exec('reset role');await db.query('update auth.users set email_confirmed_at=now() where id=$1',[member])
+  await db.exec('set role authenticated');await call()
+  await db.exec("reset role;update profiles set first_name='Existing';set role authenticated");await call()
+  await db.exec('reset role');assert.deepEqual((await db.query('select id,first_name from profiles')).rows,[{id:member,first_name:'Existing'}])
+ }finally{await db.close()}
+})

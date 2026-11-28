@@ -19,6 +19,18 @@
 
 begin;
 
+-- A duplicate must fail atomically even if two different accounts post the same
+-- reference concurrently. Refuse installation on a divergent schema.
+do $$
+begin
+  if not exists (
+    select from pg_catalog.pg_index i join pg_catalog.pg_attribute a
+      on a.attrelid=i.indrelid and a.attnum=i.indkey[0]
+    where i.indrelid='public.ledger_entries'::regclass and a.attname='reference_id'
+      and i.indisunique and i.indisvalid and i.indisready and i.indnkeyatts=1 and i.indpred is null
+  ) then raise exception 'A unique ledger reference index is required'; end if;
+end; $$;
+
 create or replace function public.create_ledger_entry(
   p_account_id uuid,
   p_member_id uuid,
@@ -46,6 +58,14 @@ begin
     raise exception 'ledger posting is restricted to authorized staff' using errcode = '42501';
   end if;
 
+  -- This RPC posts settled funds only. A reversal requires a distinct,
+  -- authorized compensating posting; changing a status is not a reversal.
+  if p_status is distinct from 'completed' then
+    raise exception 'only completed entries can post' using errcode = '22023';
+  end if;
+  if nullif(btrim(p_reference_id), '') is null then
+    raise exception 'posting reference required' using errcode = '22023';
+  end if;
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be positive';
   end if;

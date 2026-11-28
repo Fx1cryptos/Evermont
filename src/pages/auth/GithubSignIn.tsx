@@ -4,7 +4,7 @@ import { Github } from 'lucide-react'
 import { getGithubReturnUrl, redirectToGithub } from '@/lib/githubOAuthClient'
 import { getRememberMe, setRememberMe } from '@/lib/authStorage'
 
-export function GithubSignIn({ remember, disabled }: { remember?: boolean; disabled?: boolean }) {
+export function GithubSignIn({ remember, disabled, begin, end }: { begin: () => boolean; end: () => void; remember?: boolean; disabled?: boolean }) {
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
@@ -12,7 +12,7 @@ export function GithubSignIn({ remember, disabled }: { remember?: boolean; disab
   if (!getGithubReturnUrl()) return null
 
   async function signIn() {
-    if (!consent || starting.current) return
+    if (!consent || disabled || starting.current || !begin()) return
     starting.current = true
     setBusy(true)
     setError(false)
@@ -20,6 +20,7 @@ export function GithubSignIn({ remember, disabled }: { remember?: boolean; disab
       setRememberMe(remember ?? getRememberMe())
       await redirectToGithub()
     } catch {
+      end()
       setError(true)
       starting.current = false
       setBusy(false)

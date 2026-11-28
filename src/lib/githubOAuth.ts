@@ -46,6 +46,7 @@ export async function completeGithubOAuth(
   portal: Pick<Auth, 'setSession'>,
   storage: Storage,
   now = Date.now(),
+  current = () => true,
 ): Promise<GithubResult> {
   const started = Number(storage.getItem(flowKey))
   storage.removeItem(flowKey)
@@ -56,8 +57,10 @@ export async function completeGithubOAuth(
   if (error || !session) return 'invalid'
   const verified = await oauth.auth.getUser(session.access_token)
   if (verified.error || verified.data.user?.id !== session.user.id) return 'session'
+  if (!current()) return 'session'
   const profile = await oauth.rpc('ensure_github_member_profile')
   if (profile.error || typeof profile.data !== 'boolean') return 'profile'
+  if (!current()) return 'session'
   const installed = await portal.setSession({ access_token: session.access_token, refresh_token: session.refresh_token })
   if (installed.error || installed.data.session?.user.id !== session.user.id) return 'session'
   return profile.data ? 'success' : 'incomplete'

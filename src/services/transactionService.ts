@@ -107,6 +107,8 @@ function demoActivity(row: DemoRow): LedgerActivity {
   return {...entry, isSample:true, is_demo:row.is_demo, source:'demo_ledger_entries'}
 }
 
+class IllustrativeUnavailable extends Error {}
+
 async function readDemoLedger(memberId: string, accountIds: string[], filters: TransactionFilters, ascending = false): Promise<LedgerActivity[]> {
   const rows: LedgerActivity[] = []
   const allowed = new Set(accountIds)
@@ -117,7 +119,11 @@ async function readDemoLedger(memberId: string, accountIds: string[], filters: T
     if (filters.status) query.eq('status',filters.status)
     if (filters.startDate) query.gte('created_at',filters.startDate.toISOString())
     if (filters.endDate) query.lte('created_at',filters.endDate.toISOString())
-    const {data,error,count} = await query.range(offset,offset+199)
+    const {data,error,count,status} = await query.range(offset,offset+199)
+    // Only an unavailable optional source is a partial result. Permission,
+    // ownership and unrecognized failures still invalidate the whole read.
+    if (error && (status === 0 || status >= 500 || ['42P01','PGRST205'].includes(error.code)) &&
+        error.code !== '42501' && ![401,403].includes(status)) throw new IllustrativeUnavailable()
     if (error || !data || data.some(row=>row.member_id !== memberId || !allowed.has(row.account_id))) {
       throw new Error('Unable to load authorized demo activity.')
     }
@@ -236,20 +242,29 @@ export const transactionService = {
 
   /** Member activity views only. Financial reports and insights use getTransactions. */
   async getMemberActivity(expectedMember: string, filters: TransactionFilters = {}): Promise<LedgerActivity[]> {
+    return (await this.getMemberActivityResult(expectedMember, filters)).rows
+  },
+
+  async getMemberActivityResult(expectedMember: string, filters: TransactionFilters = {}) {
     const { memberId, owned } = await verifyMemberAccounts(expectedMember)
     if (filters.accountId && !owned.has(filters.accountId)) throw new Error('Unable to verify account access.')
     const allowedIds = filters.accountId ? [filters.accountId] : [...owned]
-    if (!allowedIds.length) return []
+    if (!allowedIds.length) return {rows: [] as LedgerActivity[], illustrativeUnavailable: false}
+    let illustrativeUnavailable = false
 
     const unbounded = {...filters,limit:undefined,offset:undefined,type:undefined}
     const [recorded, samples] = await Promise.all([
       this.getTransactions(memberId,unbounded),
-      readDemoLedger(memberId,allowedIds,unbounded),
+      readDemoLedger(memberId,allowedIds,unbounded).catch(error => {
+        if (!(error instanceof IllustrativeUnavailable)) throw error
+        illustrativeUnavailable = true
+        return []
+      }),
     ])
     if (recorded.some(row=>!owned.has(row.accountId))) throw new Error('Unable to verify transaction ownership.')
     const references = new Set(recorded.filter(row=>row.referenceId).map(row=>JSON.stringify([row.accountId,row.referenceId])))
     const uniqueSamples = samples.filter(row=>!row.referenceId || !references.has(JSON.stringify([row.accountId,row.referenceId])))
-    return applyWindow(mergeActivity(recorded,uniqueSamples).filter(row=>!filters.type || row.direction === filters.type),filters)
+    return {illustrativeUnavailable, rows: applyWindow(mergeActivity(recorded,uniqueSamples).filter(row=>!filters.type || row.direction === filters.type),filters)}
   },
 
   async getTransactionById(transactionId: string, userId: string): Promise<LedgerActivity | null> {

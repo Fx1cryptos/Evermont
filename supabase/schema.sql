@@ -206,6 +206,14 @@ begin
     raise exception 'ledger posting is restricted to authorized staff' using errcode = '42501';
   end if;
 
+  -- This RPC posts settled funds only. A reversal requires a distinct,
+  -- authorized compensating posting; changing a status is not a reversal.
+  if p_status is distinct from 'completed' then
+    raise exception 'only completed entries can post' using errcode = '22023';
+  end if;
+  if nullif(btrim(p_reference_id), '') is null then
+    raise exception 'posting reference required' using errcode = '22023';
+  end if;
   if p_amount is null or p_amount <= 0 then
     raise exception 'amount must be positive';
   end if;

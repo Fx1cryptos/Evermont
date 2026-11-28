@@ -13,7 +13,9 @@ const keyFor = (ref, role = 'anon') => {
 
 test('Vite accepts the unprefixed public key without crossing environment boundaries', async () => {
   const names = ['VERCEL_ENV', 'STAGING_SUPABASE_PROJECT_REF', 'VITE_SUPABASE_URL', 'SUPABASE_URL',
-    'NEXT_PUBLIC_SUPABASE_URL', 'EVERMONT_GITHUB_OAUTH_ORIGIN', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY']
+    'NEXT_PUBLIC_SUPABASE_ANON_KEY','NEXT_PUBLIC_SUPABASE_URL', 'EVERMONT_GITHUB_OAUTH_ORIGIN', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY']
+  const previousFetch = global.fetch
+  global.fetch = async () => Response.json({})
   const saved = Object.fromEntries(names.map(name => [name, process.env[name]]))
   const configure = (environment, ref, key, extra = {}) => {
     Object.assign(process.env, Object.fromEntries(names.map(name => [name, ''])), {
@@ -37,6 +39,8 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(keyFor(productionRef)),
     })
     assert.deepEqual(prod.config.envPrefix, [])
+    const legacyAlias = await configure('production', productionRef, '', {NEXT_PUBLIC_SUPABASE_ANON_KEY:keyFor(productionRef)})
+    assert.deepEqual(legacyAlias.config.define,prod.config.define)
     const preferred = await configure('production', productionRef, keyFor(stagingRef), {
       VITE_SUPABASE_ANON_KEY: keyFor(productionRef),
     })
@@ -62,6 +66,7 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
       STAGING_SUPABASE_PROJECT_REF: productionRef,
     }), /non-production STAGING_SUPABASE_PROJECT_REF/)
   } finally {
+    global.fetch = previousFetch
     for (const name of names) {
       if (saved[name] === undefined) delete process.env[name]
       else process.env[name] = saved[name]

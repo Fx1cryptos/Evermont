@@ -1,3 +1,4 @@
+import { submissionGate } from '@/lib/authAttempt'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
@@ -17,6 +18,12 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
+  const submission = React.useRef(submissionGate())
+  const begin = () => {
+    if (!submission.current.begin()) return false
+    setLoading(true); return true
+  }
+  const end = () => { submission.current.end(); setLoading(false) }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,8 +36,8 @@ export const Login: React.FC = () => {
       setError('Please enter both email and password.')
       return
     }
+    if (!begin()) return
     try {
-      setLoading(true)
       setRememberMe(remember)
       await signIn(username, password)
       navigate(ROUTES.DASHBOARD)
@@ -38,7 +45,7 @@ export const Login: React.FC = () => {
       const message = err instanceof Error ? err.message : 'Sign-in is temporarily unavailable. Please try again later.'
       setError(message)
     } finally {
-      setLoading(false)
+      end()
     }
   }
 
@@ -61,7 +68,7 @@ export const Login: React.FC = () => {
         </div>
         <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading || !isSupabaseConfigured}>{loading ? 'Signing in...' : 'Sign in'}</Button>
       </form>
-      <GithubSignIn remember={remember} disabled={loading} />
+      <GithubSignIn begin={begin} end={end} remember={remember} disabled={loading} />
       <p className="mt-6 text-center text-sm text-slate-500">New member? <Link to={ROUTES.REGISTER} className="font-semibold text-[#0504AA] hover:text-[#C9A227]">Create account</Link></p>
     </AuthCard>
   )

@@ -191,7 +191,7 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
 })
 test('outbox sends minimal notification; import requires mailbox, role, direct reference, SENT label and explicit publication', async () => {
   const { sendSupportEmail, supportMailbox } = await load('/api/_lib/gmail.ts')
-  const { importMessage } = await load('/api/_lib/gmailSync.ts')
+  const { importMessage, reconcileStaffReplies } = await load('/api/_lib/gmailSync.ts')
   for (const k of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN']) env(k, 'fixture')
   env('GMAIL_FROM_EMAIL', supportMailbox)
   env('SUPPORT_NOTIFICATION_EMAIL', supportMailbox)
@@ -201,6 +201,7 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
     reference = '<notice.' + notice + '@evermontcredit.online>',
     record = null,
     content = 'MEMBER REPLY\nYour request is under review.\nEND REPLY\nPrivate quoted history'
+  let bound=true, pendingReply=null, from=supportMailbox
   transport = async (url, opt) => {
     if (url.hostname === 'oauth2.googleapis.com') return json({ access_token: 'fixture' })
     if (url.pathname.endsWith('/profile')) return json({ emailAddress: supportMailbox })
@@ -223,7 +224,7 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
         labelIds: label,
         payload: {
           mimeType: 'text/plain',
-          headers: Object.entries({ From: supportMailbox, To: recipient, 'In-Reply-To': reference }).map(
+          headers: Object.entries({ From: from, To: recipient, 'In-Reply-To': reference }).map(
             ([name, value]) => ({ name, value }),
           ),
           body: { data: Buffer.from(content).toString('base64url') },
@@ -239,9 +240,15 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
     if (url.pathname.includes('/auth/v1/admin/users/'))
       return json({ id: member, email: supportMailbox, email_confirmed_at: '2020-01-01' })
     if (url.pathname.endsWith('/admin_roles')) return json([{ role }])
+    if(url.pathname.endsWith('/support_pending_staff_replies')){
+      if(opt.method==='POST'){pendingReply=JSON.parse(opt.body); return json(null,201)}
+      if(opt.method==='DELETE'){pendingReply=null;return json(null)}
+      return json(bound && pendingReply ? [pendingReply] : [])
+    }
+    if(url.searchParams.get('select')==='status,payload')return json([{status:'processing'}])
     assert.ok(url.pathname.endsWith('/support_notification_outbox'))
     assert.equal(url.searchParams.get('payload->>notification_thread'), 'eq.thread')
-    return json(url.searchParams.get('id') === 'eq.' + notice ? [{ conversation_id: ticket }] : [])
+    return json(bound && url.searchParams.get('id') === 'eq.' + notice ? [{ conversation_id: ticket }] : [])
   }
   assert.equal(
     (
@@ -275,7 +282,13 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
   content = 'Internal staff note'
   assert.equal(await run(), 'ignored')
   content = reply
-  assert.equal(await run(), 'imported')
+  from='member@example.invalid'
+  assert.equal(await run(),'ignored'); assert.ok(!record)
+  from=supportMailbox;bound=false
+  assert.equal(await run(),'ignored');assert.equal(pendingReply.notice_id,notice)
+  bound=true
+  assert.equal(await reconcileStaffReplies(client,supportMailbox,'fixture'),1)
+  assert.equal(pendingReply,null)
   assert.equal(record.sender_role, 'support')
   assert.equal(record.body, 'Your request is under review.')
   assert.equal(record.conversation_id, ticket)
@@ -416,8 +429,11 @@ test('public-key selection prefers an accepted publishable key and falls back to
  const env={VITE_SUPABASE_ANON_KEY:anon,VITE_SUPABASE_PUBLISHABLE_KEY:pub}
  transport=async u=>{assert.equal(u.origin,url);return json({})}
  assert.equal(await resolveSupabaseAnonKey(env,url),pub)
- transport=async()=>json({},401)
+ transport=async(_u,opts)=>json({},new Headers(opts.headers).get('apikey')===anon?200:401)
  assert.equal(await resolveSupabaseAnonKey(env,url),anon)
+ transport=async()=>json({},401)
+ await assert.rejects(resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon},url))
+ transport=async()=>json({})
  assert.equal(await resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon},url),anon)
  assert.throws(()=>createClient(url,''));assert.ok(createClient(url,pub,{auth:{persistSession:false,autoRefreshToken:false}}).auth)
 })
@@ -434,14 +450,16 @@ test('member views read 18 authorized demo rows across pages and preserve proven
     amount:i===0?'0.00':'12.34', debit:i===1?'12.34':'0.00', credit:i===2?'12.34':'0.00',
     status:i===4?null:'completed', created_at:new Date(Date.UTC(2026,0,18-i)).toISOString(),
   }))
-  let requests=0, foreign=false
+  let requests=0, foreign=false, secondaryStatus=0
   transport=async url=>{
     requests++
     if(url.pathname.endsWith('/accounts')){
       assert.equal(url.searchParams.get('user_id'),'eq.'+member)
       return json([{id:'owned',user_id:member}])
     }
+    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'recorded'}])
     if(!url.pathname.endsWith('/demo_ledger_entries')) return json([])
+    if(secondaryStatus) return json({code:secondaryStatus===403?'42501':'unavailable'},secondaryStatus)
     assert.equal(url.searchParams.get('member_id'),'eq.'+member)
     assert.equal(url.searchParams.get('account_id'),'in.(owned)')
     const offset=Number(url.searchParams.get('offset'))
@@ -466,7 +484,13 @@ test('member views read 18 authorized demo rows across pages and preserve proven
     assert.equal(activity[4].status,'')
     assert.equal(activity[4].balanceAfter,null)
     assert.equal((await transactionService.getMemberActivity(member,{limit:8})).length,8)
-    foreign=true
+    secondaryStatus=503
+    const partial=await transactionService.getMemberActivityResult(member)
+    assert.equal(partial.illustrativeUnavailable,true)
+    assert.deepEqual(partial.rows.map(r=>[r.id,r.isSample]),[['recorded',false]])
+    secondaryStatus=403
+    await assert.rejects(transactionService.getMemberActivityResult(member))
+    secondaryStatus=0;foreign=true
     await assert.rejects(transactionService.getMemberActivity(member),/authorized demo activity/)
   } finally {client.auth.getUser=savedGetUser}
 })
@@ -890,6 +914,7 @@ test('explicit staging project fails closed on malformed, missing, conflicting o
  env('VITE_SUPABASE_URL','')
  for(const env of [{},{VITE_SUPABASE_URL:'http://localhost'},{VITE_SUPABASE_URL:url,SUPABASE_URL:'https://different.supabase.co'},{VITE_SUPABASE_URL:url,VERCEL_ENV:'production'}]) assert.throws(()=>resolveSupabaseUrl(env))
  const anon=ref=>'eyJ0.'+Buffer.from(JSON.stringify({role:'anon',ref})).toString('base64url')+'.fixture'
+ transport=async u=>{assert.equal(u.origin,url);return json({})}
  assert.equal(await resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon('isolatedstage')},url),anon('isolatedstage'))
  for(const value of [anon('different'),'sb_secret_localfixture']) await assert.rejects(resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:value},url))
 })
@@ -967,11 +992,12 @@ test('Preview browser build and privileged API/worker clients require the same i
  assert.equal(resolveSupabaseUrl(good,true),url(stage))
  await assert.rejects(resolveSupabaseAnonKey({},url(stage)))
  await assert.rejects(resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon(prod)},url(stage)))
+ transport=async u=>{assert.equal(u.origin,url(stage)); return json({})}
  assert.equal(await resolveSupabaseAnonKey(good,url(stage)),anon(stage))
  transport=async u=>{assert.equal(u.origin,url(stage));calls++;return json({})}
  await getSupabaseAdmin().from('support_conversations').select('id').limit(1)
  assert.equal(calls,1)
- transport=async u=>{assert.equal(u.origin,url(stage));return json({message:'No session'},401)}
+ transport=async u=>{assert.equal(u.origin,url(stage));return u.pathname.endsWith('/health')?json({}):json({message:'No session'},401)}
  assert.equal(await requestQuote(),401) // reached fixture Auth on staging
  const production={VERCEL_ENV:'production',VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod)}
  bind({...good,VERCEL_ENV:'production'})
@@ -1073,4 +1099,40 @@ test('handoff email requires both the configured administrator role and the conf
   assert.equal(await handoffCopy(client),undefined)
   email=address; assert.equal(await handoffCopy(client),address)
   role='READ_ONLY'; assert.equal(await handoffCopy(client),undefined)
+})
+
+test('failed transcript pagination never acknowledges earlier pages; explicit receipts are staff and ticket scoped',async()=>{
+ const handler=(await load('/api/support.ts')).default
+ env('SUPABASE_URL',origin);env('VITE_SUPABASE_URL','');env('NEXT_PUBLIC_SUPABASE_URL','')
+ env('VERCEL_ENV','test');delete process.env.STAGING_SUPABASE_PROJECT_REF;env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ let writes=0,role='SUPPORT'
+ transport=async(u,opt)=>{
+  if(u.pathname.endsWith('/auth/v1/user'))return json({id:member})
+  if(u.pathname.endsWith('/admin_roles'))return json([{role}])
+  if(u.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
+  if(u.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
+  assert.ok(u.pathname.endsWith('/support_messages'))
+  if(opt.method==='GET')return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
+  assert.equal(opt.method,'PATCH');writes++
+  for(const [key,v] of Object.entries({conversation_id:'eq.'+ticket,sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false',id:'in.('+notice+')'}))assert.equal(u.searchParams.get(key),v)
+  return json(null)
+ }
+ const call=async(method,body)=>{const res={status(n){this.code=n;return this},json(){},setHeader(){}}
+  await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
+ assert.ok(await call('GET')>=400);assert.equal(writes,0)
+ const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice]}
+ role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
+ role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
+})
+
+test('rendered transaction rows retain individual provenance and disclose illustrative running balances in details',async()=>{
+ const {TransactionHistoryRow}=await load('/src/components/member/TransactionHistoryRow.tsx')
+ const {createElement}=await import('react'),{renderToStaticMarkup}=await import('react-dom/server')
+ for(const open of [false,true])for(const isSample of [true,false]){
+  const row={id:'fixture',entryType:'deposit',category:'fixture',createdAt:'2026-01-01',description:'Activity',displayAmount:'1',balanceAfter:'2',direction:'credit',isSample}
+  const html=renderToStaticMarkup(createElement(TransactionHistoryRow,{row,account:{currency:'USD'},open,toggle(){}}))
+  assert.equal(html.includes('Illustrative entry'),isSample)
+  assert.equal(html.includes('Does not affect available funds.'),isSample&&open)
+  assert.equal(html.includes('Illustrative balance after'),isSample&&open)
+ }
 })

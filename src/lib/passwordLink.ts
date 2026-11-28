@@ -21,7 +21,7 @@ export function capturePasswordLink(url: URL, clean: () => void) {
   let pending: Promise<string> | undefined
   let consumed = false
   let verifiedToken: string | undefined
-  async function verify(auth: SupabaseClient['auth'], recovery: SupabaseClient['auth']) {
+  async function verify(recovery: SupabaseClient['auth']) {
     if (invalid || provider || ambiguous || bearer || (code && hash) || (type && type !== 'invite' && type !== 'recovery')) throw Error('Invalid password link')
     let session: Session | null = null
     if (hash && (type === 'invite' || type === 'recovery')) {
@@ -32,21 +32,17 @@ export function capturePasswordLink(url: URL, clean: () => void) {
       // Read the SDK's locally stored verifier purpose, never the URL's claim.
       if (!error && 'redirectType' in data && data.redirectType === 'recovery') session = data.session
     }
-    if (session?.access_token) {
-      const { access_token, refresh_token, user } = session
-      const installed = await auth.setSession({ access_token, refresh_token })
-      if (!installed.error && installed.data.session?.access_token === access_token && installed.data.session.user.id === user.id) {
-        verifiedToken = access_token
-        return user.id
-      }
+    if (!consumed && session?.access_token) {
+      verifiedToken = session.access_token
+      return session.user.id
     }
     throw Error('Invalid password link')
   }
   return {
     type,
-    verify(auth: SupabaseClient['auth'], recovery: SupabaseClient['auth']) {
+    verify(recovery: SupabaseClient['auth']) {
       if (consumed) return Promise.reject(Error('Link already used'))
-      return pending ??= verify(auth, recovery)
+      return pending ??= verify(recovery)
     },
     matchesSession(accessToken?: string) { return !consumed && !!verifiedToken && verifiedToken === accessToken },
     finish() { consumed = true; pending = undefined; verifiedToken = undefined },

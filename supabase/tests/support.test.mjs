@@ -85,7 +85,7 @@ test('Gmail policy compatibility, complaint replay, AI lease races and protected
  const session=async(role)=>{await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)",[role==='authenticated'?owner:'']);await db.exec('set role '+role)}
  try{
   for(const f of ['supabase/tests/fixtures/support_base_schema.sql','supabase/migrations/20261121120000_support_outbox_worker.sql','supabase/migrations/20261121123000_support_notification_scoped_claim.sql','supabase/migrations/20261121130000_support_gmail_inbox.sql','supabase/review/member_support.sql','supabase/review/support_message_submission.sql','supabase/migrations/20261124120000_support_staff_reply_permissions.sql','supabase/review/support_knowledge.sql'])await db.exec(readFileSync(f,'utf8'))
-  for(const [table,columns] of Object.entries({support_conversations:['human_requested','assigned_to','status','assistant_resumed','handling_changed_at'],support_messages:['delivery_status','assistant_lease','assistant_claimed_at','assistant_attempts','read_by_support']}))
+  for(const [table,columns] of Object.entries({support_conversations:['turn_counter','handling_floor','human_requested','assigned_to','status','assistant_resumed','handling_changed_at'],support_messages:['turn_number','delivery_status','assistant_lease','assistant_claimed_at','assistant_attempts','read_by_support']}))
    for(const column of columns)for(const perm of ['INSERT','UPDATE'])assert.equal(await scalar("select has_column_privilege('authenticated',$1,$2,$3)",[table,column,perm]),false)
   assert.equal(await scalar("select has_column_privilege('authenticated','support_conversations','user_id','UPDATE')"),false)
   await session('authenticated')
@@ -149,5 +149,25 @@ test('Gmail policy compatibility, complaint replay, AI lease races and protected
   const before=await scalar('select count(*)::int from support_conversations')
   await assert.rejects(submit('Account Access: again','Help'),/Message limit/)
   assert.equal(await scalar('select count(*)::int from support_conversations'),before)
+ }finally{await db.close()}
+})
+
+test('ticket order, not timestamps or UUIDs, fences stale claims, completions and expired retries',async()=>{
+ const db=new PGlite()
+ try{
+  for(const f of ['tests/fixtures/support_base_schema.sql','migrations/20261121130000_support_gmail_inbox.sql','review/member_support.sql','review/support_message_submission.sql','migrations/20261124120000_support_staff_reply_permissions.sql','review/support_knowledge.sql','review/support_gmail_reply_reconciliation.sql'])await db.exec(readFileSync('supabase/'+f,'utf8'))
+  const owner=crypto.randomUUID(),ticket=crypto.randomUUID(),lease=crypto.randomUUID()
+  const insert=async(date)=>(await db.query("insert into support_messages(conversation_id,sender_id,sender_role,body,created_at) values($1,$2,'member','question',$3) returning id",[ticket,owner,date])).rows[0].id
+  const scalar=async(sql,args=[])=>(await db.query(sql,args)).rows[0].ok
+  const claim=id=>scalar('select claim_support_assistant($1,$2,$3,$4) as ok',[ticket,owner,id,lease])
+  await db.query("insert into support_conversations(id,user_id,subject) values($1,$2,'Question: help')",[ticket,owner])
+  const old=await insert('2026-01-02')
+  assert.equal(await claim(old),true)
+  const latest=await insert('2026-01-01')
+  assert.equal(await scalar("select complete_support_assistant($1,$2,$3,$4,'late') as ok",[ticket,owner,old,lease]),false)
+  await db.query("update support_messages set assistant_claimed_at=now()-interval '1 hour' where id=$1",[old])
+  assert.deepEqual((await db.query('select * from expired_support_turns()')).rows,[])
+  assert.equal(await claim(old),false);assert.equal(await claim(latest),true)
+  assert.equal(await scalar("select has_table_privilege('authenticated','support_pending_staff_replies','SELECT') as ok"),false)
  }finally{await db.close()}
 })

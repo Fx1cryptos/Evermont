@@ -84,3 +84,11 @@ export function getRecoveryAuth() {
     },
   }).auth
 }
+
+export function privatePasswordAuth() {
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) throw Error('Verification unavailable')
+  return createClient(supabaseUrl, supabaseAnonKey, {auth:{
+    persistSession:false, detectSessionInUrl:false, autoRefreshToken:false,
+    storageKey:'evermont-private-' + crypto.randomUUID(),
+  }}).auth
+}

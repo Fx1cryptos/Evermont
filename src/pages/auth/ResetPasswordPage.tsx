@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
+import { captureAttempt } from '@/lib/authAttempt'
 import { getRecoveryAuth, supabase } from '@/lib/supabase'
 import { authLinkMessage, passwordLink, useAuthLink } from '@/lib/authCallback'
 import { Button } from '@/components/ui/Button'
@@ -23,33 +24,42 @@ export const ResetPasswordPage: React.FC = () => {
 
   const [recipient, setRecipient] = useState<string | null>(null)
 
+  const mounted = useRef(false)
+  const guard = useRef<ReturnType<typeof captureAttempt> | null>(null)
   useEffect(() => {
     if (!passwordLink) { setStatus('missing'); return }
     const link = passwordLink
-    let active = true
-    void Promise.resolve().then(() => link.verify(supabase.auth, getRecoveryAuth())).then(async id => {
-      const current = await supabase.auth.getSession()
-      if (current.error || !link.matchesSession(current.data.session?.access_token) || current.data.session?.user.id !== id) {
-        throw Error('Recovery session changed')
-      }
-      if (active) { setRecipient(id); setStatus('ready') }
+    const attempt = captureAttempt()
+    guard.current = attempt
+    mounted.current = true
+    const recovery = getRecoveryAuth()
+    const fail = () => {
+      attempt.cancel()
+      link.finish()
+      setError('Your recovery session changed. Request a fresh link.')
+      setStatus('error')
+    }
+    let initial: string | null | undefined
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const id = session?.user.id ?? null
+      if (event === 'SIGNED_OUT' || (initial !== undefined && id !== initial) || !attempt.current()) fail()
+      initial = id
+    })
+    void link.verify(recovery).then(async id => {
+      const current = await recovery.getSession()
+      const portal = await supabase.auth.getSession()
+      if (portal.error || (portal.data.session && portal.data.session.user.id !== id) || !attempt.current() || current.error || !link.matchesSession(current.data.session?.access_token) ||
+          current.data.session?.user.id !== id || (initial && initial !== id)) throw Error('Recovery session changed')
+      setRecipient(id); setStatus('ready')
     }).catch(() => {
-      if (active) { setError(authLinkMessage(authLink)); setStatus('error') }
+      if (mounted.current && guard.current === attempt) { setError(authLinkMessage(authLink)); setStatus('error') }
     })
-    return () => { active = false }
+    return () => {
+      mounted.current = false; attempt.cancel(); subscription.unsubscribe()
+      // React StrictMode immediately reattaches the same link; real navigation consumes it.
+      queueMicrotask(() => { if (!mounted.current) link.finish() })
+    }
   }, [authLink])
-
-  useEffect(() => {
-    if (status !== 'ready' || !passwordLink) return
-    const link = passwordLink
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!link.matchesSession(session?.access_token)) {
-        setStatus(current => current === 'ready' ? 'error' : current)
-        setError('Your recovery session changed. Request a fresh link.')
-      }
-    })
-    return () => subscription.unsubscribe()
-  }, [status])
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -59,17 +69,13 @@ export const ResetPasswordPage: React.FC = () => {
     if (password !== confirm) { setError('Passwords do not match.'); return }
     try {
       setLoading(true)
-      const current = await supabase.auth.getSession()
-      if (status !== 'ready' || current.error || !passwordLink?.matchesSession(current.data.session?.access_token)) {
-        throw Error('Your recovery session changed. Request a fresh link.')
-      }
-      const { data, error: identityError } = await supabase.auth.getUser()
-      if (identityError || !recipient || data.user?.id !== recipient) throw Error('Your session changed. Request a fresh link.')
-      // The shared portal identity can change while this request is in flight.
-      // Send the write through the isolated client that verified this link.
       const recovery = getRecoveryAuth()
+      const { data, error: identityError } = await recovery.getUser()
+      const portal = await supabase.auth.getSession()
+      if (status !== 'ready' || !passwordLink || identityError || !recipient || data.user?.id !== recipient ||
+          portal.error || (portal.data.session && portal.data.session.user.id !== recipient)) throw Error('Your session changed. Request a fresh link.')
       const bound = await recovery.getSession()
-      if (bound.error || !passwordLink.matchesSession(bound.data.session?.access_token) ||
+      if (!guard.current?.current() || bound.error || !passwordLink.matchesSession(bound.data.session?.access_token) ||
           bound.data.session?.user.id !== recipient) throw Error('Your recovery session changed. Request a fresh link.')
       const { error: updateError } = await recovery.updateUser({ password })
       if (updateError) {
@@ -93,7 +99,7 @@ export const ResetPasswordPage: React.FC = () => {
       {status === 'done' && (
         <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
           <p>Your password has been updated.</p>
-          <Link to={ROUTES.DASHBOARD} className="mt-3 inline-block font-semibold text-[#0504AA] hover:text-[#C9A227]">Continue to your account</Link>
+          <Link to={ROUTES.LOGIN} className="mt-3 inline-block font-semibold text-[#0504AA] hover:text-[#C9A227]">Sign in with your new password</Link>
         </div>
       )}
       {status === 'missing' && (

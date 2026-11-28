@@ -1,7 +1,8 @@
-import { activityDate, activityDescription, activityDisclosure, activityMoney } from '@/utils/activityPresentation'
+import { TransactionHistoryRow } from '@/components/member/TransactionHistoryRow'
+import { activityDescription, activityDisclosure } from '@/utils/activityPresentation'
 import { useSearchParams } from 'react-router-dom'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Search, ArrowDownLeft, ArrowUpRight, Minus } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { accountService } from '@/services/accountService'
@@ -27,6 +28,7 @@ export const TransactionsPage: React.FC = () => {
   const [openId, setOpenId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [attempt,retry] = useState(0)
+  const [partial,setPartial] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -34,15 +36,17 @@ export const TransactionsPage: React.FC = () => {
     let active = true
     void (async () => {
       setLoading(true)
+      setPartial(false)
       setError('')
       try {
         const [owned, activity] = await Promise.all([
           accountService.getAccounts(user.id).catch(() => [] as Account[]),
-          transactionService.getMemberActivity(user.id),
+          transactionService.getMemberActivityResult(user.id),
         ])
         if (!active) return
         setAccounts(owned)
-        setRows(activity)
+        setRows(activity.rows)
+        setPartial(activity.illustrativeUnavailable)
       } catch {
         if (active) {
           setRows([])
@@ -87,6 +91,7 @@ export const TransactionsPage: React.FC = () => {
           : 'No transactions match your filters'
 
   return <PortalShell title="Transaction history" eyebrow="Account activity">
+    {partial && <p role="status">Illustrative history is unavailable. Your recorded history is shown. <button onClick={() => retry(value => value + 1)}>Retry</button></p>}
     <header className="private-hero px-6 py-7"><p className="private-overline text-white">Member ledger</p><h2 className="mt-2 font-serif text-3xl">Account activity</h2><p className="mt-2 text-sm text-blue-100">Review posted amounts, references and the balance after each entry.</p></header>
     <div className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_220px]">
       <label className="relative">
@@ -117,45 +122,9 @@ export const TransactionsPage: React.FC = () => {
           <span>Date</span><span>Description</span><span>Category</span><span>Account</span><span>Status</span><span className="text-right">Amount</span>
         </div>
         <div className="divide-y divide-slate-100">
-          {visible.map(row => {
-            const account = accounts.find(item => item.id === row.accountId)
-            const money = (value: unknown) => activityMoney(value,account?.currency)
-            const posted = (value: string | null) => value == null ? '—' : money(value)
-            const credit = row.direction === 'credit'
-            const debit = row.direction === 'debit'
-            const DirectionIcon = credit ? ArrowDownLeft : debit ? ArrowUpRight : Minus
-            const open = openId === row.id
-            const detailId = `transaction-${row.id}`
-            return <div key={row.id} className="p-5 transition-colors hover:bg-slate-50/70">
-              <div className="grid gap-2 lg:grid-cols-[140px_1.4fr_.8fr_.8fr_.7fr_140px] lg:items-center">
-                <p className="text-sm text-slate-500">{activityDate(row.createdAt)}</p>
-                <div>
-                  <p className="flex items-center gap-2 break-words font-semibold text-[#07142D]"><DirectionIcon aria-label={credit ? "Credit" : debit ? "Debit" : "No direction"} className={`size-5 shrink-0 ${credit ? "text-emerald-700" : debit ? "text-rose-700" : "text-slate-500"}`} />{activityDescription(row)}</p>
-                  <p className="mt-1 text-xs text-slate-400">{row.referenceId || 'Reference unavailable'}</p>
-                  <p className="mt-1 text-xs text-slate-400 lg:hidden">{row.category || '—'} · {account?.accountNumber ? maskAccount(account.accountNumber) : account?.accountType || 'Account'}</p>
-                </div>
-                <p className="hidden text-sm capitalize text-slate-600 lg:block">{row.category || '—'}</p>
-                <p className="hidden text-sm text-slate-600 lg:block">{account?.accountNumber ? maskAccount(account.accountNumber) : account?.accountType || 'Account'}</p>
-                <p className={`w-fit rounded-full px-3 py-1 text-xs font-semibold capitalize ${row.status === 'completed' ? 'bg-emerald-50 text-emerald-800' : row.status === 'pending' ? 'bg-amber-50 text-amber-900' : ['failed','reversed'].includes(row.status || '') ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-700'}`}>{row.status || '—'}</p>
-                <div className="flex items-center justify-between gap-3 lg:block lg:text-right">
-                  <p className={`text-lg font-semibold ${credit ? 'text-emerald-700' : 'text-slate-900'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{money(row.displayAmount)}</p>
-                  <button type="button" aria-expanded={open} aria-controls={detailId} onClick={() => setOpenId(open ? null : row.id)} className="text-xs font-semibold text-[#0504AA] lg:mt-1">
-                    {open ? 'Hide details' : 'View details'}
-                  </button>
-                </div>
-              </div>
-              {open && <dl id={detailId} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Entry type</dt><dd className="mt-1 capitalize text-slate-700">{row.entryType || '—'}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Reference</dt><dd className="mt-1 text-slate-700">{row.referenceId || '—'}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Amount</dt><dd className="mt-1 text-slate-700">{posted(row.amount)}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Debit</dt><dd className="mt-1 text-slate-700">{posted(row.debit)}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Credit</dt><dd className="mt-1 text-slate-700">{posted(row.credit)}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Balance after</dt><dd className="mt-1 text-slate-700">{posted(row.balanceAfter)}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Posted</dt><dd className="mt-1 text-slate-700">{activityDate(row.createdAt)}</dd></div>
-                <div><dt className="text-xs uppercase tracking-wide text-slate-400">Status</dt><dd className="mt-1 capitalize text-slate-700">{row.status || '—'}</dd></div>
-              </dl>}
-            </div>
-          })}
+          {visible.map(row => <TransactionHistoryRow key={row.id} row={row}
+            account={accounts.find(account => account.id === row.accountId)} open={openId === row.id}
+            toggle={() => setOpenId(openId === row.id ? null : row.id)} />)}
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
           <p>Showing {safePage * PAGE_SIZE + 1}–{safePage * PAGE_SIZE + visible.length} of {filtered.length}</p>

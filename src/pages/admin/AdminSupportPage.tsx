@@ -43,6 +43,7 @@ type Conversation = {
 type TicketMessage = {
   id: string
   sender_id: string
+  read_by_support: boolean
   read_by_member: boolean
   sender_role: 'member' | 'support' | 'system'
   body: string
@@ -131,6 +132,26 @@ const InboxWorkspace: React.FC = () => {
     () => supportRequest<DetailResult>(`/api/support?id=${encodeURIComponent(id as string)}`),
     { revalidateOnFocus: true, refreshInterval: 15000 },
   )
+
+  // Effects run after the complete transcript has been rendered. GET is read-only.
+  useEffect(() => {
+    if (!canManageSupport || !id || detailError || detail?.conversation.id !== id) return
+    const ids = detail.messages.filter(m => !m.is_internal && m.sender_role === 'member' && !m.read_by_support && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m => m.id)
+    let active = true
+    if (!ids.length) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const acknowledge = async () => {
+      for (let i = 0; active && i < ids.length; i += 100) {
+        await supportRequest('/api/support', {method:'POST',body:JSON.stringify({
+          action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
+        })})
+      }
+      if (active && ids.length) await refreshInbox()
+    }
+    const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
+    send()
+    return () => { active = false; clearTimeout(timer) }
+  }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox])
 
   useEffect(() => {
     if (!user) return

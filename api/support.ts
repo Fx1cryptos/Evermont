@@ -69,13 +69,6 @@ export default async function handler(request: RequestLike, response: ResponseLi
           const {data:page,error:loadError} = await query
           if (loadError) throw new Error('Unable to load ticket messages')
           messages.push(...(page || []))
-          // Mark only messages included in this response.
-          const unread = (page || []).filter(m => m.sender_role === 'member' && !m.read_by_support).map(m => m.id)
-          if (unread.length && canManageSupport(user)) {
-            const receipt = await client.from('support_messages').update({ read_by_support: true })
-              .eq('conversation_id', id).eq('is_internal',false).in('id', unread)
-            if (!receipt.error) for(const m of page ?? []) if(unread.includes(m.id)) m.read_by_support=true
-          }
           if (!page || page.length < 200) break
         }
         const accounts = await client.from('accounts').select('account_number').eq('user_id', conversation.user_id)
@@ -149,6 +142,18 @@ export default async function handler(request: RequestLike, response: ResponseLi
       if (ticketError || !conversation) {
         response.status(404).json({ error: 'Support ticket not found.' })
         return
+      }
+
+      if (action === 'staff-read') {
+        const ids = body?.messageIds
+        if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(id => typeof id === 'string' && UUID_PATTERN.test(id))) {
+          response.status(400).json({error:'Invalid message receipt.'}); return
+        }
+        const receipt = await client.from('support_messages').update({read_by_support:true})
+          .eq('conversation_id',conversationId).eq('sender_role','member').eq('is_internal',false)
+          .eq('read_by_support',false).in('id',ids)
+        if (receipt.error) throw Error('Message receipt unavailable')
+        response.status(200).json({ok:true}); return
       }
 
       if (['notify','handoff','read','assistant'].includes(action || '')) {

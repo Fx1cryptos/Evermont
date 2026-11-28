@@ -42,6 +42,23 @@ insert into public.support_knowledge_articles(topic,keywords,answer,published) v
  ('ticket_status','ticket status,complaint status','You can follow this ticket in Help & Support.',true),
  ('company','evermont,contact','EVERMONT Credit Union provides member support through Help & Support in the member portal.',true)
  on conflict(topic) do nothing;
+-- Number new turns while holding the ticket lock. Old messages remain intact;
+-- they are displayable, but cannot initiate an unfenced assistant job.
+alter table public.support_conversations add column if not exists turn_counter bigint not null default 0,
+  add column if not exists handling_floor bigint not null default 0;
+alter table public.support_messages add column if not exists turn_number bigint;
+create unique index if not exists support_message_turn on public.support_messages(conversation_id,turn_number);
+create or replace function public.number_support_turn() returns trigger language plpgsql
+security definer set search_path='' as $$
+begin
+ update public.support_conversations set turn_counter=turn_counter+1 where id=new.conversation_id
+   returning turn_counter into strict new.turn_number;
+ return new;
+end; $$;
+revoke all on function public.number_support_turn() from public,anon,authenticated;
+drop trigger if exists zz_number_support_turn on public.support_messages;
+create trigger zz_number_support_turn before insert on public.support_messages for each row
+ execute function public.number_support_turn();
 -- One job per committed false -> true transition. Repeating the UPDATE does
 -- not fire the trigger; a later legitimate handoff of the same turn is a new event.
 -- Gmail retries keep the original outbox id, independent of later transitions.
@@ -50,7 +67,7 @@ begin
  insert into public.support_notification_outbox(conversation_id,message_id,event_type,dedupe_key,payload)
  select new.id,m.id,'support_message','handoff:'||gen_random_uuid(),jsonb_build_object('handoff',true)
  from public.support_messages m where m.conversation_id=new.id and m.sender_role='member' and not m.is_internal
- order by m.created_at desc,m.id desc limit 1 on conflict(dedupe_key) do nothing;
+ order by m.turn_number desc nulls last,m.created_at desc,m.id desc limit 1 on conflict(dedupe_key) do nothing;
  return new;
 end; $$;
 drop trigger if exists support_handoff_notification on public.support_conversations;
@@ -65,7 +82,7 @@ drop function if exists public.initialize_support_handling();
 alter table public.support_conversations add column if not exists handling_changed_at timestamptz;
 create or replace function public.track_support_handling_change() returns trigger language plpgsql
  security invoker set search_path='' as $$
-begin new.handling_changed_at=clock_timestamp(); return new; end; $$;
+begin new.handling_floor=new.turn_counter; new.handling_changed_at=clock_timestamp(); return new; end; $$;
 drop trigger if exists track_support_handling_change on public.support_conversations;
 create trigger track_support_handling_change before update on public.support_conversations for each row
  when(old.assistant_resumed is distinct from new.assistant_resumed or old.human_requested is distinct from new.human_requested or old.assigned_to is distinct from new.assigned_to
@@ -83,17 +100,17 @@ alter table public.support_messages add column if not exists assistant_lease uui
 
 create or replace function public.claim_support_assistant(p_ticket uuid,p_member uuid,p_message uuid,p_lease uuid)
 returns boolean language plpgsql security invoker set search_path='' as $$
-declare changed timestamptz; turn public.support_messages%rowtype;
+declare changed bigint; turn public.support_messages%rowtype;
 begin
  if p_lease is null then return false; end if;
  perform pg_advisory_xact_lock(hashtextextended(p_member::text,0));
- select handling_changed_at into changed from public.support_conversations where id=p_ticket and user_id=p_member
+ select handling_floor into changed from public.support_conversations where id=p_ticket and user_id=p_member
    and not human_requested and assigned_to is null and status not in ('closed','resolved') for update;
  if not found then return false; end if;
  select * into turn from public.support_messages where conversation_id=p_ticket and not is_internal
-   order by created_at desc,id desc limit 1;
+   order by turn_number desc nulls last limit 1;
  if turn.id is distinct from p_message or turn.sender_role <> 'member' or turn.sender_id is distinct from p_member
-   or turn.created_at < changed or turn.assistant_claimed_at > clock_timestamp()-interval '1 minute' then return false; end if;
+   or coalesce(turn.turn_number,0) <= changed or turn.assistant_claimed_at > clock_timestamp()-interval '1 minute' then return false; end if;
  if turn.assistant_attempts >= 3 or
     (select count(*) from public.support_messages where sender_id=p_member and assistant_claimed_at>now()-interval '1 hour')>=12 then
    update public.support_conversations set human_requested=true,status='pending_support' where id=p_ticket;
@@ -107,15 +124,15 @@ end; $$;
 -- A NULL body means hand off. Both outcomes use the same lock and lease fence.
 create or replace function public.complete_support_assistant(p_ticket uuid,p_member uuid,p_message uuid,p_lease uuid,p_body text)
 returns boolean language plpgsql security invoker set search_path='' as $$
-declare changed timestamptz; turn public.support_messages%rowtype;
+declare changed bigint; turn public.support_messages%rowtype;
 begin
- select handling_changed_at into changed from public.support_conversations where id=p_ticket and user_id=p_member
+ select handling_floor into changed from public.support_conversations where id=p_ticket and user_id=p_member
    and not human_requested and assigned_to is null and status not in ('closed','resolved') for update;
  if not found then return false; end if;
  select * into turn from public.support_messages where conversation_id=p_ticket and not is_internal
-   order by created_at desc,id desc limit 1;
+   order by turn_number desc nulls last limit 1;
  if turn.id is distinct from p_message or turn.sender_role <> 'member' or turn.sender_id is distinct from p_member
-   or p_lease is null or turn.assistant_lease is distinct from p_lease or turn.created_at < changed
+   or p_lease is null or turn.assistant_lease is distinct from p_lease or coalesce(turn.turn_number,0) <= changed
    or turn.assistant_claimed_at <= clock_timestamp()-interval '1 minute' then return false; end if;
  if p_body is null then
    update public.support_conversations set human_requested=true,status='pending_support' where id=p_ticket;
@@ -131,10 +148,10 @@ create or replace function public.expired_support_turns() returns table(ticket u
 language sql stable security invoker set search_path='' as $$
  select c.id,c.user_id,m.id from public.support_messages m join public.support_conversations c on c.id=m.conversation_id
  where m.assistant_claimed_at <= now()-interval '1 minute' and m.sender_role='member' and not m.is_internal
- and m.sender_id=c.user_id and m.created_at>=coalesce(c.handling_changed_at,'-infinity'::timestamptz)
+ and m.sender_id=c.user_id and m.turn_number>c.handling_floor
  and not c.human_requested and c.assigned_to is null and c.status not in ('resolved','closed')
  and not exists(select from public.support_messages n where n.conversation_id=c.id and not n.is_internal
- and (n.created_at,n.id)>(m.created_at,m.id))
+ and n.turn_number>m.turn_number)
  order by m.assistant_claimed_at limit 10;
 $$;
 revoke all on function public.claim_support_assistant(uuid,uuid,uuid,uuid),public.complete_support_assistant(uuid,uuid,uuid,uuid,text),public.expired_support_turns() from public,anon,authenticated;

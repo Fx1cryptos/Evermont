@@ -1,5 +1,6 @@
 import React from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
+import { invalidateRouteAttempts } from '@/lib/authAttempt'
 import { useAuth } from '@/contexts/AuthContext'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
@@ -99,8 +100,21 @@ export const AppRoutes: React.FC = () => (
   </Routes>
 )
 
+function AuthNavigationBoundary() {
+  const { key } = useLocation()
+  const previous = React.useRef(key)
+  React.useLayoutEffect(() => {
+    if (previous.current !== key) invalidateRouteAttempts()
+    previous.current = key
+    window.addEventListener('pagehide', invalidateRouteAttempts)
+    return () => window.removeEventListener('pagehide', invalidateRouteAttempts)
+  }, [key])
+  return null
+}
+
 export const App: React.FC = () => (
   <BrowserRouter>
+    <AuthNavigationBoundary />
     <AppRoutes />
   </BrowserRouter>
 )
