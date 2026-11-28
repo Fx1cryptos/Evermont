@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom'
 import { SupportPage } from './SupportPage'
 import { DashboardSkeleton } from '@/components/member/MemberDesk'
 import { PortalShell } from '@/components/member/PortalShell'
-import { ActivationRequiredModal } from '@/components/member/ActivationRequiredModal'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
 import { GATED_FEATURES, maskAccount } from '@/lib/bankingServices'
@@ -15,7 +14,7 @@ import { transactionService, type LedgerActivity } from '@/services/transactionS
 import { useActivationGate, type GateResult } from '@/hooks/useActivationGate'
 import type { Account, Profile } from '@/types'
 
-const formatActivityDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : 'Date not returned'
+const formatActivityDate = (value: string | null) => value ? activityDate(value) : 'Date not returned'
 
 const Panel: React.FC<{ title: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, action, children }) => (
   <section className="rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
@@ -73,7 +72,6 @@ export const MemberDashboardPage: React.FC = () => {
   const singleCurrency = accounts.length && accounts.every(account => account.currency === accounts[0].currency) ? accounts[0].currency : null
   const total = useMemo(() => accounts.reduce((sum, account) => sum + Number(account.balance), 0), [accounts])
   const { check: checkActivation } = useActivationGate(user?.id)
-  const [gatePath, setGatePath] = useState<string | null>(null)
   const [membership, setMembership] = useState<GateResult | null>(null)
   const [verificationError, setVerificationError] = useState('')
   const [attempt, retry] = useState(0)
@@ -114,7 +112,7 @@ export const MemberDashboardPage: React.FC = () => {
 
   return <PortalShell title={`Hello, ${firstName}`} eyebrow="Account overview">
     <div className="space-y-5">
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
       <section className="private-hero p-6 sm:p-9">
         <div className="flex items-start justify-between gap-3">
@@ -122,7 +120,7 @@ export const MemberDashboardPage: React.FC = () => {
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
         <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Account overview</h2>
-        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
+        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null || a.balance === '' || !Number.isFinite(Number(a.balance))) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
       </section>
 
@@ -139,28 +137,10 @@ export const MemberDashboardPage: React.FC = () => {
             <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
             <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
           </li>
-        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">No account details were returned.</p>}
+        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
       </section>
 
       </div>
-      <section><h2 className="text-lg font-semibold">Transfers, deposits &amp; cards</h2>
-        <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {GATED_FEATURES.filter(item => item.key !== "digital-assets").map((item) => {
-            const Icon = FEATURE_ICONS[item.key] || Landmark
-            return (
-              <li key={item.key}>
-                <button type="button" onClick={() => setGatePath(item.path)} className="flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:border-[#C9A227] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA] disabled:bg-slate-50 disabled:text-slate-500 sm:p-4">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-[#0504AA] text-[#C9A227]"><Icon className="size-5" aria-hidden="true" /></span>
-                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
-                  <span className="text-xs leading-5 text-slate-500">View service access</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      <section className="private-surface p-5"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="private-overline">Private correspondence</p><h2 className="private-heading">Member support</h2></div><button className="rounded-full bg-[#0504AA] px-5 py-3 text-sm font-semibold text-white" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}>{supportOpen ? 'Close inbox' : 'Open your inbox'}</button></div>{supportOpen && <div className="mt-5"><SupportPage embedded /></div>}</section>
       <div className="grid gap-5">
         <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
           {recent.some(row=>row.isSample) && <p className="border-b border-[#C9A227]/40 bg-amber-50 px-4 py-3 text-sm text-[#07142D]">{activityDisclosure}</p>}
@@ -168,7 +148,24 @@ export const MemberDashboardPage: React.FC = () => {
         </Panel>
       </div>
 
-      <ActivationRequiredModal open={gatePath != null} nextPath={gatePath || undefined} onClose={() => setGatePath(null)} />
+      <section aria-labelledby="services-title"><p className="private-overline">Explore your services</p><h2 id="services-title" className="private-heading">Transfers, deposits &amp; cards</h2><p className="mt-2 text-sm text-slate-600">Choose a service to review its access and availability.</p>
+        <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {GATED_FEATURES.filter(item => item.key !== "digital-assets").map((item) => {
+            const Icon = FEATURE_ICONS[item.key] || Landmark
+            return (
+              <li key={item.key}>
+                <Link to={item.path} className="flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#C9A227] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA]">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-[#0504AA] text-[#C9A227]"><Icon className="size-5" aria-hidden="true" /></span>
+                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
+                  <span className="text-xs leading-5 text-slate-500">{['transfer', 'bill-pay', 'virtual-card'].includes(item.key) ? 'View service availability.' : item.description}</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section className="private-surface p-5"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="private-overline">Private correspondence</p><h2 className="private-heading">Member support</h2></div><button className="rounded-full bg-[#0504AA] px-5 py-3 text-sm font-semibold text-white" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}>{supportOpen ? 'Close inbox' : 'Open your inbox'}</button></div>{supportOpen && <div className="mt-5"><SupportPage embedded /></div>}</section>
     </div>
   </PortalShell>
 }
