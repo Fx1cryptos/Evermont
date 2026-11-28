@@ -22,7 +22,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const sending = useRef(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<ComplaintCategory>('General Enquiry')
-  const [human, setHuman] = useState(false)
+  const [human, setHuman] = useState(true)
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [creating, setCreating] = useState(false)
@@ -46,16 +46,16 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     sending.current = true
     const title = human ? complaintSubject(category, subject) : 'Question: ' + subject.trim()
     const draft = JSON.stringify([user.id, title, body])
-    if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
-    const key = attempt.current.key
     setCreating(true)
     setError('')
     try {
+      if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
+      const key = attempt.current.key
       const result = await supportService.submit(key, null, title, body)
       if (result.error || typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
     } catch {
-      setError('Your complaint could not be confirmed. Your draft is here; retry Send to Support.')
+      setError('Delivery could not be confirmed. Your draft is here; retry Send to Support.')
     } finally {
       sending.current = false
       setCreating(false)
@@ -111,7 +111,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               className="rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-[#0504AA]"
             />
             <button
-              disabled={creating}
+              disabled={creating || !subject.trim() || !body.trim()}
               className="w-fit rounded-xl bg-[#0504AA] px-5 py-3 font-semibold text-white disabled:opacity-60"
             >
               {creating ? 'Starting...' : 'Send to Support'}

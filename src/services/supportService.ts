@@ -98,8 +98,13 @@ export const supportService = {
   async submit(requestId: string, ticket: string | null, subject: string | null, body: string) {
     const result = await supabase.rpc('submit_member_support_message', {
       p_request: requestId, p_ticket: ticket, p_subject: subject, p_body: body.trim(),
-    })
-    if (!result.error && typeof result.data === 'string') void memberAction(result.data, 'notify')
+    }).abortSignal(AbortSignal.timeout(15000))
+    if (result.error) return result
+    if (typeof result.data !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.data)
+        || (ticket !== null && result.data !== ticket)) {
+      return { data: null, error: new Error('Support did not confirm the conversation.') }
+    }
+    void memberAction(result.data, 'notify')
     return result
   },
   async createConversation(userId: string, subject: string, body: string) {

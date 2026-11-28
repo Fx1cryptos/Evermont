@@ -626,6 +626,10 @@ test('atomic member submission keeps identity server-side and retries an ambiguo
   assert.ok((await supportService.submit(notice, null, 'Question', ' Hello ')).error)
   assert.equal((await supportService.submit(notice, null, 'Question', ' Hello ')).data, ticket)
   assert.deepEqual(requests, Array(2).fill({p_request:notice,p_ticket:null,p_subject:'Question',p_body:'Hello'}))
+  for (const invalid of [null, 'invalid-ticket', notice]) {
+    transport = async () => json(invalid)
+    assert.ok((await supportService.submit(notice, ticket, null, 'Follow up')).error)
+  }
 })
 
 test('authenticated inbox, admin reply and member retrieval with Google unavailable (transport fixture)',async()=>{

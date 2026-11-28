@@ -164,10 +164,10 @@ const InboxWorkspace: React.FC = () => {
     if (!id || !reply.trim() || working || replySending.current) return
     replySending.current = true
     const intent = JSON.stringify([user?.id, id, note, reply.trim()])
-    if (replyAttempt.current?.intent !== intent) replyAttempt.current = {intent, key: crypto.randomUUID()}
     setWorking(true)
     setActionError('')
     try {
+      if (replyAttempt.current?.intent !== intent) replyAttempt.current = {intent, key: crypto.randomUUID()}
       await supportRequest('/api/support', {
         method: 'POST',
         body: JSON.stringify({ action: note ? 'note' : 'reply', requestId:replyAttempt.current?.key, conversationId: id, message: reply.trim() }),
@@ -342,7 +342,7 @@ const InboxWorkspace: React.FC = () => {
                 {canManageSupport && <form onSubmit={sendReply}>
                   <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">{note ? 'Internal note · staff only' : 'Reply to member'}</label><label className="my-2 flex gap-2 text-sm"><input type="checkbox" checked={note} onChange={e => setNote(e.target.checked)} /> Internal note</label>
                   <textarea disabled={working} id="support-reply" value={reply} onChange={event => setReply(event.target.value)} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
-                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
+                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
                 </form>}
               </div>
             </>}

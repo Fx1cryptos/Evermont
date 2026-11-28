@@ -60,17 +60,17 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     event.preventDefault()
     if (!draft.trim() || sending.current || busy || closed) return
     sending.current = true
-    if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
     setBusy(true)
     try {
+      if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const result = await supportService.submit(attempt.current.key, id, null, draft)
-      if (result.error) throw result.error
+      if (result.error || result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
       setDraft('')
       setNotice('Message saved.')
       void mutate().catch(() => undefined)
     } catch {
-      setNotice('Delivery could not be confirmed. Your draft is still here.')
+      setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')
     } finally {
       sending.current = false
       setBusy(false)
@@ -162,6 +162,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 Message the support team
               </label>
               <textarea
+                disabled={busy}
                 id="reply"
                 className="rounded-xl border p-3"
                 value={draft}
