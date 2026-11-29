@@ -1210,6 +1210,13 @@ test('institutional totals exclude illustrative data and compensating entries; u
     if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
     if(url.pathname.endsWith('/admin_roles'))return json([{role:'SUPER_ADMIN'}])
     assert.ok(!url.pathname.includes('demo'))
+    if(url.pathname.endsWith('/accounts') && opts.method!=='HEAD'){
+      assert.equal(url.searchParams.get('select'),'currency,total:balance.sum()::text')
+      if(url.searchParams.get('account_type')==='eq.checking')return json([{currency:'USD',total:'300.50'},{currency:'EUR',total:'4.23'}])
+      assert.equal(url.searchParams.get('account_type'),'eq.savings')
+      return json([])
+    }
+    if(url.pathname.endsWith('/transactions'))return new Response(null,{status:200,headers:{'content-range':'*/3'}})
     if(url.searchParams.get('select')?.includes('sum()')){
       assert.ok(url.pathname.endsWith('/ledger_entries'))
       assert.equal(url.searchParams.get('category'),'neq.reversal')
@@ -1223,6 +1230,7 @@ test('institutional totals exclude illustrative data and compensating entries; u
   const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
   await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'overview'}},r)
   assert.equal(r.code,200);assert.deepEqual(r.body.deposits,[{currency:'USD',total:'25.50'}])
+  assert.deepEqual(r.body.savings,[]); assert.equal(r.body.checking.length,2); assert.equal(r.body.counts.transactionsCompleted,3)
   assert.equal(r.body.withdrawals,null);assert.equal(r.body.counts.pending,0)
 })
 
@@ -1247,4 +1255,29 @@ test('only authorized support writers can resolve and reopen a case; persisted r
   role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
   role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
   assert.equal(writes,2)
+})
+
+test('admin balances preserve exact SQL decimals, currencies, and unavailable values',async()=>{
+ const {formatCurrencyTotal:format}=await load('/src/lib/adminMoney.ts')
+ assert.equal(format({currency:'USD',total:'9007199254740993.01'}),'$9,007,199,254,740,993.01')
+ assert.equal(format({currency:'USD',total:'-0.04'}),'-$0.04')
+ assert.equal(format({currency:'JPY',total:'125'}),'¥125')
+ assert.equal(format({currency:'USD',total:'0'}),'$0.00')
+ for(const total of [null,1.234,'NaN',''])assert.equal(format({currency:'USD',total}),'Unavailable')
+})
+
+test('disabled aggregates use exact, single-response totals and reject incomplete or unauthorized reads',async()=>{
+  const {readCurrencyTotals}=await load('/api/_lib/dashboardTotals.ts')
+  let total=3,code='PGRST123',reads=0
+  transport=async(url)=>{
+    assert.equal(url.pathname,'/rest/v1/accounts')
+    assert.equal(url.searchParams.get('account_type'),'eq.checking')
+    if(url.searchParams.get('select').includes('sum()'))return json({code,message:'Unavailable'},400)
+    reads++
+    const rows=[{currency:'USD',value:'10.10'},{currency:'USD',value:'-0.04'},{currency:'EUR',value:'3.25'}]
+    return new Response(JSON.stringify(rows),{headers:{'Content-Type':'application/json','Content-Range':'0-2/'+total}})
+  }
+  assert.deepEqual(await readCurrencyTotals(client,'checking'),[{currency:'EUR',total:'3.25'},{currency:'USD',total:'10.06'}])
+  total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
+  code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
 })

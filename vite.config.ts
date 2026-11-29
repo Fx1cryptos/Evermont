@@ -36,6 +36,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
       allowedHosts: true,
     },
     define: {
+      ...(env.VERCEL_ENV === 'preview' && supabaseUrl === 'https://buwormipuvioeqowwseq.supabase.co' && env.EVERMONT_REVIEW_BALANCE_WORKSPACE === 'true'
+        ? { 'import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE': 'true' } : {}),
       'import.meta.env.VITE_GITHUB_OAUTH_ORIGIN': JSON.stringify(githubOAuthOrigin),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),

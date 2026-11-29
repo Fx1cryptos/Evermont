@@ -5,13 +5,14 @@ import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { SITE_POSITIONING, SITE_TAGLINE, SITE_TAGLINE_SECOND } from '@/config/site'
+import { formatCurrencyTotal } from '@/lib/adminMoney'
 import { adminDashboardService, type Summary } from '@/services/adminDashboardService'
 
-const indicators = {members:'Registered members', active:'Active members', suspended:'Suspended members',pending:'Pending ledger entries',requests:'Pending service requests',complaints:'Unresolved complaints',unread:'Unread member messages'}
-function money(rows:Summary['deposits']|undefined) {
+const indicators = {members:'Registered members', active:'Active members', suspended:'Suspended members',accounts:'Institution accounts',openSupport:'Open support conversations',pending:'Pending ledger entries',requests:'Pending service requests',complaints:'Unresolved complaints',unread:'Unread member messages'}
+function money(rows:Summary['deposits']|undefined, empty:string) {
   if (!rows) return 'Unavailable'
-  if (!rows.length) return 'No completed postings'
-  return rows.map(r => r.total != null && /^[A-Z]{3}$/.test(r.currency) && Number.isFinite(Number(r.total)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:r.currency}).format(Number(r.total)) : 'Unavailable').join(' · ')
+  if (!rows.length) return empty
+  return rows.map(formatCurrencyTotal).join(' · ')
 }
 export function AdminDashboardPage(){
   const {user} = useAuth()
@@ -24,7 +25,8 @@ export function AdminDashboardPage(){
     <div className="flex items-center justify-between"><h2 className="text-xl font-bold">Institutional overview</h2><button className="rounded-lg border bg-white px-3 py-2 text-sm" onClick={()=>void mutate()}>Refresh</button></div>
     {error && <p role="alert">The overview could not be loaded. Refresh to retry.</p>}
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{Object.entries(indicators).map(([key,label])=><div key={key} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-600">{label}</p><strong className="mt-2 block text-xl text-[#0504AA]">{isLoading?'Loading…':!error && data?.counts[key]!=null?data.counts[key]?.toLocaleString():'Unavailable'}</strong></div>)}</div>
-    <div className="grid gap-4 md:grid-cols-2">{(['deposits','withdrawals'] as const).map(k=><section key={k} className="rounded-xl bg-slate-900 p-5 text-white"><h3 className="capitalize">Gross posted {k}</h3><p className="my-2 text-2xl font-bold text-[#C9A227]">{isLoading?'Loading…':money(error?null:data?.[k])}</p><small>Completed ledger postings by currency. Excludes reversal entries.</small></section>)}</div>
+    <div className="grid gap-4 md:grid-cols-2">{(['checking','savings','deposits','withdrawals'] as const).map(k=><section key={k} className="rounded-xl bg-slate-900 p-5 text-white"><h3 className="capitalize">{k==='checking'||k==='savings' ? k+' account balances' : 'Gross posted '+k}</h3><p className="my-2 text-2xl font-bold text-[#C9A227]">{isLoading?'Loading…':money(error?null:data?.[k],k==='checking'||k==='savings'?'No matching accounts':'No completed postings')}</p><small>{k==='checking'||k==='savings'?'Recorded institutional balances by currency. Excludes linked external accounts.':'Completed ledger postings by currency. Excludes reversal entries.'}</small></section>)}</div>
+    <section className="rounded-xl border bg-white p-5"><h2 className="font-bold">Recorded transactions</h2><p className="text-sm text-slate-600">Counts from the transaction register. Ledger postings are reported separately.</p><dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">{(['Completed','Pending','Failed','Reversed'] as const).map(status=><div key={status}><dt>{status}</dt><dd className="font-bold">{isLoading?'Loading…':(!error && data?.counts['transactions'+status]!=null?data.counts['transactions'+status]?.toLocaleString():'Unavailable')}</dd></div>)}</dl></section>
     <section className="space-y-3 rounded-xl border bg-white p-5"><h2 className="font-bold">Ledger activity by posting status</h2><p className="text-sm text-slate-600">Select a status to inspect its entries.</p>{(['pending','completed','failed','reversed'] as const).map(k=>{
       const n=error?null:data?.counts[k]
       if(n==null) return <p key={k} className="capitalize">{k}: {isLoading?'Loading…':'Unavailable'}</p>

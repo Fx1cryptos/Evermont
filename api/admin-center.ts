@@ -1,13 +1,14 @@
 // Fixed read models only. The service client must never accept table/column names from the caller.
 import { authenticateSupportUser, getBearerToken, getQueryString, getSupabaseAdmin, setJsonHeaders, type RequestLike, type ResponseLike } from './_lib/support.js'
+import { readCurrencyTotals } from './_lib/dashboardTotals.js'
 import { complaintCategories } from '../shared/supportCategories.js'
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const memberFields = 'id,first_name,last_name,email,created_at,admin_roles()'
-const ledgerFields = 'id,account_id,member_id,created_at,reference_id,entry_type,category,amount,status,accounts!inner(currency)'
+const ledgerFields = 'id,account_id,member_id,created_at,reference_id,entry_type,category,amount::text,status,accounts!inner(currency)'
 export default async function handler(req: RequestLike, res: ResponseLike) {
   setJsonHeaders(res, 'GET, POST')
-  const searching = req.method === 'POST' && req.query?.action === 'search' && ['members','transactions'].includes(getQueryString(req,'view') || '')
+  const searching = req.method === 'POST' && req.query?.action === 'search' && ['members','transactions','register'].includes(getQueryString(req,'view') || '')
   if (req.method !== 'GET' && !searching) return res.status(405).json({error:'Read-only endpoint.'})
   if (!getBearerToken(req)) return res.status(401).json({error:'Sign in required.'})
   try {
@@ -20,20 +21,25 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
       const count = (table:string) => db.from(table).select('id',{head:true,count:'exact'})
       const memberCount = () => db.from('profiles').select('id,admin_roles()',{count:'exact',head:true}).is('admin_roles',null)
       const queries = {
+        accounts:count('accounts').in('account_type',['checking','savings','money_market']),
+        openSupport:count('support_conversations').in('status',['open','pending_support','pending_member']),
+        transactionsCompleted:count('transactions').eq('status','completed'),
+        transactionsPending:count('transactions').eq('status','pending'),
+        transactionsFailed:count('transactions').eq('status','failed'),
+        transactionsReversed:count('transactions').eq('status','reversed'),
         members:memberCount(), active:memberCount().eq('status','active'), suspended:memberCount().eq('status','suspended'),
         completed:count('ledger_entries').eq('status','completed'), failed:count('ledger_entries').eq('status','failed'), reversed:count('ledger_entries').eq('status','reversed'),
         pending:count('ledger_entries').eq('status','pending'), requests:count('service_requests').eq('status','pending'),
         complaints:count('support_conversations').in('status',['open','pending_member','pending_support']).or(complaintCategories.map(c=>'subject.like."'+c+': *"').join(',')),
         unread:count('support_messages').eq('sender_role','member').eq('is_internal',false).eq('read_by_support',false),
       }
-      const amounts = (type:string) => db.from('ledger_entries').select('total:amount.sum(),...accounts!inner(currency)').eq('status','completed').eq('entry_type',type).neq('category','reversal')
-      const [counts,deposits,withdrawals,recent,alerts] = await Promise.all([
+      const [counts,deposits,withdrawals,checking,savings,recent,alerts] = await Promise.all([
         Promise.all(Object.entries(queries).map(async ([key,q])=>{const r=await q; return [key,r.error?null:r.count]})),
-        amounts('deposit'), amounts('withdrawal'),
+        readCurrencyTotals(db,'deposit'), readCurrencyTotals(db,'withdrawal'), readCurrencyTotals(db,'checking'), readCurrencyTotals(db,'savings'),
         db.from('ledger_entries').select('id,entry_type,status,created_at').order('created_at',{ascending:false}).limit(5),
         db.from('audit_logs').select('id,action,status,timestamp').eq('status','failure').order('timestamp',{ascending:false}).limit(5),
       ])
-      return res.status(200).json({counts:Object.fromEntries(counts),deposits:deposits.data,withdrawals:withdrawals.data,recent:recent.data,alerts:alerts.data})
+      return res.status(200).json({counts:Object.fromEntries(counts),deposits,withdrawals,checking,savings,recent:recent.data,alerts:alerts.data})
     }
     const page = Number(getQueryString(req,'page') || 0)
     const member = getQueryString(req,'member')
@@ -52,15 +58,23 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
           if (term) q.or(['email','first_name','last_name'].map(k=>k+'.ilike."*'+term+'*"').join(','))
           return q.order('created_at',{ascending:false}).order('id')
         }
+        case 'accounts':
+          return db.from('accounts').select('id,account_type,currency,balance::text,status,created_at')
+            .in('account_type',['checking','savings','money_market']).order('created_at',{ascending:false}).order('id')
+        case 'register':
         case 'transactions': {
-          const q = db.from('ledger_entries').select(ledgerFields)
+          const register = view === 'register'
+          const q = register
+            ? db.from('transactions').select('id,account_id,created_at,reference_id,direction,amount::text,status,accounts(currency)')
+            : db.from('ledger_entries').select(ledgerFields)
           const kind = getQueryString(req,'kind')
           if (kind && !['deposit','withdrawal','transfer'].includes(kind)) return null
           const status = getQueryString(req,'status')
           if (status && !['pending','completed','reversed','failed'].includes(status)) return null
           if (status) q.eq('status',status)
+          if (kind && register) return null
           if (kind) q.eq('entry_type',kind)
-          if (member) q.eq('member_id',member)
+          if (member) q.eq(register ? 'user_id' : 'member_id',member)
           if (search) q.eq('reference_id',search)
           return q.order('created_at',{ascending:false}).order('id')
         }
@@ -75,6 +89,12 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (!query) return res.status(400).json({error:'Unsupported report or filter.'})
     const result = await query.range(page*25,page*25+25)
     if (result.error || !result.data) throw Error()
-    return res.status(200).json({rows:result.data.slice(0,25),more:result.data.length>25})
+    const pageRows = result.data.slice(0,25)
+    // The report needs a short account reference, never the full account or member ID.
+    const rows = (view === 'transactions' || view === 'register') ? pageRows.map(row => {
+      const {account_id,member_id: _owner,...entry} = row as Record<string,unknown>
+      return {...entry,account_ref:typeof account_id === 'string' ? '…'+account_id.slice(-8) : null}
+    }) : pageRows
+    return res.status(200).json({rows,more:result.data.length>25})
   } catch { return res.status(503).json({error:'The authorized report is unavailable.'}) }
 }

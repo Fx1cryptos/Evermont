@@ -71,13 +71,13 @@ function AdminSection({section}:{section:string}) {
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
-  const reports:Record<string,Report> = {members:'members',transactions:'transactions','audit-logs':'audit',requests:'requests'}
+  const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
   if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
-  if (role==='SUPER_ADMIN' && section==='accounts') return <BalanceManagementPage />
+
   return <AdminComingSoonPage section={section} />
 }
 
-const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'requests', 'settings']
+const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
 
 /** Router-agnostic route table, shared by the browser app and the build-time prerenderer. */
 export const AppRoutes: React.FC = () => (
@@ -118,7 +118,7 @@ export const AppRoutes: React.FC = () => (
     <Route path="/admin" element={<Navigate to={ROUTES.ADMIN_DASHBOARD} replace />} />
     <Route path={ROUTES.ADMIN_DASHBOARD} element={<Admin title="Admin Dashboard"><AdminDashboardPage /></Admin>} />
     <Route path="/admin/members/:id" element={<Admin title="Member Detail"><MemberDetailPage /></Admin>} />
-    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management"><BalanceManagementPage /></Admin>} />)}
+    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />

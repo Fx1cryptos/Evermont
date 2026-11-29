@@ -1,9 +1,12 @@
+import type { CurrencyTotal } from '../lib/adminMoney'
 import { supportRequest } from './adminSupportRequest'
 
 export interface Activity { id:string; entry_type?:string; action?:string; status:string; created_at?:string; timestamp?:string }
 export interface Summary {
   counts:Record<string,number|null>
-  deposits: {total:number|string|null;currency:string}[]|null
+  deposits: CurrencyTotal[]|null
+  checking: CurrencyTotal[]|null
+  savings: CurrencyTotal[]|null
   withdrawals: Summary['deposits']
   recent:Activity[]|null
   alerts:Activity[]|null
