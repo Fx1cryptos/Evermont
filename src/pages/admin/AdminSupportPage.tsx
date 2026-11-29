@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { subscribeToInbox } from '@/lib/supportRealtime'
 import { supabase } from '@/lib/supabase'
+import { complaintCategories } from '../../../shared/supportCategories'
 import { KnowledgeEditor } from './KnowledgeEditor'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
@@ -95,6 +96,8 @@ function getPriorityStyle(priority: Priority): string {
 
 export const AdminSupportPage: React.FC = () => {
   const {id} = useParams<{id:string}>()
+  const {role}=useAdminAuth()
+  if (!role || !['SUPER_ADMIN','ADMIN','SUPPORT','OPERATIONS'].includes(role)) return <AdminLayout><p role="alert">Your staff role does not have access to member conversations.</p></AdminLayout>
   return <InboxWorkspace key={id ?? 'inbox'} />
 }
 const InboxWorkspace: React.FC = () => {
@@ -127,11 +130,13 @@ const InboxWorkspace: React.FC = () => {
     () => supportRequest<InboxResult>(`/api/support?q=${encodeURIComponent(search)}&status=${statusFilter}&priority=${priorityFilter}&page=${page}`),
     { refreshInterval: 5000, revalidateOnFocus: true },
   )
-  const { data: detail, error: detailError, isLoading: detailLoading, mutate: refreshDetail } = useSWR<DetailResult>(
+  const { data: cachedDetail, error: detailError, isLoading: detailLoading, mutate: refreshDetail } = useSWR<DetailResult>(
     id ? ['support-ticket', user?.id, id] : null,
     () => supportRequest<DetailResult>(`/api/support?id=${encodeURIComponent(id as string)}`),
     { revalidateOnFocus: true, refreshInterval: 15000 },
   )
+
+  const detail = detailError ? undefined : cachedDetail
 
   // Effects run after the complete transcript has been rendered. GET is read-only.
   useEffect(() => {
@@ -146,12 +151,12 @@ const InboxWorkspace: React.FC = () => {
           action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
         })})
       }
-      if (active && ids.length) await refreshInbox()
+      if (active && ids.length) await Promise.all([refreshInbox(), refreshDetail()])
     }
     const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
     send()
     return () => { active = false; clearTimeout(timer) }
-  }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox])
+  }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox,refreshDetail])
 
   useEffect(() => {
     if (!user) return
@@ -162,7 +167,8 @@ const InboxWorkspace: React.FC = () => {
   }, [user,id,refreshInbox,refreshDetail])
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
-    if (!id) return
+    if (!id || !canManageSupport) return
+    if ((updates.status === 'closed' || updates.status === 'resolved' || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
     setWorking(true)
     setActionError('')
     try {
@@ -251,7 +257,7 @@ const InboxWorkspace: React.FC = () => {
     }
   }
 
-  const conversations = inboxData?.conversations ?? []
+  const conversations = inboxError ? [] : inboxData?.conversations ?? []
   const ticket = detail?.conversation
   const isTicketVisibleOnMobile = Boolean(id)
 
@@ -286,7 +292,7 @@ const InboxWorkspace: React.FC = () => {
         {(syncMessage || gmailStatus?.sync.lastError || testMessage) && <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{syncMessage || gmailStatus?.sync.lastError || testMessage}</p>}
 
         {(role === 'ADMIN' || role === 'SUPER_ADMIN') && <KnowledgeEditor />}
-        <div className="grid min-h-[620px] flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="grid min-h-[620px] flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[255px_minmax(0,1fr)_215px]">
           <section className={`${isTicketVisibleOnMobile ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-r border-slate-200`} aria-label="Support conversation inbox">
             <div className="border-b border-slate-100 p-4">
               <div className="flex items-center justify-between">
@@ -353,7 +359,7 @@ const InboxWorkspace: React.FC = () => {
                 {detail && messageSearch.trim() && !detail.messages.some(m=>m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())) && <p>No matching messages.</p>}
                 {detailLoading && <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" /> Loading ticket</div>}
                 {detailError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{detailError.message} <button className="underline" onClick={() => void refreshDetail()}>Retry conversation</button></div>}
-                {detail?.messages.filter(message => message.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(message => {
+                {detail?.messages.filter(message => !message.is_internal && message.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(message => {
                   const isStaff = message.sender_role !== 'member'
                   return <div key={message.id} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}><article className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${isStaff ? 'rounded-br-md bg-[#0504AA] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}><div className={`mb-1.5 flex items-center gap-2 text-[11px] ${isStaff ? 'text-blue-100' : 'text-slate-400'}`}><span className="font-semibold">{message.is_internal ? 'Internal staff note' : message.sender_role === 'system' ? 'EVERMONT assistant / system' : isStaff ? 'Evermont Support' : (detail.member.name || 'Member')}</span><time>{formatDate(message.created_at)}</time>{message.sender_role === 'support' && !message.is_internal && <span>{message.read_by_member ? 'Read by member' : 'Saved to conversation'}</span>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p></article></div>
                 })}
@@ -369,6 +375,17 @@ const InboxWorkspace: React.FC = () => {
               </div>
             </>}
           </section>
+          {detail && !detailError && <aside aria-label="Case details" className="min-w-0 space-y-4 border-t bg-white p-4 lg:col-start-2 xl:col-start-auto xl:border-l xl:border-t-0">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-[#0504AA]">Case details</h2>
+            <dl className="space-y-3 break-words text-sm">{Object.entries({
+              Member:detail.member.name||'Name unavailable', Email:detail.member.email||'Unavailable',
+              Accounts:detail.member.accountRefs?.join(', ')||'Unavailable',
+              Category:complaintCategories.find(c=>detail.conversation.subject.startsWith(c+': '))||'Unclassified',
+              Status:statusLabel[detail.conversation.status], Assignment:detail.conversation.assigned_to===user?.id?'Assigned to you':detail.conversation.assigned_to||'Unassigned',
+              Reference:detail.conversation.id
+            }).map(([label,value])=><div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value}</dd></div>)}</dl>
+            {canManageSupport && <section className="border-t pt-3"><h3 className="text-sm font-bold">Private staff notes</h3>{detail.messages.some(m=>m.is_internal)?<ul className="space-y-2">{detail.messages.filter(m=>m.is_internal && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m=><li key={m.id} className="break-words rounded-lg bg-amber-50 p-2 text-sm"><time className="block text-xs">{formatDate(m.created_at)}</time>{m.body}</li>)}</ul>:<p className="text-xs text-slate-500">No private notes.</p>}</section>}
+          </aside>}
         </div>
         <div className="flex items-center gap-2 text-[11px] text-slate-500"><CheckCheck size={13} className="text-emerald-700" aria-hidden="true" /><span>Conversation records are stored securely in the member support system.</span><span className="ml-auto hidden items-center gap-1 sm:inline-flex"><Clock3 size={12} /> Inbox refreshes automatically</span></div>
       </div>

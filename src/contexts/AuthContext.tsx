@@ -1,3 +1,4 @@
+import { readAdminRole } from '@/services/adminRole'
 import { changeSettingsPassword } from '@/lib/settingsPassword'
 import { invalidateAuthAttempts, captureAttempt, guardedInstall } from '@/lib/authAttempt'
 import React, { createContext, useContext, useEffect, useState } from 'react'
@@ -51,7 +52,8 @@ function authRedirect(path: string) {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null)
+  const [identity, setIdentity] = useState<{ user: User; adminRole: AuthContextType['adminRole']; adminRoleUnavailable: boolean } | null>(null)
+  const user = identity?.user ?? null
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -66,22 +68,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const current = ++generation
       if (!session || !isSupabaseConfigured) {
         memberId = undefined
-        setUser(null)
+        setIdentity(null)
         setLoading(false)
         return
       }
       if (memberId !== session.user.id) {
-        setUser(null)
+        setIdentity(null)
         setLoading(true)
       }
       memberId = session.user.id
       void Promise.resolve().then(async () => {
         const { data, error } = await supabase.auth.getUser(session.access_token)
         if (error || !data.user || data.user.id !== session.user.id) throw new Error('Session unavailable')
-        const member = await resolveMember(data.user)
-        if (current === generation) setUser(member)
+        const authUser = data.user
+        const verifiedRole = await readAdminRole(authUser.id).catch(() => undefined)
+        if (current !== generation) return
+        const portalUser = verifiedRole === 'SUPER_ADMIN'
+          ? memberFromRow({ id: authUser.id, email: authUser.email ?? '', created_at: authUser.created_at, updated_at: authUser.updated_at ?? authUser.created_at })
+          : await resolveMember(authUser)
+        if (current === generation) setIdentity({ user: portalUser, adminRole: verifiedRole ?? null, adminRoleUnavailable: verifiedRole === undefined })
       }).catch(() => {
-        if (current === generation) { setUser(null); setError('We could not verify your member profile. Please retry or contact support.') }
+        if (current === generation) { setIdentity(null); setError('We could not verify your member profile. Please retry or contact support.') }
       }).finally(() => {
         if (current === generation) setLoading(false)
       })
@@ -172,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { error } = await supabase.auth.signOut()
       if (error) throw error
-      setUser(null)
+      setIdentity(null)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Logout failed'
       setError(message)
@@ -220,6 +227,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <AuthContext.Provider
       value={{
+        adminRole: identity?.adminRole ?? null,
+        adminRoleUnavailable: identity?.adminRoleUnavailable ?? false,
         user,
         loading,
         error,

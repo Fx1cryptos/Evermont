@@ -1147,3 +1147,104 @@ test('latest recorded window is applied after ledger precedence across both tabl
  }
  assert.deepEqual((await transactionService.getTransactions(member,{limit:1})).map(r=>r.id),['y'])
 })
+
+test('portal role lookup scopes by the verified UID and fails closed on inconsistent or unavailable roles', async () => {
+  const { readAdminRole } = await load('/src/services/adminRole.ts')
+  let result = { user_id: member, role: 'SUPER_ADMIN' }
+  let failure = false
+  transport = async (url) => {
+    assert.equal(url.pathname, '/rest/v1/admin_roles')
+    assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
+    return failure ? new Response(JSON.stringify({ message: 'Role query unavailable' }), { status: 403 }) : json(result ? [result] : [])
+  }
+  assert.equal(await readAdminRole(member), 'SUPER_ADMIN')
+  result = null
+  assert.equal(await readAdminRole(member), null)
+  result = { user_id: ticket, role: 'SUPER_ADMIN' }
+  await assert.rejects(readAdminRole(member), /Staff access/)
+  result = { user_id: member, role: 'UNSUPPORTED' }
+  await assert.rejects(readAdminRole(member), /Staff access/)
+  failure = true
+  await assert.rejects(readAdminRole(member), /Staff access/)
+})
+
+test('command center requires a fresh verified Super Admin role before any institutional read', async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const call=async(headers,query,method='GET')=>{
+    const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+    await handler({method,headers,query},r);return r
+  }
+  let role=null,reads=0,roleFailure=false
+  transport=async url=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member,user_metadata:{role:'SUPER_ADMIN'}})
+    if(url.pathname.endsWith('/admin_roles')){
+      assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+      if(roleFailure)return json({message:'Denied'},403)
+      return json(role?[{role}]:[])
+    }
+    reads++
+    assert.ok(url.pathname.endsWith('/ledger_entries'))
+    assert.equal(url.searchParams.get('member_id'),'eq.'+member)
+    assert.equal(url.searchParams.get('entry_type'),'eq.withdrawal')
+    assert.equal(url.searchParams.get('status'),'eq.completed')
+    return json([])
+  }
+  const headers={authorization:'Bearer fixture'},query={view:'transactions',member,kind:'withdrawal',status:'completed'}
+  assert.equal((await call({},query)).code,401)
+  for(role of [null,'ADMIN','OPERATIONS','SUPPORT','COMPLIANCE','READ_ONLY','unknown'])assert.equal((await call(headers,query)).code,403)
+  role='SUPER_ADMIN';roleFailure=true
+  assert.equal((await call(headers,query)).code,403)
+  roleFailure=false
+  assert.equal((await call(headers,query,'POST')).code,405)
+  assert.equal((await call(headers,{...query,kind:'demo_ledger_entries'})).code,400)
+  assert.equal(reads,0)
+  assert.equal((await call(headers,query)).code,200)
+  assert.equal(reads,1)
+})
+
+test('institutional totals exclude illustrative data and compensating entries; unavailable aggregates stay null',async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json([{role:'SUPER_ADMIN'}])
+    assert.ok(!url.pathname.includes('demo'))
+    if(url.searchParams.get('select')?.includes('sum()')){
+      assert.ok(url.pathname.endsWith('/ledger_entries'))
+      assert.equal(url.searchParams.get('category'),'neq.reversal')
+      assert.equal(url.searchParams.get('status'),'eq.completed')
+      assert.match(url.searchParams.get('select'),/currency/)
+      return url.searchParams.get('entry_type')==='eq.deposit'?json([{currency:'USD',total:'25.50'}]):json({message:'Unavailable'},400)
+    }
+    if(opts.method==='HEAD')return new Response(null,{status:200,headers:{'content-range':'*/0'}})
+    return json([])
+  }
+  const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+  await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'overview'}},r)
+  assert.equal(r.code,200);assert.deepEqual(r.body.deposits,[{currency:'USD',total:'25.50'}])
+  assert.equal(r.body.withdrawals,null);assert.equal(r.body.counts.pending,0)
+})
+
+test('only authorized support writers can resolve and reopen a case; persisted response is required',async()=>{
+  const handler=(await load('/api/support.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  let role='SUPPORT',writes=0,savedStatus='open'
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+    assert.ok(url.pathname.endsWith('/support_conversations'));assert.equal(opts.method,'PATCH')
+    assert.equal(url.searchParams.get('id'),'eq.'+ticket)
+    writes++;savedStatus=JSON.parse(opts.body).status
+    return json([{id:ticket,status:savedStatus}])
+  }
+  const update=async status=>{
+    const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+    await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,status}},r)
+    return r
+  }
+  assert.equal((await update('resolved')).body.conversation.status,'resolved')
+  role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
+  role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
+  assert.equal(writes,2)
+})

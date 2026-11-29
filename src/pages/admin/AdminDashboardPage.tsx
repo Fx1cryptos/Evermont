@@ -1,139 +1,38 @@
-import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import useSWR from 'swr'
+import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
+import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
-import { MetricCard } from '@/components/admin/MetricCard'
-import { adminDashboardService } from '@/services/adminDashboardService'
-import { DashboardMetrics } from '@/types/admin'
+import { SITE_POSITIONING, SITE_TAGLINE, SITE_TAGLINE_SECOND } from '@/config/site'
+import { adminDashboardService, type Summary } from '@/services/adminDashboardService'
 
-export const AdminDashboardPage: React.FC = () => {
-  const { role } = useAdminAuth()
-  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await adminDashboardService.getMetrics()
-        setMetrics(data)
-      } catch (error) {
-        console.error('Failed to load admin metrics', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    load()
-  }, [])
-
-  if (loading) {
-    return (
-      <AdminLayout staffName="Administrator" staffRole={role || 'Staff'}>
-        <div className="p-6">Loading dashboard...</div>
-      </AdminLayout>
-    )
-  }
-
-  if (!metrics) {
-    return (
-      <AdminLayout staffName="Administrator" staffRole={role || 'Staff'}>
-        <div className="p-6">Staff metrics are currently unavailable.</div>
-      </AdminLayout>
-    )
-  }
-
-  return (
-    <AdminLayout staffName="Administrator" staffRole={role || 'Staff'}>
-      <div className="p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-            <p className="mt-1 text-sm font-semibold text-red-600">
-              Authorized staff reporting.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <MetricCard title="Total registered members" value={metrics.members.total} />
-          <MetricCard title="Total accounts" value={metrics.accounts.total} />
-          <MetricCard title="Checking balances" value={metrics.accounts.checking} />
-          <MetricCard title="Savings balances" value={metrics.accounts.savings} />
-        </div>
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className="rounded-lg border border-evermont-border bg-white p-6">
-            <h2 className="text-lg font-semibold mb-4">Account balances by type</h2>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span>Checking</span>
-                <strong>${metrics.accounts.checking.toLocaleString()}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Savings</span>
-                <strong>${metrics.accounts.savings.toLocaleString()}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Linked external</span>
-                <strong>${metrics.accounts.linkedExternal.toLocaleString()}</strong>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-evermont-border bg-white p-6">
-            <h2 className="text-lg font-semibold mb-4">Recent transactions</h2>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span>Today</span>
-                <strong>{metrics.transactions.today}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Completed</span>
-                <strong>{metrics.transactions.completed}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Pending</span>
-                <strong>{metrics.transactions.pending}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Flagged</span>
-                <strong>{metrics.transactions.flagged}</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className="rounded-lg border border-evermont-border bg-white p-6">
-            <h2 className="text-lg font-semibold mb-4">Pending items</h2>
-            <ul className="space-y-2 text-sm text-gray-600">
-              <li>Document review: {metrics.transactions.pending}</li>
-              <li>Member verification queue: {metrics.members.pending}</li>
-              <li>Security alerts: {metrics.security.alerts}</li>
-            </ul>
-          </div>
-
-          <div className="rounded-lg border border-evermont-border bg-white p-6">
-            <h2 className="text-lg font-semibold mb-4">Account status</h2>
-            <ul className="space-y-2 text-sm text-gray-600">
-              <li>Active: {metrics.members.active}</li>
-              <li>Suspended: {metrics.members.suspended}</li>
-              <li>Security critical events: {metrics.security.criticalEvents}</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-evermont-border bg-white p-6">
-          <h2 className="text-lg font-semibold mb-4">Searchable member directory</h2>
-          <div className="mb-4">
-            <input
-              type="text"
-              placeholder="Search by member name or email"
-              className="w-full rounded border border-evermont-border px-3 py-2"
-            />
-          </div>
-          <div className="text-sm text-gray-500">Search is available for prototype member review.</div>
-        </div>
-      </div>
-    </AdminLayout>
-  )
+const indicators = {members:'Registered members', active:'Active members', suspended:'Suspended members',pending:'Pending ledger entries',requests:'Pending service requests',complaints:'Unresolved complaints',unread:'Unread member messages'}
+function money(rows:Summary['deposits']|undefined) {
+  if (!rows) return 'Unavailable'
+  if (!rows.length) return 'No completed postings'
+  return rows.map(r => r.total != null && /^[A-Z]{3}$/.test(r.currency) && Number.isFinite(Number(r.total)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:r.currency}).format(Number(r.total)) : 'Unavailable').join(' · ')
+}
+export function AdminDashboardPage(){
+  const {user} = useAuth()
+  const {role} = useAdminAuth()
+  const enabled = role==='SUPER_ADMIN'
+  const {data,error,isLoading,mutate} = useSWR(enabled && user ? ['command-overview',user.id] : null, adminDashboardService.getMetrics,{refreshInterval:60000})
+  return <AdminLayout><div className="mx-auto max-w-7xl space-y-6">
+    <header className="rounded-2xl bg-[#07142D] p-6 text-white sm:p-9"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#C9A227]"><ShieldCheck size={18}/>{SITE_POSITIONING}</div><h1 className="mt-4 text-3xl font-bold">Administration command center</h1><p className="mt-2">{SITE_TAGLINE}</p><p className="text-sm text-slate-300">{SITE_TAGLINE_SECOND}</p></header>
+    {enabled ? <>
+    <div className="flex items-center justify-between"><h2 className="text-xl font-bold">Institutional overview</h2><button className="rounded-lg border bg-white px-3 py-2 text-sm" onClick={()=>void mutate()}>Refresh</button></div>
+    {error && <p role="alert">The overview could not be loaded. Refresh to retry.</p>}
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{Object.entries(indicators).map(([key,label])=><div key={key} className="rounded-xl border bg-white p-4"><p className="text-sm text-slate-600">{label}</p><strong className="mt-2 block text-xl text-[#0504AA]">{isLoading?'Loading…':!error && data?.counts[key]!=null?data.counts[key]?.toLocaleString():'Unavailable'}</strong></div>)}</div>
+    <div className="grid gap-4 md:grid-cols-2">{(['deposits','withdrawals'] as const).map(k=><section key={k} className="rounded-xl bg-slate-900 p-5 text-white"><h3 className="capitalize">Gross posted {k}</h3><p className="my-2 text-2xl font-bold text-[#C9A227]">{isLoading?'Loading…':money(error?null:data?.[k])}</p><small>Completed ledger postings by currency. Excludes reversal entries.</small></section>)}</div>
+    <section className="space-y-3 rounded-xl border bg-white p-5"><h2 className="font-bold">Ledger activity by posting status</h2><p className="text-sm text-slate-600">Select a status to inspect its entries.</p>{(['pending','completed','failed','reversed'] as const).map(k=>{
+      const n=error?null:data?.counts[k]
+      if(n==null) return <p key={k} className="capitalize">{k}: {isLoading?'Loading…':'Unavailable'}</p>
+      const max=Math.max(1,...['pending','completed','failed','reversed'].map(key=>data?.counts[key]??0))
+      return <Link key={k} to={'/admin/transactions?status='+k} className="grid grid-cols-[5rem_minmax(0,1fr)_3rem] items-center gap-3 text-sm"><span className="capitalize">{k}</span><span className="rounded-full bg-slate-100"><span className="block h-2 rounded-full bg-[#0504AA]" style={{width:(100*n/max)+'%'}}/></span><strong>{n.toLocaleString()}</strong></Link>
+    })}</section>
+    <div className="grid gap-4 lg:grid-cols-2">{(['recent','alerts'] as const).map(k=><section key={k} className="rounded-xl border bg-white p-5"><h2 className="mb-3 font-bold">{k==='recent'?'Recent member ledger activity':'Security watch · failed administrative actions'}</h2>{error||!data?.[k]?<p>{isLoading?'Loading…':'Unavailable'}</p>:data[k].length? <ul className="divide-y">{data[k].map(r=><li key={r.id} className="flex flex-wrap justify-between gap-1 py-2 text-sm"><span>{r.entry_type||r.action} · {r.status}</span><time>{new Date((r.created_at||r.timestamp)!).toLocaleString()}</time></li>)}</ul>:<p>No matching records.</p>}</section>)}</div>
+    </>:<p>Use the staff tools available to your role.</p>}
+    <div className="flex flex-wrap gap-3">{(enabled?[['Member directory','members'],['Financial operations','transactions'],['Audit history','audit-logs']]:[]).concat(role && ['SUPER_ADMIN','ADMIN','OPERATIONS','SUPPORT'].includes(role)?[['Support inbox','support']]:[]).map(([label,path])=><Link key={path} className="inline-flex items-center gap-3 rounded-lg bg-[#0504AA] px-4 py-3 text-sm font-medium text-white" to={'/admin/'+path}>{label}<ArrowUpRight size={16}/></Link>)}</div>
+    </div></AdminLayout>
 }

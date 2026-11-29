@@ -1,3 +1,4 @@
+import type { AdminRole } from './admin'
 export type Json =
   | string
   | number
@@ -16,6 +17,8 @@ export interface User {
 }
 
 export interface AuthContextType {
+  adminRole: AdminRole | null
+  adminRoleUnavailable: boolean
   user: User | null
   loading: boolean
   error: string | null

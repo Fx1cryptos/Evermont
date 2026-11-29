@@ -1,13 +1,13 @@
-import { DashboardMetrics, SecurityEvent } from '@/types/admin'
+import { supportRequest } from './adminSupportRequest'
 
+export interface Activity { id:string; entry_type?:string; action?:string; status:string; created_at?:string; timestamp?:string }
+export interface Summary {
+  counts:Record<string,number|null>
+  deposits: {total:number|string|null;currency:string}[]|null
+  withdrawals: Summary['deposits']
+  recent:Activity[]|null
+  alerts:Activity[]|null
+}
 export const adminDashboardService = {
-  async getMetrics(): Promise<DashboardMetrics | null> {
-    // In production, this would fetch real metrics from the backend
-    return null
-  },
-
-  async getSecurityEvents(): Promise<SecurityEvent[]> {
-    // In production, this would fetch real security events
-    return []
-  },
+  getMetrics: () => supportRequest<Summary>('/api/admin-center?view=overview'),
 }

@@ -4,7 +4,8 @@ import { LOGO_PATH } from '@/config/site'
 import React from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
-import { Bell, LogOut, Menu, X } from 'lucide-react'
+import { NavLink } from 'react-router-dom'
+import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, Bell, LogOut, Menu, X } from 'lucide-react'
 
 interface AdminLayoutProps {
   children: React.ReactNode
@@ -36,17 +37,25 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
   const adminMenuItems = [
-    { label: 'Dashboard', path: '/admin', icon: '📊' },
-    { label: 'Members', path: '/admin/members', icon: '👥' },
-    { label: 'Accounts', path: '/admin/accounts', icon: '💰' },
-    { label: 'Transactions', path: '/admin/transactions', icon: '📝' },
-    { label: 'Automation', path: '/admin/automation', icon: '⚙️' },
-    { label: 'Support', path: '/admin/support', icon: '🎧' },
-    { label: 'Audit Logs', path: '/admin/audit-logs', icon: '📋' },
-    { label: 'Security', path: '/admin/security', icon: '🔒' },
-    { label: 'Settings', path: '/admin/settings', icon: '⚙️' },
+    {label:'Admin overview',path:'/admin/dashboard',icon:Gauge},
+    ...(role==='SUPER_ADMIN' ? [
+      {label:'Member directory',path:'/admin/members',icon:UserRound},
+      {label:'Balance management',path:'/admin/balance-management',icon:Wallet},
+      {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign},
+      {label:'Financial operations',path:'/admin/transactions',icon:Activity},
+      {label:'Service requests',path:'/admin/requests',icon:ClipboardList},
+      {label:'Administrative audit',path:'/admin/audit-logs',icon:Archive},
+    ] : []),
+    ...(canViewSupport ? [{label:'Support inbox',path:'/admin/support',icon:Headphones}] : []),
+    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'Automation health',path:'/admin/automation',icon:ShieldCheck}] : []),
+    {label:'Role & permissions',path:'/admin/roles',icon:BookOpen},
+    {label:'Access settings',path:'/admin/security',icon:KeyRound},
   ]
-
+  const links = (expanded:boolean) => adminMenuItems.map(({label,path,icon:Icon})=>(
+    <NavLink key={path} to={path} aria-label={label} onClick={()=>setMobileMenuOpen(false)}
+      className={({isActive})=>'mb-1 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm '+(isActive?'bg-[#0504AA] text-white ring-1 ring-[#C9A227]':'text-slate-200 hover:bg-white/10')}>
+      <Icon size={18} aria-hidden="true"/>{expanded && label}
+    </NavLink>))
   return (
     <div className="flex h-screen bg-evermont-light">
       {/* Sidebar */}
@@ -63,24 +72,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4">
-          {adminMenuItems.map((item) => (
-            <a
-              key={item.path}
-              href={item.path}
-              className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-blue-700 transition-colors mb-2"
-            >
-              <span className="text-xl">{item.icon}</span>
-              {sidebarOpen && <span className="text-sm">{item.label}</span>}
-            </a>
-          ))}
+          {links(sidebarOpen)}
         </nav>
 
         <div className="p-4 border-t border-blue-700">
           <button
+            aria-label={sidebarOpen ? "Collapse navigation" : "Expand navigation"}
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="w-full flex items-center justify-center px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
           >
-            {sidebarOpen ? '←' : '→'}
+            <PanelLeftClose size={18} />
           </button>
         </div>
       </aside>
@@ -88,15 +89,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <header className="bg-white border-b border-evermont-border px-6 py-4 flex items-center justify-between">
+        <header className="bg-white border-b border-evermont-border px-3 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
+              aria-label="Open administration navigation" aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="md:hidden p-2 hover:bg-gray-100 rounded"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
-            <h1 className="text-2xl font-bold text-evermont-blue">Operations</h1>
+            <h1 className="text-base sm:text-xl font-bold text-evermont-blue">Staff portal</h1>
           </div>
 
           <div className="flex items-center gap-4">
@@ -108,7 +110,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </a>}
 
             <div className="flex items-center gap-3 pl-4 border-l border-evermont-border">
-              <div className="text-right">
+              <div className="hidden sm:block text-right">
                 <div className="font-medium text-sm text-gray-900">{staffName}</div>
                 <div className="text-xs text-gray-500">{staffRole}</div>
               </div>
@@ -129,24 +131,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6">{children}</main>
       </div>
 
       {/* Mobile menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-black bg-opacity-50">
-          <aside className="w-64 h-full bg-evermont-blue text-white">
+          <aside className="w-64 h-full overflow-y-auto bg-[#07142D] text-white">
+            <button autoFocus aria-label="Close navigation" onClick={()=>setMobileMenuOpen(false)} className="m-3 rounded p-2"><X/></button>
             <nav className="p-4 space-y-2">
-              {adminMenuItems.map((item) => (
-                <a
-                  key={item.path}
-                  href={item.path}
-                  className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-blue-700"
-                >
-                  <span className="text-xl">{item.icon}</span>
-                  <span>{item.label}</span>
-                </a>
-              ))}
+              {links(true)}
             </nav>
           </aside>
         </div>

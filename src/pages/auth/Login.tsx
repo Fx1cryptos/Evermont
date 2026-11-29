@@ -40,7 +40,8 @@ export const Login: React.FC = () => {
     try {
       setRememberMe(remember)
       await signIn(username, password)
-      navigate(ROUTES.DASHBOARD)
+      // The dashboard entry waits for the verified session and routes staff before rendering.
+      navigate(ROUTES.DASHBOARD, { replace: true })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sign-in is temporarily unavailable. Please try again later.'
       setError(message)
