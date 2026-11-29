@@ -45,7 +45,7 @@ test('obsolete GitHub callback cannot install after the profile lookup returns',
  const oauth={auth:{exchangeCodeForSession:async()=>({data:{session}}),getUser:async()=>({data:{user}})},
   rpc:()=>{reached.resolve();return pending.promise}}
  const result=completeGithubOAuth({code:'fixture'},oauth,{setSession:()=>assert.fail()},
-  {getItem:()=>String(Date.now()),removeItem(){}},Date.now(),attempt.current)
+  {getItem:()=>'1000',removeItem(){}},1001,attempt.current)
  await reached.promise;invalidateAuthAttempts();pending.resolve({data:true})
  assert.equal(await result,'session')
 })
@@ -80,4 +80,14 @@ test('the actual SDK setSession storage operation cannot overwrite a later login
  const op=guardedInstall(jwt,attempt.current,()=>portal.auth.setSession({access_token:jwt,refresh_token:'fixture'}))
  await started.promise;invalidateAuthAttempts();store.set(key,'newer fixture session');pending.resolve()
  await assert.rejects(op,/expired/);assert.equal(store.get(key),'newer fixture session')
+})
+
+test('storage quota cannot block logout or preserve a pending attempt',()=>{
+ const attempt=captureAttempt(),save=localStorage.setItem
+ localStorage.setItem=()=>{throw Error('QuotaExceededError')}
+ try{invalidateAuthAttempts();assert.equal(attempt.current(),false)}finally{localStorage.setItem=save}
+})
+test('the captured OAuth epoch cannot follow a newer competing attempt',()=>{
+ invalidateAuthAttempts();const attempt=captureAttempt(),saved=attempt.epoch
+ invalidateAuthAttempts();assert.equal(attempt.epoch,saved);assert.equal(attempt.current(),false)
 })

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { captureAttempt, currentAuthEpoch, guardedInstall, invalidateAuthAttempts } from './authAttempt'
+import { captureAttempt, guardedInstall, invalidateAuthAttempts } from './authAttempt'
 import { githubCallback } from './authCallback'
 import { completeGithubOAuth, githubReturnUrl, startGithubOAuth, type GithubResult } from './githubOAuth'
 import { isSupabaseConfigured, supabase } from './supabase'
@@ -35,7 +35,8 @@ export async function redirectToGithub() {
   if (!url) throw new Error('GitHub sign-in is unavailable.')
   invalidateAuthAttempts()
   const attempt = captureAttempt()
-  sessionStorage.setItem('evermont-github-epoch', currentAuthEpoch()!)
+  if (!attempt.epoch) throw Error('GitHub sign-in needs browser storage.')
+  sessionStorage.setItem('evermont-github-epoch', attempt.epoch)
   const target = await startGithubOAuth(oauthClient().auth, url, sessionStorage)
   if (!attempt.current()) throw Error('Sign-in attempt expired.')
   window.location.assign(target)
@@ -48,8 +49,8 @@ export function finishGithubSignIn(): Promise<GithubResult> {
   if (completion) return completion
   const epoch = sessionStorage.getItem('evermont-github-epoch')
   sessionStorage.removeItem('evermont-github-epoch')
-  if (!epoch || epoch !== currentAuthEpoch()) return Promise.resolve('invalid')
   const attempt = captureAttempt()
+  if (!epoch || epoch !== attempt.epoch) return Promise.resolve('invalid')
   return completion = completeGithubOAuth(githubCallback, oauthClient(), {
     setSession: tokens => guardedInstall(tokens.access_token, attempt.current, () => supabase.auth.setSession(tokens)),
   }, sessionStorage, Date.now(), attempt.current)

@@ -193,9 +193,8 @@ export const transactionService = {
       const read = async (table: 'ledger_entries' | 'transactions') => {
         const entries: LedgerActivity[] = []
         let offset = 0
-        const cap = filters.limit && !filters.type ? Math.max(0, filters.offset || 0) + filters.limit : Infinity
-        while (offset < cap) {
-          const size = Math.min(200, cap-offset)
+        for (;;) {
+          const size = 200
           const query = supabase.from(table).select('*',{count:'exact'})
             .eq(table === 'ledger_entries' ? 'member_id' : 'user_id',userId)
             .order('created_at',{ascending:false}).order('id',{ascending:false})

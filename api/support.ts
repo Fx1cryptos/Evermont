@@ -64,7 +64,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         for (let offset = 0; ; offset += 200) {
           let query = client.from('support_messages')
             .select('id,conversation_id,sender_id,sender_role,body,is_internal,read_by_member,read_by_support,created_at')
-            .eq('conversation_id', id).order('created_at').order('id').range(offset, offset + 199)
+            .eq('conversation_id', id).order('turn_number',{ascending:true,nullsFirst:true}).order('created_at').order('id').range(offset, offset + 199)
           if (!canManageSupport(user)) query = query.eq('is_internal',false)
           const {data:page,error:loadError} = await query
           if (loadError) throw new Error('Unable to load ticket messages')
@@ -95,7 +95,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const pageSize = 40
       let conversationsQuery = client.from('support_conversations')
         .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count)')
-        .eq('latest.is_internal',false).order('created_at',{referencedTable:'latest',ascending:false})
+        .eq('latest.is_internal',false).order('turn_number',{referencedTable:'latest',ascending:false,nullsFirst:false}).order('created_at',{referencedTable:'latest',ascending:false})
         .order('id',{referencedTable:'latest',ascending:false}).limit(1,{referencedTable:'latest'})
         .eq('unread.is_internal',false).eq('unread.sender_role','member').eq('unread.read_by_support',false)
         .order('last_message_at', { ascending: false })

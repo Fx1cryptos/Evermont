@@ -93,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null)
     if (!isSupabaseConfigured) throw new Error('Member registration is temporarily unavailable. Please try again later.')
 
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
       invalidateAuthAttempts()
       const attempt = captureAttempt()
@@ -103,7 +104,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (phone) metadata.phone = phone
 
-      const { data, error: signUpError } = await privatePasswordAuth().signUp({
+      verifier = privatePasswordAuth()
+      const { data, error: signUpError } = await verifier.signUp({
         email,
         password,
         options: {
@@ -137,11 +139,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const message = err instanceof Error ? err.message : 'Registration failed'
       setError(message)
       throw err
-    }
+    } finally { await verifier?.dispose() }
   }
 
   const signIn = async (identifier: string, password: string) => {
     setError(null)
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
       const email = identifier.trim()
       if (!email.includes('@')) throw new Error(SIGN_IN_EMAIL_REQUIRED)
@@ -151,7 +154,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       invalidateAuthAttempts()
       const attempt = captureAttempt()
-      const { data, error } = await privatePasswordAuth().signInWithPassword({ email, password })
+      verifier = privatePasswordAuth()
+      const { data, error } = await verifier.signInWithPassword({ email, password })
       if (error || !data.session) throw error || Error('Sign-in failed.')
       const installed = await guardedInstall(data.session.access_token, attempt.current, () => supabase.auth.setSession(data.session))
       if (installed.error) throw installed.error
@@ -159,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const mapped = mapSignInError(err)
       setError(mapped.message)
       throw mapped
-    }
+    } finally { await verifier?.dispose() }
   }
 
   const signOut = async () => {
@@ -202,13 +206,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updatePassword = async (currentPassword: string, password: string) => {
     setError(null)
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
-      await changeSettingsPassword(supabase.auth,privatePasswordAuth(),user?.id,captureAttempt().current,currentPassword,password)
+      verifier = privatePasswordAuth()
+      await changeSettingsPassword(supabase.auth,verifier,user?.id,captureAttempt().current,currentPassword,password)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Password update failed'
       setError(message)
       throw err
-    }
+    } finally { await verifier?.dispose() }
   }
 
   return (

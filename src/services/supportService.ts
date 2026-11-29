@@ -57,6 +57,7 @@ export const supportService = {
       .neq('unread.sender_role', 'member')
       .limit(1, { referencedTable: 'unread' })
       .eq('support_messages.is_internal', false)
+      .order('turn_number',{referencedTable:'support_messages',ascending:false,nullsFirst:false})
       .order('created_at', { referencedTable: 'support_messages', ascending: false })
       .limit(1, { referencedTable: 'support_messages' })
       .order('updated_at', { ascending: false })
@@ -86,7 +87,7 @@ export const supportService = {
         .select('id,conversation_id,sender_role,body,created_at,read_by_member,read_by_support')
         .eq('conversation_id', conversationId)
         .eq('is_internal', false)
-        .order('created_at')
+        .order('turn_number',{ascending:true,nullsFirst:true}).order('created_at')
         .order('id')
         .range(start, start + size - 1)
       if (error) return { data: [], error }

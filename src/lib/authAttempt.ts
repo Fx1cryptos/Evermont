@@ -1,9 +1,11 @@
 // Shared only across this site's tabs. The epoch is random and carries no credentials.
 const key = 'evermont-auth-attempt'
 export function invalidateAuthAttempts() {
-  localStorage.setItem(key, crypto.randomUUID())
+  invalidateRouteAttempts()
+  try { localStorage.setItem(key, crypto.randomUUID()) }
+  catch { try { localStorage.removeItem(key) } catch { /* Revocation must still run. */ } }
 }
-export function currentAuthEpoch() { return localStorage.getItem(key) }
+export function currentAuthEpoch() { try { return localStorage.getItem(key) } catch { return null } }
 let routeGeneration = 0
 export function invalidateRouteAttempts() { routeGeneration++ }
 export function captureAttempt() {
@@ -13,6 +15,7 @@ export function captureAttempt() {
   const routeKey = history.state?.key
   let valid = true
   return {
+    epoch,
     current: () => valid && generation === routeGeneration && currentAuthEpoch() === epoch && location.pathname === path && history.state?.key === routeKey,
     cancel: () => { valid = false },
   }

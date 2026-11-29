@@ -32,7 +32,6 @@ export const ResetPasswordPage: React.FC = () => {
     const attempt = captureAttempt()
     guard.current = attempt
     mounted.current = true
-    const recovery = getRecoveryAuth()
     const fail = () => {
       attempt.cancel()
       link.finish()
@@ -45,13 +44,15 @@ export const ResetPasswordPage: React.FC = () => {
       if (event === 'SIGNED_OUT' || (initial !== undefined && id !== initial) || !attempt.current()) fail()
       initial = id
     })
-    void link.verify(recovery).then(async id => {
+    void (async () => {
+      const recovery = getRecoveryAuth()
+      const id = await link.verify(recovery)
       const current = await recovery.getSession()
       const portal = await supabase.auth.getSession()
       if (portal.error || (portal.data.session && portal.data.session.user.id !== id) || !attempt.current() || current.error || !link.matchesSession(current.data.session?.access_token) ||
           current.data.session?.user.id !== id || (initial && initial !== id)) throw Error('Recovery session changed')
       setRecipient(id); setStatus('ready')
-    }).catch(() => {
+    })().catch(() => {
       if (mounted.current && guard.current === attempt) { setError(authLinkMessage(authLink)); setStatus('error') }
     })
     return () => {

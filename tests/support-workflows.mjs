@@ -212,6 +212,7 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
     if (url.pathname.endsWith('/send')) {
       const raw = Buffer.from(JSON.parse(opt.body).raw, 'base64url').toString()
       assert.ok(raw.includes('To: ' + supportMailbox))
+      assert.ok(raw.includes('Reply-To: ' + supportMailbox))
       assert.ok(raw.includes('Message-ID: ' + reference))
       const body = Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString()
       assert.match(body, /Member: Fixture/)
@@ -1135,4 +1136,14 @@ test('rendered transaction rows retain individual provenance and disclose illust
   assert.equal(html.includes('Does not affect available funds.'),isSample&&open)
   assert.equal(html.includes('Illustrative balance after'),isSample&&open)
  }
+})
+
+test('latest recorded window is applied after ledger precedence across both tables',async()=>{
+ const {transactionService}=await load('/src/services/transactionService.ts')
+ const row=(id,day)=>({id,member_id:member,user_id:member,account_id:'a',created_at:'2026-01-0'+day+'T00:00:00Z',entry_type:'deposit',amount:'1'})
+ transport=async u=>{
+  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1)]:[row('x',3),row('y',2)]
+  return json(rows.slice(0,Number(u.searchParams.get('limit'))))
+ }
+ assert.deepEqual((await transactionService.getTransactions(member,{limit:1})).map(r=>r.id),['y'])
 })

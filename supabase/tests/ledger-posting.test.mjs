@@ -17,7 +17,11 @@ test('posting is atomic: only completed posts once, refusals leave the balance, 
  try {
   await db.exec("create role anon;create role authenticated;create role service_role;create schema auth; create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;")
   await db.exec(schema.replace('create extension if not exists pgcrypto;',''))
+  await db.exec('grant execute on function set_admin_role(uuid,text) to public')
+  await db.exec(read('migrations/20261128205500_staff_role_function_acl.sql'))
+  assert.equal((await db.query("select has_function_privilege('authenticated','set_admin_role(uuid,text)','execute') as allowed")).rows[0].allowed,false)
   await db.exec(sql)
+  await db.exec(read('migrations/20261128212000_compensating_ledger_reversal.sql'))
   for(const id of [staff,member]){await db.query('insert into auth.users values ($1)',[id]);await db.query("insert into profiles(id,email) values($1,'fixture@example.invalid')",[id])}
   await db.query("insert into admin_roles(user_id,role) values($1,'ADMIN')",[staff])
   await db.query("insert into accounts(id,user_id,account_type,account_number,balance) values($1,$2,'checking','fixture',100)",[acct,member])
@@ -35,5 +39,13 @@ test('posting is atomic: only completed posts once, refusals leave the balance, 
   await assert.rejects(post('completed'),e=>e.code==='23505');assert.deepEqual(await snapshot(),settled)
   await db.exec("alter table audit_logs add constraint simulate_failure check(resource_id <> 'uncommitted')")
   await assert.rejects(post('completed','uncommitted'));assert.deepEqual(await snapshot(),settled)
+  const original=(await db.query('select id from ledger_entries')).rows[0].id
+  const reverse=()=>db.query("select reverse_completed_ledger_entry($1,'Fixture adjustment')",[original])
+  await db.query("select set_config('test.uid',$1,false)",[member]);await assert.rejects(reverse)
+  await db.query("select set_config('test.uid',$1,false)",[staff]);await reverse()
+  assert.deepEqual(await snapshot(),{balance:'100.00',entries:2,audits:2})
+  await assert.rejects(reverse(),e=>e.code==='23505')
+  assert.deepEqual(await snapshot(),{balance:'100.00',entries:2,audits:2})
+  assert.equal((await db.query('select status from ledger_entries where id=$1',[original])).rows[0].status,'completed')
  }finally{await db.close()}
 })

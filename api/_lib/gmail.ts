@@ -183,6 +183,7 @@ export async function sendSupportReply(input: {
     `Message-ID: ${notificationReference(input.notificationId)}`,
     `From: EVERMONT Credit Union <${context.senderEmail}>`,
     `To: ${recipient}`,
+    `Reply-To: ${context.senderEmail}`,
     `Subject: ${encodeSubject(input.subject.startsWith('Re:') ? input.subject : `Re: ${input.subject}`)}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
@@ -234,7 +235,7 @@ export function createRawMessage(content: SupportEmailContent, sender: string, r
     `Open securely: ${origin}/admin/support/${encodeURIComponent(content.ticketId)}`,
     ...instructions,
   ].filter(Boolean).join('\n')
-  return [`From: EVERMONT Support <${sender}>`,`To: ${recipient}`,`Message-ID: ${notificationReference(content.notificationId)}`,
+  return [`From: EVERMONT Support <${sender}>`,`To: ${recipient}`,`Reply-To: ${sender}`,`Message-ID: ${notificationReference(content.notificationId)}`,
     `Subject: ${encodeSubject((content.alert ? staffAlerts[content.alert] : 'EVERMONT support') + ' · ' + content.ticketId + ' · ' + category)}`,
     'MIME-Version: 1.0','Content-Type: text/plain; charset="UTF-8"','Content-Transfer-Encoding: base64','', Buffer.from(plain).toString('base64')].join('\r\n')
 }

@@ -64,7 +64,11 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  await db.query("insert into support_messages(conversation_id,sender_id,sender_role,body) values($1,$2,'support','Staff reply')",[ticket,staff])
  await db.query("select add_internal_support_note($1,$2,'Private note')",[ticket,staff])
  await session(member,'authenticated')
- const visible=(await db.query('select sender_role,body from support_messages order by created_at,id')).rows
+ await session('','service_role')
+ await db.query("update support_notification_outbox set status='failed' where conversation_id=$1",[ticket])
+ assert.ok((await db.query("select id from support_notification_outbox where conversation_id=$1 and status='failed'",[ticket])).rows.length)
+ await session(member,'authenticated')
+ const visible=(await db.query('select sender_role,body from support_messages order by turn_number')).rows
  assert.deepEqual(visible.map(m=>m.sender_role),['member','system','support'])
  await submit(crypto.randomUUID(),ticket,null,'Thank you')
  assert.equal((await db.query('select status from support_conversations')).rows[0].status,'pending_support')
@@ -74,6 +78,10 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  const follow=(await db.query("select id from support_messages where body='Thank you'")).rows[0].id
  assert.equal(await claim(follow),false)
  await db.query("update support_conversations set assistant_resumed=true,human_requested=false,status='open' where id=$1",[ticket])
+ await session(member,'authenticated')
+ assert.deepEqual((await db.query('select body from support_messages order by turn_number')).rows.map(r=>r.body),
+   ['Where are statements?','EVERMONT AI Support: Open Statements.','Staff reply','Thank you'])
+ await session('','service_role')
  assert.equal(await claim(follow),false) // A resume only authorizes new member turns.
  } finally {await db.close()}
 })

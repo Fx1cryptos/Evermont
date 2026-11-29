@@ -23,6 +23,10 @@ begin;
 -- reference concurrently. Refuse installation on a divergent schema.
 do $$
 begin
+  if has_function_privilege('authenticated','public.set_admin_role(uuid,text)','execute')
+     or has_function_privilege('anon','public.set_admin_role(uuid,text)','execute') then
+    raise exception 'Apply the reviewed staff-role ACL migration first';
+  end if;
   if not exists (
     select from pg_catalog.pg_index i join pg_catalog.pg_attribute a
       on a.attrelid=i.indrelid and a.attnum=i.indkey[0]
