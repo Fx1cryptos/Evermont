@@ -1,12 +1,23 @@
+import { complaintCategories } from '../../shared/supportCategories.js'
+
+const staffAlerts = {
+  handoff: 'Human support requested',
+  high_priority: 'High-priority ticket',
+  overdue: 'Ticket overdue',
+  delivery_failure: 'Notification delivery failed',
+}
+
 type SupportEmailContent = {
   ticketId: string
+  alert?: keyof typeof staffAlerts
+  priority?: string
   subject: string
-  memberName?: string
   memberEmail?: string
-  body: string
-  createdAt: string
-  priority: string
-  status: string
+  question?: string
+  received?: string
+  status?: string
+  memberName?: string
+  notificationId: string
 }
 
 type GmailTokenResponse = {
@@ -14,16 +25,6 @@ type GmailTokenResponse = {
   expires_in?: number
   error?: string
   error_description?: string
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, character => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character] ?? character)
 }
 
 export function redactSensitiveText(value: string): string {
@@ -69,16 +70,6 @@ type GmailProfile = {
 type GmailSendResult = {
   id?: string
   threadId?: string
-}
-
-const SUPER_ADMIN_NOTIFICATION_EMAIL = 'fxcrypto1invest@gmail.com'
-
-function getSupportNotificationRecipients(): string[] {
-  const configuredRecipients = (process.env.SUPPORT_NOTIFICATION_EMAIL || '')
-    .split(',')
-    .map(email => email.trim().toLowerCase())
-    .filter(email => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email))
-  return [...new Set([...configuredRecipients, SUPER_ADMIN_NOTIFICATION_EMAIL])]
 }
 
 export type GmailContext = {
@@ -139,7 +130,7 @@ function assertGmailSenderMatches(context: GmailContext): void {
 }
 
 function cleanHeader(value: string): string {
-  return value.replace(/[\\r\\n\\u0000-\\u001f\\u007f]+/g, ' ').trim()
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
 }
 
 function encodeSubject(value: string): string {
@@ -168,8 +159,9 @@ async function sendRawGmailMessage(accessToken: string, raw: string, threadId?: 
 }
 
 export async function sendSupportReply(input: {
+  notificationId: string
+  retry: boolean
   recipient: string
-  conversationId: string
   subject: string
   body: string
   threadId?: string | null
@@ -183,11 +175,16 @@ export async function sendSupportReply(input: {
   const context = await getGmailContext()
   assertGmailSenderMatches(context)
 
-  const ticketReference = input.conversationId.slice(0, 8).toUpperCase()
+  if (input.retry) {
+    const previous = await previousNotification(context.accessToken,context.senderEmail,recipient,input.notificationId)
+    if (previous) return previous
+  }
   const headers = [
+    `Message-ID: ${notificationReference(input.notificationId)}`,
     `From: EVERMONT Credit Union <${context.senderEmail}>`,
     `To: ${recipient}`,
-    `Subject: ${encodeSubject(`New secure reply to ticket ${ticketReference}`)}`,
+    `Reply-To: ${context.senderEmail}`,
+    `Subject: ${encodeSubject(input.subject.startsWith('Re:') ? input.subject : `Re: ${input.subject}`)}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',
@@ -206,61 +203,54 @@ export async function sendSupportReply(input: {
   return sendRawGmailMessage(context.accessToken, raw, input.threadId || undefined)
 }
 
-function createRawMessage(content: SupportEmailContent, sender: string, recipient: string): string {
-  const safeBody = redactSensitiveText(content.body)
-  const ticket = content.ticketId.slice(0, 8).toUpperCase()
-  const subject = `Evermont support [${ticket}]: ${content.subject}`
-  const plainText = [
-    'EVERMONT Credit Union — Support notification',
-    `Ticket: ${ticket}`,
-    `Member: ${content.memberName || 'Not provided'}`,
-    `Email: ${content.memberEmail || 'Not available'}`,
-    `Subject: ${content.subject}`,
-    `Submitted: ${new Date(content.createdAt).toISOString()}`,
-    `Priority: ${content.priority}`,
-    `Status: ${content.status}`,
-    '',
-    'Customer message:',
-    safeBody,
-    '',
-    `Open conversation: https://evermontcredit.online/admin/support/${encodeURIComponent(content.ticketId)}`,
-  ].join('\n')
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f5f9;font-family:Arial,sans-serif;color:#07142D"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 12px"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden"><tr><td style="background:#0504AA;padding:24px 28px;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:bold">EVERMONT CREDIT UNION</div><div style="margin-top:7px;color:#e9d38a;font-size:13px">Where Private Wealth Is Protected.</div></td></tr><tr><td style="padding:28px"><div style="font-size:12px;color:#64748b">SUPPORT TICKET · ${escapeHtml(ticket)}</div><h1 style="font-size:21px;margin:8px 0 18px;color:#07142D">${escapeHtml(content.subject)}</h1><table role="presentation" cellspacing="0" cellpadding="0" style="font-size:14px;line-height:1.8;color:#334155"><tr><td style="padding-right:12px;color:#64748b">Member</td><td>${escapeHtml(content.memberName || 'Not provided')}</td></tr><tr><td style="padding-right:12px;color:#64748b">Email</td><td>${escapeHtml(content.memberEmail || 'Not available')}</td></tr><tr><td style="padding-right:12px;color:#64748b">Submitted</td><td>${escapeHtml(new Date(content.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }))} UTC</td></tr><tr><td style="padding-right:12px;color:#64748b">Priority</td><td>${escapeHtml(content.priority)}</td></tr><tr><td style="padding-right:12px;color:#64748b">Status</td><td>${escapeHtml(content.status)}</td></tr></table><div style="margin-top:22px;padding:18px;background:#f8fafc;border-left:3px solid #C9A227;border-radius:6px;white-space:pre-wrap;line-height:1.65">${escapeHtml(safeBody)}</div><p style="margin:24px 0 0"><a href="https://evermontcredit.online/admin/support/${encodeURIComponent(content.ticketId)}" style="display:inline-block;background:#0504AA;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:bold">Open secure support ticket</a></p><p style="font-size:11px;color:#64748b;margin-top:24px">Built on Integrity. Guided by Excellence.</p></td></tr></table></td></tr></table></body></html>`
-  const boundary = `evermont_${crypto.randomUUID().replace(/-/g, '')}`
-  const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`
-  return [
-    `From: EVERMONT Credit Union <${sender}>`,
-    `To: ${recipient}`,
-    `Subject: ${encodedSubject}`,
-    'MIME-Version: 1.0',
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
-    '',
-    `--${boundary}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    Buffer.from(plainText, 'utf8').toString('base64'),
-    `--${boundary}`,
-    'Content-Type: text/html; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    Buffer.from(html, 'utf8').toString('base64'),
-    `--${boundary}--`,
-    '',
-  ].join('\r\n')
+export const handoffAdminEmail = 'fxcrypto1invest@gmail.com'
+export const supportMailbox = 'evermontcreditunion@gmail.com'
+export function notificationReference(id: string) { return `<notice.${id}@evermontcredit.online>` }
+export function createRawMessage(content: SupportEmailContent, sender: string, recipient: string): string {
+  const safe = (value: string) => redactSensitiveText(cleanHeader(value)).replace(/\d(?:[ -]?\d){3,}/g, '[redacted]').slice(0,120)
+  const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://v0-evermont.vercel.app'
+  // Unrestricted member prose can contain secrets even without labels. Only forward
+  // verbatim questions from a small, non-sensitive allowlist; keep the rest in the portal.
+  const question = content.question?.trim() || ''
+  const ticketCategory = complaintCategories.find((value) => content.subject.startsWith(value + ': '))
+  const category = ticketCategory ?? (/statement/i.test(question) ? 'Statements' : /beneficiar/i.test(question) ? 'Beneficiaries' : /activation/i.test(question) ? 'Activation' : 'Member support')
+  const excerpt = /^(where can i find my statements|how do i reset my password|how do i view my beneficiaries|how do i contact support)\??$/i.test(question) ? question : 'Member requested help. Read the original question and replies in the secure conversation.'
+  const instructions = content.alert
+    ? ['Open the staff portal to respond to this alert.']
+    : [
+        'To publish a member-visible reply, reply directly to this notification from the authorized inbox.',
+        'Put MEMBER REPLY on its own line, followed by your reply, then END REPLY on its own line. Use the portal for internal notes.',
+      ]
+  const plain = [
+    'EVERMONT • Member support',
+    `Reference: ${content.ticketId}`,
+    `Member: ${safe(content.memberName || 'Member')}`,
+    content.alert && `Alert: ${staffAlerts[content.alert]}`,
+    content.priority && ['low', 'normal', 'high', 'urgent'].includes(content.priority) && `Priority: ${content.priority}`,
+    `Category: ${category}`,
+    `Received: ${cleanHeader(content.received || '')}`,
+    `Status: ${safe(content.status || 'Open')}`,
+    `Contact: ${cleanHeader(content.memberEmail || 'See profile')}`,
+    `Summary: ${excerpt}`,
+    `Open securely: ${origin}/admin/support/${encodeURIComponent(content.ticketId)}`,
+    ...instructions,
+  ].filter(Boolean).join('\n')
+  return [`From: EVERMONT Support <${sender}>`,`To: ${recipient}`,`Reply-To: ${sender}`,`Message-ID: ${notificationReference(content.notificationId)}`,
+    `Subject: ${encodeSubject((content.alert ? staffAlerts[content.alert] : 'EVERMONT support') + ' · ' + content.ticketId + ' · ' + category)}`,
+    'MIME-Version: 1.0','Content-Type: text/plain; charset="UTF-8"','Content-Transfer-Encoding: base64','', Buffer.from(plain).toString('base64')].join('\r\n')
 }
 
 export async function sendSupportTestEmail(): Promise<void> {
   const sender = process.env.GMAIL_FROM_EMAIL
-  const recipients = getSupportNotificationRecipients()
-  if (!sender || !process.env.SUPPORT_NOTIFICATION_EMAIL || recipients.length === 0) throw new Error('Support email configuration is incomplete')
+  const recipient = process.env.SUPPORT_NOTIFICATION_EMAIL
+  if (!sender || !recipient) throw new Error('Support email configuration is incomplete')
   const context = await getGmailContext()
   assertGmailSenderMatches(context)
   const accessToken = context.accessToken
   const subject = 'Evermont support email connection test'
   const message = [
     `From: EVERMONT Credit Union <${sender}>`,
-    `To: ${recipients.join(', ')}`,
+    `To: ${recipient}`,
     `Subject: ${subject}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
@@ -282,24 +272,31 @@ export async function sendSupportTestEmail(): Promise<void> {
   }
 }
 
-export async function sendSupportEmail(content: SupportEmailContent): Promise<void> {
-  const sender = process.env.GMAIL_FROM_EMAIL
-  const recipients = getSupportNotificationRecipients()
-  if (!sender || !process.env.SUPPORT_NOTIFICATION_EMAIL || recipients.length === 0) throw new Error('Support email configuration is incomplete')
+async function previousNotification(accessToken: string, sender: string, recipient: string, id: string) {
+    const query = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
+    query.searchParams.set('q', `in:sent from:${sender} to:${recipient} rfc822msgid:${notificationReference(id).slice(1,-1)}`)
+    const response = await fetch(query, {headers:{Authorization:'Bearer '+accessToken},signal:AbortSignal.timeout(10000)})
+    if (!response.ok) throw new Error('Unable to reconcile earlier Gmail notification delivery')
+    const previous = (await response.json()).messages?.[0]
+    if (previous?.id && previous.threadId) return {id:previous.id,threadId:previous.threadId}
+    return null
+}
 
+export async function sendSupportEmail(content: SupportEmailContent, retry = false, handoffRecipient?: string): Promise<GmailSendResult> {
   const context = await getGmailContext()
   assertGmailSenderMatches(context)
-  const accessToken = context.accessToken
-  const raw = base64Url(createRawMessage(content, sender, recipients.join(', ')))
-  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw }),
-    signal: AbortSignal.timeout(15000),
-  })
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new Error('Gmail rejected the sender authorization or gmail.send scope')
-    if (response.status === 429 || response.status >= 500) throw new Error('Gmail is temporarily unavailable; the notification will be retried')
-    throw new Error(`Gmail rejected the notification (HTTP ${response.status})`)
+  if (context.senderEmail !== supportMailbox || process.env.SUPPORT_NOTIFICATION_EMAIL?.trim().toLowerCase() !== supportMailbox) {
+    throw new Error('Support notification mailbox does not match the authorized inbox')
   }
+  if (retry) {
+    // Reconcile an accepted send whose outbox acknowledgement may have failed.
+    const previous = await previousNotification(context.accessToken,supportMailbox,supportMailbox,content.notificationId)
+    if (previous) return previous
+  }
+  let message = createRawMessage(content,supportMailbox,supportMailbox)
+  if (handoffRecipient) {
+    if (content.alert !== 'handoff' || handoffRecipient !== handoffAdminEmail) throw new Error('Invalid handoff notification destination')
+    message = 'Bcc: ' + handoffRecipient + '\r\n' + message
+  }
+  return sendRawGmailMessage(context.accessToken,message)
 }

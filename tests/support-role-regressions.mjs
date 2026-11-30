@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { canManageSupport, canViewSupport } from '../api/_lib/support.ts'
+import { createServer } from 'vite'
+
+// Load the same NodeNext .js -> TypeScript module graph as the API contract tests.
+const loader = await createServer({configFile:false,envFile:false,server:{middlewareMode:true,hmr:false,watch:null}})
+const { canManageSupport, canViewSupport } = await loader.ssrLoadModule('/api/_lib/support.ts')
+await loader.close()
 
 const migration = readFileSync('supabase/migrations/20261124120000_support_staff_reply_permissions.sql', 'utf8')
-const api = readFileSync('api/support.ts', 'utf8')
-const supportService = readFileSync('src/services/supportService.ts', 'utf8')
 
 test('OPERATIONS can view support but cannot reply', () => {
   const operations = { id: 'operations-user', role: 'OPERATIONS' }
@@ -38,25 +41,12 @@ test('migration replaces broad staff policy with separate read and reply policie
   assert.match(migration, /'SUPER_ADMIN', 'ADMIN', 'SUPPORT'/)
 })
 
-test('customer read receipts are scoped to verified, visible replies supplied by the client', () => {
-  assert.match(api, /\.eq\('sender_role', 'support'\)[\s\S]*?\.eq\('is_internal', false\)[\s\S]*?\.in\('id', requestedIds\)/)
-  assert.match(api, /\.in\('id', verifiedIds\)/)
-  assert.match(api, /conversation\.user_id !== user\.id/)
-})
 
-test('handoff updates cannot reopen a closed conversation', () => {
-  assert.match(api, /\.update\(\{ status: 'pending_support',[\s\S]*?\.neq\('status', 'closed'\)/)
-  assert.match(api, /currentConversation\?\.status === 'closed'/)
-})
-
-test('member conversation and message retries reuse caller-provided UUIDs', () => {
-  assert.match(supportService, /insert\(\{ id: conversationId, user_id: userId/)
-  assert.match(supportService, /insert\(\{\s*id: messageId,[\s\S]*?sender_role: 'member'/)
-  assert.match(supportService, /\.eq\('id', conversationId\)[\s\S]*?\.eq\('user_id', userId\)/)
-  assert.match(supportService, /\.eq\('id', messageId\)[\s\S]*?\.eq\('sender_id', userId\)/)
-})
-
-test('staff reply endpoint binds idempotent IDs to the authenticated sender and ticket', () => {
-  assert.match(api, /\.eq\('id', messageId\)[\s\S]*?\.eq\('conversation_id', conversationId\)[\s\S]*?\.eq\('sender_id', user\.id\)/)
-  assert.match(api, /This reply request ID was already used for different content/)
+test('realtime inserts coalesce into a fresh authorized read and unsubscribe drops pending refreshes',async()=>{
+ const {subscribeToInbox}=await import('../src/lib/supportRealtime.ts')
+ let onInsert,reads=0,removed=false
+ const channel={on(_kind,filter,callback){assert.equal(filter.table,'support_messages');onInsert=callback;return this},subscribe(){return this}}
+ const stop=subscribeToInbox({channel:()=>channel,removeChannel:c=>{assert.equal(c,channel);removed=true}},'staff',()=>reads++)
+ onInsert();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1)
+ onInsert();stop();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1);assert.ok(removed)
 })

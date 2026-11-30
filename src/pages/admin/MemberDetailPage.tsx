@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
+import { ReportTable } from './OperationsReport'
+import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { StatusBadge } from '@/components/admin/StatusBadge'
 import { supabase } from '@/lib/supabase'
 
@@ -8,6 +10,7 @@ interface MemberAccountRow {
   id: string
   account_type: string
   account_number: string
+  currency: string
   balance: string
   status: string
   created_at: string
@@ -24,52 +27,59 @@ interface MemberDetailState {
 }
 
 export const MemberDetailPage: React.FC = () => {
+  const {role} = useAdminAuth()
   const { id } = useParams<{ id: string }>()
   const [member, setMember] = useState<MemberDetailState | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let current = true
+    setMember(null); setLoading(true)
     const load = async () => {
       if (!supabase || !id) return
 
       try {
         const { data: memberData, error: memberError } = await supabase
           .from('profiles')
-          .select('*')
+          .select('id,email,first_name,last_name,created_at')
           .eq('id', id)
           .single()
 
         if (memberError || !memberData) throw memberError ?? new Error('Member not found')
 
-        const { data: accountData } = await supabase
+        const { data: accountData, error: accountError } = await supabase
           .from('accounts')
-          .select('*')
+          .select('id,account_type,account_number,balance,currency,status,created_at')
           .eq('user_id', id)
 
+        if (!current) return
+        if (accountError) throw accountError
         setMember({
           id: memberData.id,
           email: memberData.email,
           first_name: memberData.first_name,
           last_name: memberData.last_name,
-          status: 'active',
+          status: 'Unavailable',
           created_at: memberData.created_at,
           accounts: (accountData ?? []).map((account) => ({
             id: account.id,
             account_type: account.account_type,
             account_number: account.account_number,
+            currency: account.currency,
             balance: account.balance,
             status: account.status,
             created_at: account.created_at,
           })),
         })
-      } catch (error) {
-        console.error('Failed to load member detail:', error)
+      } catch {
+        if (current) setMember(null)
       } finally {
-        setLoading(false)
+        if (current) setLoading(false)
       }
     }
 
-    load()
+    void load()
+    return () => {current=false}
   }, [id])
 
   if (loading) {
@@ -80,10 +90,10 @@ export const MemberDetailPage: React.FC = () => {
     )
   }
 
-  if (!member) {
+  if (!member || member.id !== id) {
     return (
       <AdminLayout staffName="Administrator" staffRole="ADMIN">
-        <div className="p-6">Member not found.</div>
+        <div className="p-6">Member details unavailable.</div>
       </AdminLayout>
     )
   }
@@ -98,7 +108,7 @@ export const MemberDetailPage: React.FC = () => {
             <div>Email: {member.email}</div>
             <div>Member ID: {member.id}</div>
             <div>
-              Account status: <StatusBadge status="active" label={member.status} />
+              Member status: {member.status}
             </div>
           </div>
         </div>
@@ -115,7 +125,7 @@ export const MemberDetailPage: React.FC = () => {
                     <p className="text-sm text-gray-500">Account ID: {account.account_number}</p>
                   </div>
                   <div className="text-right">
-                    <div className="font-bold">${Number(account.balance).toFixed(2)}</div>
+                    <div className="font-bold">{account.currency} {Number(account.balance).toFixed(2)}</div>
                     <StatusBadge
                       status={account.status === 'active' ? 'active' : 'pending'}
                       label={account.status}
@@ -129,6 +139,7 @@ export const MemberDetailPage: React.FC = () => {
             ))}
           </div>
         </div>
+        {role==='SUPER_ADMIN' && id && <><ReportTable key={id+'ledger'} view="transactions" member={id}/><ReportTable key={id+'requests'} view="requests" member={id}/><ReportTable key={id+'support'} view="conversations" member={id}/></>}
       </div>
     </AdminLayout>
   )

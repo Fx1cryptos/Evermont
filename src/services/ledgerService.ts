@@ -27,6 +27,7 @@ export const ledgerService = {
       throw new Error('Ledger entries cannot be created without the database. No balance was changed.')
     }
 
+    if (params.status !== undefined && params.status !== 'completed') throw new Error('Only completed entries can post.')
     const amount = asLedgerDecimal(params.amount)
     if (!amount || !isPositiveLedgerAmount(amount)) {
       throw new Error('Amount must be a positive ledger amount.')

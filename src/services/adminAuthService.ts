@@ -42,6 +42,9 @@ const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
 }
 
 export const adminAuthService = {
+  permissions(role: AdminRole): readonly string[] {
+    return [...ROLE_PERMISSIONS[role]]
+  },
   hasPermission(role: AdminRole, requiredPermission: string): boolean {
     const permissions = ROLE_PERMISSIONS[role]
     if (!permissions) return false

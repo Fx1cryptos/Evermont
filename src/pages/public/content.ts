@@ -6,15 +6,27 @@ export interface PageContent { eyebrow: string; heading: string; intro: string; 
 const n = SITE_NAME
 
 export const PAGES: Record<string, PageContent> = {
+  '/membership': {
+    eyebrow: 'Private Wealth Membership', heading: 'EVERMONT IS NOT FOR EVERYONE.',
+    intro: 'Our membership is designed for eligible individuals who value discretion, responsible financial relationships, and a distinguished private wealth banking experience.',
+    sections: [
+      { heading: 'Eligibility and invitation', body: 'Tell the team about your interest. Staff may request additional information before considering an invitation. An inquiry or portal registration does not establish eligibility.' },
+      { heading: 'What happens next?', body: 'If invited, you may submit a membership application. Approval is a separate decision before onboarding. An invitation does not guarantee acceptance.' },
+      { heading: 'Inside the portal', bullets: ['Review your own account activity and recent activity reports.', 'Continue private conversations with member support.', 'Use EVERMONT AI for general portal guidance.'] },
+      { heading: 'Does an inquiry open an account?', body: 'No. It opens a conversation with our team and does not create a banking account or transfer funds.' },
+    ], related: [['About Us','/about'],['Help & Support','/support']],
+  },
   '/about': {
-    eyebrow: `About ${n}`, heading: 'Private wealth, thoughtfully protected.',
+    eyebrow: `About ${n}`, heading: 'Private Wealth Banking, Defined by Trust and Exclusivity.',
     intro: `${n} is a digital banking and private-wealth experience designed around discretion, clarity and long-term relationships. This website and member portal are a working prototype that demonstrates how that experience could feel.`,
     sections: [
-      { heading: 'Our approach', body: 'We believe financial services should be calm, transparent and personal. Every screen is designed to explain before it asks, and to put your goals at the centre of the conversation.' },
+      { heading: 'Our mission', body: 'To provide a secure, professional member experience guided by integrity, responsible service and a commitment to excellence.' },
+      { heading: 'Our vision', body: 'Long-term member relationships built on trust, discretion and technology that makes financial information easier to understand.' },
+      { heading: 'Our philosophy', body: 'We believe financial services should be calm, transparent and personal. Every screen is designed to explain before it asks, and to put your goals at the centre of the conversation.' },
       { heading: 'What we stand for', bullets: ['Discretion and respect for your privacy', 'Plain-language explanations, no hidden surprises', 'Security designed into every interaction', 'Education first: we explain products rather than pressure you into them'] },
       { heading: 'A prototype, stated plainly', body: `${DISCLAIMER} Product descriptions on this site are educational and illustrate a future service.` },
     ],
-    related: [['Security', '/security'], ['Private Wealth', '/services/wealth'], ['Contact', '/contact']], cta: true,
+    related: [['Membership information', '/membership'], ['Security', '/security'], ['Private Wealth', '/services/wealth'], ['Contact', '/contact']], cta: true,
   },
   '/contact': {
     eyebrow: 'Contact', heading: 'We are here to help.',
