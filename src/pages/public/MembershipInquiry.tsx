@@ -34,7 +34,7 @@ function InquiryForm({email}: {email: string}) {
     } catch {setError('Delivery was not confirmed. Your draft is ready to retry.')}
     finally {lock.current=false;setPending(false)}
   }
-  if (ticket) return <p role="status">Inquiry received. <Link className="underline" to={`/support/${ticket}`}>Follow your conversation</Link>.</p>
+  if (ticket) return <p role="status">Inquiry received. Your reference is <strong className="break-all">{ticket}</strong>. Staff will reply in this conversation. This receipt does not approve membership. <Link className="underline" to={`/support/${ticket}`}>Follow your conversation</Link>.</p>
   return <form onSubmit={submit}><fieldset disabled={pending} className="grid gap-4">
     <legend className="mb-4">Request an eligibility review. Please omit financial details and identification documents.</legend>
     {(['name','region','reason'] as const).map((key,i)=><label key={key}>{['Full name','Country or region','Brief reason for interest'][i]}<input required name={key} maxLength={i===2?800:100} className="block w-full rounded-lg border p-3"/></label>)}
