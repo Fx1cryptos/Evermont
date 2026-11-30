@@ -11,6 +11,7 @@ const groups = [
   { label: 'Portfolio', items: [
     { label: 'Overview', to: ROUTES.DASHBOARD, icon: LayoutDashboard },
     { label: 'My Accounts', to: ROUTES.ACCOUNTS, icon: WalletCards },
+    { label: 'Digital Assets', to: '/digital-assets/overview', icon: WalletCards },
   ] },
   { label: 'Banking', items: [
     { label: 'Transfers & Payments', to: '/services/ach', icon: Send },

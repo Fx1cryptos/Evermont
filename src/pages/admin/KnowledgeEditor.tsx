@@ -16,6 +16,7 @@ export function KnowledgeEditor() {
     <select aria-label="Choose article" value={data?.some(a=>a.topic===draft.topic)?draft.topic:''} onChange={e=>setDraft(data?.find(a=>a.topic===e.target.value)??blank)}>
       <option value="">New article</option>{data?.map(a=><option key={a.topic}>{a.topic}</option>)}</select>
     {data && !data.some(a => a.topic === membershipGuide.topic) && <button type="button" className="ml-2 underline" onClick={() => setDraft({...membershipGuide, published:false})}>Start membership FAQ draft</button>}
+    {data && !data.some(a=>a.topic==="digital_assets") && <button type="button" className="ml-2 underline" onClick={()=>setDraft({topic:"digital_assets",keywords:"digital assets,crypto markets,watchlist,crypto simulator",answer:"Open Digital Assets in the member menu. Markets displays public USD quotes. Use the simulator to practise with virtual funds. No wallet, real trades or withdrawals are available. For account concerns, request human support.",published:false})}>Start digital assets FAQ draft</button>}
     <form className="grid gap-2" onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true)
       try {const r=await supabase.from('support_knowledge_articles').upsert(draft,{onConflict:'topic'});if(r.error)throw r.error;setNotice('Article saved.');await mutate()}catch{setNotice('Save could not be confirmed.')}finally{setBusy(false)}
     }}>

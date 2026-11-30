@@ -19,6 +19,7 @@ import { Register } from '@/pages/auth/Register'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { EmailConfirmedPage } from '@/pages/auth/EmailConfirmedPage'
+import { DigitalAssets } from '@/pages/DigitalAssets'
 import { MemberDashboardPage } from '@/pages/MemberDashboardPage'
 import { HomePage } from '@/pages/HomePage'
 import { TransactionsPage } from '@/pages/TransactionsPage'
@@ -104,6 +105,7 @@ export const AppRoutes: React.FC = () => (
     <Route path={ROUTES.RESET_PASSWORD} element={<Auth title="Reset Password"><ResetPasswordPage /></Auth>} />
     <Route path="/auth/callback" element={<Auth title="Member authentication"><EmailConfirmedPage /></Auth>} />
 
+    <Route path="/digital-assets/:section?" element={<Private title="Digital Assets"><DigitalAssets /></Private>} />
     <Route path={ROUTES.DASHBOARD} element={<Private title="Dashboard"><MemberDashboardEntry /></Private>} />
     <Route path={ROUTES.ACCOUNTS} element={<Private title="My Accounts"><AccountsPage /></Private>} />
  <Route path={ROUTES.BENEFICIARIES} element={<Private title="Beneficiaries"><BeneficiariesPage /></Private>} />

@@ -213,6 +213,7 @@ export const MemberDashboardPage: React.FC = () => {
         </Panel>
       </div>
 
+      <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and explore a virtual portfolio, separate from your banking accounts.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
       <section aria-labelledby="services-title"><p className="private-overline">Explore your services</p><h2 id="services-title" className="private-heading">Transfers, deposits &amp; cards</h2><p className="mt-2 text-sm text-slate-600">Choose a service to review its access and availability.</p>
         <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {GATED_FEATURES.filter(item => item.key !== "digital-assets").map((item) => {

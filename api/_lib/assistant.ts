@@ -22,7 +22,7 @@ export async function approvedAnswer(messages: string[], articles: Article[]): P
   if (!candidates.length) return human
   // The portal's suggested questions and other plain navigation requests can
   // be answered from a single published reference even during a provider outage.
-  const navigation = /^(?:where (?:is|are|can i (?:find|view|see|check))|how (?:do|can) i (?:find|view|see|check|open|access)) (?:my |the )?(?:statements?|activation|profile|cards?|beneficiaries|transactions?|transaction history|security settings|membership|membership information)[?.! ]*$/i
+  const navigation = /^(?:where (?:is|are|can i (?:find|view|see|check))|how (?:do|can) i (?:find|view|see|check|open|access)) (?:my |the )?(?:statements?|activation|profile|cards?|beneficiaries|transactions?|transaction history|security settings|membership|membership information|crypto markets|watchlist|crypto simulator|digital assets)[?.! ]*$/i
   const fallback = candidates.length === 1 && (navigation.test(latest.trim()) ||
     (followup && navigation.test((messages[messages.length - 2] || '').trim()))) ? candidates[0].answer : null
   if (!key || !model || !/^gemini-[a-z0-9.-]+$/.test(model)) return fallback
