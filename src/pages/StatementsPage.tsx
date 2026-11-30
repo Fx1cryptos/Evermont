@@ -33,7 +33,9 @@ export function StatementsPage() {
       let y = 49
       for (const row of rows) {
         const parts = [row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'Date unavailable', row.description || 'Ledger entry', row.direction + ' ' + row.displayAmount]
-        if (row.balanceAfter != null) parts.push('Balance: ' + row.balanceAfter)
+        parts.push('Status: ' + (row.status || 'Unavailable'))
+        if (row.referenceId) parts.push('Reference: ' + row.referenceId)
+        if (row.source === 'ledger_entries' && row.balanceAfter != null) parts.push('Recorded ledger balance: ' + row.balanceAfter)
         for (const line of pdf.splitTextToSize(parts.join('   |   '), 174)) {
           if (y > 275) { pdf.addPage(); y = 20 }
           pdf.text(line, 16, y); y += 5

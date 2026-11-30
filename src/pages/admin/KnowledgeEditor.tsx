@@ -2,6 +2,7 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { supabase } from '@/lib/supabase'
 type Article = { topic:string; keywords:string; answer:string; published:boolean }
+import { membershipGuide } from '../../../shared/membership'
 const blank:Article = {topic:'', keywords:'', answer:'', published:false}
 export function KnowledgeEditor() {
   const [draft,setDraft]=useState(blank), [notice,setNotice]=useState(''), [busy,setBusy]=useState(false)
@@ -14,6 +15,7 @@ export function KnowledgeEditor() {
     {error && <p role="alert">Articles unavailable.</p>}
     <select aria-label="Choose article" value={data?.some(a=>a.topic===draft.topic)?draft.topic:''} onChange={e=>setDraft(data?.find(a=>a.topic===e.target.value)??blank)}>
       <option value="">New article</option>{data?.map(a=><option key={a.topic}>{a.topic}</option>)}</select>
+    {data && !data.some(a => a.topic === membershipGuide.topic) && <button type="button" className="ml-2 underline" onClick={() => setDraft({...membershipGuide, published:false})}>Start membership FAQ draft</button>}
     <form className="grid gap-2" onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true)
       try {const r=await supabase.from('support_knowledge_articles').upsert(draft,{onConflict:'topic'});if(r.error)throw r.error;setNotice('Article saved.');await mutate()}catch{setNotice('Save could not be confirmed.')}finally{setBusy(false)}
     }}>

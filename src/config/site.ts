@@ -3,7 +3,7 @@ export const SITE_NAME = 'Evermont Credit Union'
 /** Short form for tight spaces such as logo text. */
 export const SITE_SHORT_NAME = 'Evermont'
 /** How the credit union is positioned. Not a claim of a banking charter. */
-export const SITE_POSITIONING = 'Private Wealth Secured Bank'
+export const SITE_POSITIONING = 'Private Wealth Banking'
 export const SITE_TAGLINE = 'Where Private Wealth Is Protected.'
 export const SITE_TAGLINE_SECOND = 'Built on Integrity. Guided by Excellence.'
 export const SITE_URL = 'https://evermontcredit.online'
@@ -20,6 +20,7 @@ export interface PublicRoute { path: string; title: string; description: string 
 /** Public, indexable routes. Used by the router, the prerenderer and the sitemap. */
 export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: '/', title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: `${SITE_NAME} is a private-wealth and digital banking prototype: checking, savings, lending and planning education presented with clarity and care.` },
+  { path: '/membership', title: `Membership & Eligibility | ${SITE_NAME}`, description: 'Explore eligibility, invitations and private wealth membership inquiries at EVERMONT Credit Union.' },
   { path: '/about', title: `About ${SITE_NAME}`, description: `Learn about ${SITE_NAME}, our approach to private wealth, and the principles behind this digital banking prototype.` },
   { path: '/contact', title: `Contact ${SITE_NAME}`, description: `Reach the ${SITE_NAME} team by email for general questions, member portal help, and feedback.` },
   { path: '/security', title: `Security at ${SITE_NAME}`, description: `How ${SITE_NAME} approaches account security, authentication, privacy and fraud awareness.` },

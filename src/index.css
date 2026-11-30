@@ -78,3 +78,5 @@ textarea:focus {
 .private-shell { background: linear-gradient(145deg, #f4f5fa, #faf9f5); }
 .private-shell a[aria-current="page"] { box-shadow: inset 3px 0 #c9a227; }
 .private-shell .account-tile { border-top: 2px solid #0504aa; background: linear-gradient(135deg, white 65%, #f3f4fc); }
+
+@media (min-width:1024px){.private-shell > [data-sidebar-open="true"]{margin-left:264px}}

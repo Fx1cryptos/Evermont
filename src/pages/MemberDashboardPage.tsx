@@ -1,3 +1,4 @@
+import { recordedBalances } from '@/utils/accountSummary'
 import { IllustrativeFigure } from '@/components/member/IllustrativeFigure'
 import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -112,8 +113,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [historyAttempt,retryHistory] = useState(0)
   const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
-  const singleCurrency = accounts.length && accounts.every(account => account.currency === accounts[0].currency) ? accounts[0].currency : null
-  const total = useMemo(() => accounts.reduce((sum, account) => sum + Number(account.balance), 0), [accounts])
+  const balances = useMemo(() => recordedBalances(accounts), [accounts])
   const { check: checkActivation } = useActivationGate(user?.id)
   const [membership, setMembership] = useState<GateResult | null>(null)
   const [verificationError, setVerificationError] = useState('')
@@ -142,11 +142,8 @@ export const MemberDashboardPage: React.FC = () => {
   }, [user, attempt, checkActivation])
 
   const recent = rows.slice(0, 8)
-  const shown = (value: unknown, currency = singleCurrency) => {
-    if (hidden) return '••••••'
-    if (!currency || !/^[A-Z]{3}$/.test(currency) || value == null || value === '' || !Number.isFinite(Number(value))) return 'Unavailable'
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(value))
-  }
+  const shown = (value: unknown, currency: string) => hidden ? '••••••' : activityMoney(value, currency)
+  const posted = recent.filter(row => !row.isSample && row.source === 'ledger_entries' && ['completed', 'posted'].includes(row.status))
 
   if (authLoading || (user && loading)) return <DashboardSkeleton />
   if (!user) return <main className="p-8"><Link to={ROUTES.LOGIN}>Sign in</Link></main>
@@ -162,9 +159,9 @@ export const MemberDashboardPage: React.FC = () => {
           <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
-        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Your portfolio</h2>
+        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Private wealth overview</h2>
         <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
-        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(accounts.some(a => a.balance == null || a.balance === '' || !Number.isFinite(Number(a.balance))) ? null : total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
+        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : balances.length ? balances.map(({currency,balance}) => <p key={currency} className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(balance, currency)} <small className="text-sm font-medium">{currency}</small></p>) : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
         <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">
           <Link to="/alerts" className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><Bell size={15} /> Notifications</Link>
@@ -172,6 +169,7 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
+      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
       <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           { label: 'Make a payment', to: '/services/ach', icon: Send },
@@ -201,6 +199,15 @@ export const MemberDashboardPage: React.FC = () => {
       {accounts.length > 0 && <DemoAccounts memberId={user.id} accounts={accounts} hidden={hidden} />}
 
       <div className="grid gap-5">
+        {!hidden && !activityError && posted.length > 0 && <figure className="private-surface p-5"><figcaption className="private-heading">Posted activity mix</figcaption>
+          <p className="mb-4 text-sm text-slate-600">Counts of posted ledger entries among your latest {recent.length} records.</p>
+          {(['credit', 'debit', 'unknown'] as const).map(direction => {
+            const count = posted.filter(row => row.direction === direction).length
+            return count > 0 && <div key={direction} className="mb-2 grid grid-cols-[6rem_minmax(0,1fr)_2rem] items-center gap-3 text-sm">
+              <span>{direction === 'unknown' ? 'Unclassified' : direction === 'credit' ? 'Credits' : 'Debits'}</span>
+              <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#0504AA]" style={{width: (100 * count / posted.length) + '%'}}/></span><strong>{count}</strong></div>
+          })}
+        </figure>}
         <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
           {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
         </Panel>

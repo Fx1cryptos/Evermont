@@ -82,3 +82,12 @@ test('account, ledger, transaction and beneficiary reads include member ownershi
     }
   }
 })
+
+test('recorded member balances preserve decimal precision and keep currencies and unknown amounts separate', async () => {
+  const { recordedBalances } = await server.ssrLoadModule('/src/utils/accountSummary.ts')
+  assert.deepEqual(recordedBalances([
+    { currency:'USD',balance:'99999999999999.91' }, { currency:'EUR',balance:'14.99' },
+    { currency:'USD',balance:'-0.011' }, { currency:'EUR',balance:null },
+    { currency:'GBP',balance:'0' },
+  ]), [{ currency:'USD',balance:'99999999999999.899' }, { currency:'EUR',balance:null }, { currency:'GBP',balance:'0' }])
+})

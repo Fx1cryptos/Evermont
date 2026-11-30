@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, ShieldCheck, UserRound, WalletCards, X, Home } from 'lucide-react'
+import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, UserRound, WalletCards, X, Home } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
 import { LOGO_PATH, SITE_NAME, SITE_POSITIONING, SITE_TAGLINE, SITE_TAGLINE_SECOND, SITE_URL, SUPPORT_EMAIL } from '@/config/site'
@@ -21,7 +21,8 @@ const groups = [
   ] },
   { label: 'Membership', items: [
     { label: 'Notifications', to: '/alerts', icon: Bell },
-    { label: 'Activation', to: ROUTES.ACTIVATION, icon: ShieldCheck },
+    { label: 'Membership', to: '/membership', icon: WalletCards },
+    { label: 'About Us', to: '/about', icon: Home },
     { label: 'Profile & Security', to: ROUTES.PROFILE, icon: UserRound },
   ] },
   { label: 'Support', items: [
@@ -37,6 +38,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [collapsed,setCollapsed] = useState(false)
   const drawer = useRef<HTMLDialogElement>(null)
   const profileMenu = useRef<HTMLDetailsElement>(null)
   const handleSignOut = async () => { try { await signOut(); navigate(ROUTES.LOGIN, { replace: true }) } catch { /* AuthContext retains the error. */ } }
@@ -80,7 +82,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
 
   return <div className="private-shell min-h-screen bg-[#f4f4f1] text-[#07142D]">
     <a href="#member-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to member content</a>
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-slate-200/80 bg-white px-4 pb-4 pt-5 lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-slate-200/80 bg-white px-4 pb-4 pt-5 lg:flex" style={collapsed ? {display:"none"} : undefined}>
       {brand()}
       <div className="mt-5 rounded-xl private-hero px-3.5 py-3 text-white"><p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#C9A227]">Member portal</p><p className="mt-1 text-xs font-medium leading-5 text-white/85">{SITE_TAGLINE}</p></div>
       <nav className="mt-2 flex-1 overflow-y-auto pb-4" aria-label="Member navigation">
@@ -94,9 +96,10 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
       </div>
     </aside>
 
-    <header className="relative z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur lg:ml-[264px]">
+    <header className="relative z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur " data-sidebar-open={!collapsed}>
       <div className="flex min-h-[68px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
+          <button type="button" className="hidden rounded-lg border p-2 lg:block" onClick={()=>setCollapsed(!collapsed)} aria-label="Toggle member navigation" aria-expanded={!collapsed}><Menu size={20}/></button>
           <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-slate-200 p-2 text-[#07142D] lg:hidden" aria-label="Open member navigation" aria-expanded={open}><Menu className="size-5" /></button>
           <Link to={ROUTES.DASHBOARD} className="lg:hidden" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
           <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
@@ -114,7 +117,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
       </nav>
     </dialog>
 
-    <div className="flex min-h-[calc(100vh-4.25rem)] flex-col lg:ml-[264px]">
+    <div className="flex min-h-[calc(100vh-4.25rem)] flex-col " data-sidebar-open={!collapsed}>
       <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div></main>
       <footer className="border-t border-slate-200/80 bg-white px-4 py-5 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><img src={LOGO_PATH} alt="" width={32} height={32} className="size-8 rounded-lg object-contain" /><div className="text-[11px] leading-5 text-slate-500"><p className="font-semibold text-[#07142D]">{SITE_NAME}</p><p>{SITE_TAGLINE_SECOND}</p></div></div><a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm font-semibold text-[#0504AA] hover:text-[#C9A227]">Contact support</a></div></footer>
     </div>

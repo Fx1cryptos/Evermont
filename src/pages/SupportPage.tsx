@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
 import React, { useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
@@ -180,6 +181,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           )
         )}
       </section>
+      <p className="mt-5 text-sm text-slate-600">For general membership questions, <a className="font-semibold text-[#0504AA] underline" href={`mailto:${CONTACT_EMAIL}`}>Chat Us by email</a>. Keep private account details in your secure conversation.</p>
     </>
   )
   return embedded ? inboxContent : <PortalShell title="Messaging center" eyebrow="Member services">{inboxContent}</PortalShell>

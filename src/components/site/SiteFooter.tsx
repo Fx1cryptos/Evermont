@@ -1,3 +1,4 @@
+import { ContactChannels, CONTACT_EMAIL } from './ContactChannels'
 import React from 'react'
 import marketingTags from './marketing-analytics.html?raw'
 import { Link } from 'react-router-dom'
@@ -6,7 +7,7 @@ import { LOGO_PATH, SITE_NAME, SITE_TAGLINE, SITE_TAGLINE_SECOND, SUPPORT_EMAIL 
 const columns = [
   { heading: 'Banking', links: [['Checking', '/services/checking'], ['Savings', '/services/savings'], ['Credit Cards', '/credit-cards'], ['Digital Assets', '/services/digital-assets']] },
   { heading: 'Borrow & Plan', links: [['Loans', '/loans'], ['Personal Loans', '/loans/personal'], ['Auto Loans', '/loans/auto'], ['Retirement & 401(k)', '/retirement'], ['Private Wealth', '/services/wealth'], ['Investments', '/services/investments']] },
-  { heading: 'Company', links: [['About', '/about'], ['Contact', '/contact'], ['Security', '/security'], ['Member Sign In', '/login']] },
+  { heading: 'Company', links: [['Membership', '/membership'], ['About Us', '/about'], ['Contact', '/contact'], ['Security', '/security'], ['Member Sign In', '/login']] },
   { heading: 'Legal', links: [['Privacy', '/privacy'], ['Terms', '/terms'], ['Disclosures', '/disclosures'], ['Accessibility', '/accessibility']] },
 ]
 
@@ -18,7 +19,7 @@ export const SiteFooter: React.FC = () => (
           <img src={LOGO_PATH} alt={`${SITE_NAME} logo`} width={48} height={48} className="h-12 w-12 rounded-xl object-contain" />
           <p className="mt-4 max-w-xs text-sm leading-6 text-slate-500">{SITE_TAGLINE}</p>
           <p className="mt-1 max-w-xs text-sm leading-6 text-slate-500">{SITE_TAGLINE_SECOND}</p>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-3 inline-block text-sm font-semibold text-[#0504AA] hover:underline">{SUPPORT_EMAIL}</a>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-3 inline-block text-sm font-semibold text-[#0504AA] hover:underline">{SUPPORT_EMAIL}</a><p className="my-3 break-words">{CONTACT_EMAIL}</p><ContactChannels/>
         </div>
         {columns.map(col => (
           <div key={col.heading}>

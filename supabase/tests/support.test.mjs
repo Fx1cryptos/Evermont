@@ -98,7 +98,7 @@ test('Gmail policy compatibility, complaint replay, AI lease races and protected
   assert.equal(await scalar("select has_column_privilege('authenticated','support_conversations','user_id','UPDATE')"),false)
   await session('authenticated')
   for(const category of ['Account Access','Transactions','Cards','Beneficiaries','Statements','Account Activation','General Enquiry']){
-   const subject=category+': need help',key=crypto.randomUUID()
+   const subject=category==='General Enquiry' ? 'General Enquiry: Membership eligibility' : category+': need help',key=crypto.randomUUID()
    const id=await submit(subject,'Please respond',key)
    assert.equal(await submit(subject,'Please respond',key),id)
    assert.equal(await scalar('select status from support_conversations where id=$1',[id]),'pending_support')

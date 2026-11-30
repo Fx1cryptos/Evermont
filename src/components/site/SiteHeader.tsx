@@ -29,15 +29,15 @@ export const SiteHeader: React.FC = () => {
         </nav>
         <div className="hidden items-center gap-3 sm:flex">
           <Link to="/login" className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#0504AA] transition-colors hover:bg-blue-50">Sign In</Link>
-          <Link to="/register" className="rounded-full bg-[#0504AA] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#0807c8]">Open an Account</Link>
+          <Link to="/membership" className="rounded-full bg-[#0504AA] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#0807c8]">Membership Information</Link>
         </div>
         <button type="button" className="rounded-lg p-2 text-[#0504AA] lg:hidden" onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
       </div>
       {open && (
         <nav className="flex flex-col gap-1 border-t border-slate-100 bg-white px-5 py-4 lg:hidden" aria-label="Mobile navigation">
           {PRIMARY_NAV.map(item => <Link key={item.to} to={item.to} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold text-slate-700 hover:bg-blue-50">{item.label}</Link>)}
-          <Link to="/login" className="mt-2 rounded-lg border border-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-[#0504AA]">Sign In</Link>
-          <Link to="/register" className="rounded-lg bg-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-white">Open an Account</Link>
+          <Link to="/login" onClick={() => setOpen(false)} className="mt-2 rounded-lg border border-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-[#0504AA]">Sign In</Link>
+          <Link to="/membership" onClick={() => setOpen(false)} className="rounded-lg bg-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-white">Membership Information</Link>
         </nav>
       )}
     </header>
