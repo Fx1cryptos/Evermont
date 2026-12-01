@@ -28,8 +28,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
       response.status(403).json({ error: 'Only authorized support staff can send a test email.' })
       return
     }
-    await sendSupportTestEmail()
-    response.status(200).json({ sent: true, message: 'Test email sent to the configured support notification address.' })
+    const receipt = await sendSupportTestEmail()
+    response.status(200).json({
+      sent: true,
+      ...receipt,
+      message: receipt.inboxVerified
+        ? 'Test message verified in the EVERMONT support inbox.'
+        : `Gmail accepted the test message. Inbox receipt is unverified. Search the support mailbox for rfc822msgid:${receipt.reference.slice(1, -1)}.`,
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Gmail test failed.'
     const publicMessage = message.includes('gmail.send')

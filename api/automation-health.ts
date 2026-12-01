@@ -31,10 +31,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
       client.from('support_worker_health')
         .select('id,finished_at,failed_checks').eq('healthy', false).order('finished_at', {ascending:false}).limit(5),
     ])
+    const supportDataUnavailable = [openTickets, failedMail, lastSync, recentJobs, latestRun, lastHealthy, failures]
+      .some(result => result.error)
     response.status(200).json({
       checkedAt:new Date().toISOString(),
       authentication:{state:'available',detail:'The administrator session was verified.'},
-      database:{state:'available',detail:'The administrator role lookup succeeded.'},
+      database: supportDataUnavailable
+        ? {state:'unavailable',detail:'One or more support data queries failed.'}
+        : {state:'available',detail:'Support queue, mailbox and worker history queries succeeded.'},
       gemini,gmail,
       workerHealth: latestRun.error || lastHealthy.error || failures.error ? null : {
         latest: latestRun.data,

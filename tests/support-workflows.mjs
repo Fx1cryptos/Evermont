@@ -572,6 +572,7 @@ test('automation health is restricted to administrators and reports checks witho
   assert.equal(result.code,200)
   assert.equal(result.body.gemini.state,'available')
   assert.equal(result.body.gmail.state,'available')
+  assert.equal(result.body.database.state,'available')
   assert.equal(result.body.supportOpen,3)
   assert.deepEqual(result.body.workerHealth.latest.failed_checks,['gmail'])
   assert.equal(result.body.workerHealth.lastSuccess,null)
@@ -587,6 +588,7 @@ test('automation health is restricted to administrators and reports checks witho
   const failed=await run()
   assert.equal(failed.code,200)
   assert.equal(failed.body.gemini.state,'unavailable')
+  assert.equal(failed.body.database.state,'unavailable')
   assert.equal(failed.body.failedNotifications,null)
   assert.equal(failed.body.recentNotifications,null)
   assert.equal(failed.body.workerHealth,null)
@@ -928,4 +930,33 @@ test('worker recovery distinguishes failed database reads from skipped support t
     }
     assert.equal(await recoverExpiredSupportTurns(client), status === 200)
   }
+})
+
+test('Gmail test distinguishes send acceptance from an exact inbox receipt', async () => {
+  const { sendSupportTestEmail, supportMailbox } = await load('/api/_lib/gmail.ts')
+  for (const key of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN']) env(key, 'fixture')
+  env('GMAIL_FROM_EMAIL', supportMailbox)
+  env('SUPPORT_NOTIFICATION_EMAIL', supportMailbox)
+  let reference
+  let sends = 0
+  for (const lookup of ['empty', 'error', 'received']) {
+    transport = async (url, options) => {
+      if (url.hostname === 'oauth2.googleapis.com') return json({ access_token: 'fixture' })
+      if (url.pathname.endsWith('/profile')) return json({ emailAddress: supportMailbox })
+      if (url.pathname.endsWith('/send')) {
+        sends++
+        const raw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString()
+        reference = raw.match(/Message-ID: (<[^>]+>)/)[1]
+        return json({ id: 'sent', threadId: 'thread' })
+      }
+      assert.equal(url.searchParams.get('labelIds'), 'INBOX')
+      assert.equal(url.searchParams.get('q'), 'rfc822msgid:' + reference.slice(1, -1))
+      if (lookup === 'error') return json({}, 503)
+      return json({ messages: lookup === 'received' ? [{ id: 'received' }] : [] })
+    }
+    const receipt = await sendSupportTestEmail()
+    assert.equal(receipt.reference, reference)
+    assert.equal(receipt.inboxVerified, lookup === 'received')
+  }
+  assert.equal(sends, 3)
 })

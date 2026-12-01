@@ -130,6 +130,7 @@ function assertGmailSenderMatches(context: GmailContext): void {
 }
 
 function cleanHeader(value: string): string {
+  // eslint-disable-next-line no-control-regex -- Strip ASCII control characters from mail headers.
   return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
 }
 
@@ -238,35 +239,41 @@ export function createRawMessage(content: SupportEmailContent, sender: string, r
     'MIME-Version: 1.0','Content-Type: text/plain; charset="UTF-8"','Content-Transfer-Encoding: base64','', Buffer.from(plain).toString('base64')].join('\r\n')
 }
 
-export async function sendSupportTestEmail(): Promise<void> {
-  const sender = process.env.GMAIL_FROM_EMAIL
-  const recipient = process.env.SUPPORT_NOTIFICATION_EMAIL
-  if (!sender || !recipient) throw new Error('Support email configuration is incomplete')
+export async function sendSupportTestEmail(): Promise<{ inboxVerified: boolean; reference: string }> {
   const context = await getGmailContext()
   assertGmailSenderMatches(context)
-  const accessToken = context.accessToken
-  const subject = 'Evermont support email connection test'
-  const message = [
-    `From: EVERMONT Credit Union <${sender}>`,
-    `To: ${recipient}`,
-    `Subject: ${subject}`,
+  const recipient = process.env.SUPPORT_NOTIFICATION_EMAIL?.trim().toLowerCase()
+  if (context.senderEmail !== supportMailbox || recipient !== supportMailbox) {
+    throw new Error('Support notification mailbox does not match the authorized inbox')
+  }
+
+  const reference = notificationReference(crypto.randomUUID())
+  const raw = [
+    `From: EVERMONT Credit Union <${supportMailbox}>`,
+    `To: ${supportMailbox}`,
+    `Message-ID: ${reference}`,
+    `Subject: ${encodeSubject('Evermont support email connection test')}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
     '',
-    Buffer.from('This is a test message from the Evermont support inbox. No member information is included. Gmail delivery is connected if you received this message.', 'utf8').toString('base64'),
-    '',
+    'This message verifies delivery to the EVERMONT support inbox.',
   ].join('\r\n')
-  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw: base64Url(message) }),
-    signal: AbortSignal.timeout(15000),
-  })
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new Error('Gmail rejected the sender authorization. Confirm that the OAuth grant includes gmail.send.')
-    if (response.status === 429 || response.status >= 500) throw new Error('Gmail is temporarily unavailable. Try the connection test again later.')
-    throw new Error(`Gmail rejected the test message (HTTP ${response.status})`)
+  await sendRawGmailMessage(context.accessToken, raw)
+
+  // Gmail search can lag behind send acceptance. An uncertain check must never resend.
+  const lookup = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
+  lookup.searchParams.set('labelIds', 'INBOX')
+  lookup.searchParams.set('q', `rfc822msgid:${reference.slice(1, -1)}`)
+  lookup.searchParams.set('maxResults', '1')
+  try {
+    const response = await fetch(lookup, {
+      headers: { Authorization: `Bearer ${context.accessToken}` },
+      signal: AbortSignal.timeout(5000),
+    })
+    const found = response.ok && Boolean((await response.json()).messages?.[0]?.id)
+    return { inboxVerified: found, reference }
+  } catch {
+    return { inboxVerified: false, reference }
   }
 }
 
