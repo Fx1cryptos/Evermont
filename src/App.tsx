@@ -51,6 +51,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/credit-card" element={<ServicePage />} />
       <Route path="/loans" element={<ServicePage />} />
       <Route path="/retirement" element={<ServicePage />} />
+      <Route path="/cryptocurrency" element={<ServicePage />} />
       {infoPaths.map((path) => <Route key={path} path={path} element={<PublicInfoPage />} />)}
       {Object.entries(legacyRedirects).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
       <Route path={ROUTES.LOGIN} element={<Login />} />
