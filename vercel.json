@@ -12,6 +12,7 @@
     { "source": "/loans/personal", "destination": "/loans", "statusCode": 301 },
     { "source": "/loans/auto", "destination": "/loans", "statusCode": 301 },
     { "source": "/banking/digital-asset-lending", "destination": "/loans", "statusCode": 301 },
+    { "source": "/cryptocurrency", "destination": "/digital-assets", "statusCode": 301 },
     { "source": "/mission", "destination": "/about", "statusCode": 301 },
     { "source": "/membership", "destination": "/open-account", "statusCode": 301 },
     { "source": "/faq", "destination": "/resources", "statusCode": 301 },
@@ -35,7 +36,7 @@
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/accessibility", "destination": "/accessibility.html" },
     { "source": "/disclosures", "destination": "/disclosures.html" },
-    { "source": "/cryptocurrency", "destination": "/cryptocurrency.html" },
+    { "source": "/digital-assets", "destination": "/digital-assets.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

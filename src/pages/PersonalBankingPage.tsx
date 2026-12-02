@@ -18,8 +18,8 @@ export const PersonalBankingPage: React.FC = () => (
       <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pb-8 pt-24 lg:grid-cols-[1.1fr_.9fr] lg:px-8">
         <div>
           <img src={LOGO_PATH} alt="Evermont Credit Union" className="h-16 w-auto object-contain" />
-          <h2 id="digital-banking" className="mt-6 font-serif text-4xl text-[#07143D]">Your Money. Your Future. Secured.</h2>
-          <p className="mt-4 max-w-xl leading-7 text-slate-600">Digital account access continues in the member portal. The phone shown here is a design sample, not a live balance.</p>
+          <h2 id="digital-banking" className="mt-6 font-serif text-4xl text-[#07143D]">Digital access, with a clear next step.</h2>
+          <p className="mt-4 max-w-xl leading-7 text-slate-600">Account access continues in the separate member portal. Specific account features are not independently verified on this public site; the phone image is illustrative and shows no live balance.</p>
         </div>
         <figure className="mx-auto max-w-xs">
           <img src="/images/banners/phone.webp" alt="Phone mockup with a generic placeholder screen and no balances" className="h-auto w-full" />

@@ -1,59 +1,59 @@
+import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PublicDocument } from '@/components/PageBanner'
-import { REGISTER_URL, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from '@/content/publicPages'
+import { MembershipEnquiryForm } from '@/components/MembershipEnquiryForm'
+import { REGISTER_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL } from '@/content/publicPages'
 import LegalDocumentPage from '@/pages/LegalDocumentPage'
 
 type Info = { eyebrow: string; title: string; lede: string; alt: string; sections: [string, string][]; action?: { href: string; label: string; external?: boolean } }
 
 const pages: Record<string, Info> = {
   '/security': {
-    eyebrow: 'Security and Privacy',
-    title: 'Practices you can use. No promise of absolute safety.',
-    lede: 'Evermont does not claim a security certification, and it does not promise that harm cannot happen. These are the habits this public site stands behind.',
+    eyebrow: 'Security Information',
+    title: 'Practical habits. No promise of absolute safety.',
+    lede: 'This public site does not claim a security certification or promise that harm cannot happen. Use these general safety practices and contact EVERMONT if something feels wrong.',
     alt: 'Closed brass padlock on dark blue linen',
-    action: { href: '/contact', label: 'Report a concern' },
+    action: { href: '/contact', label: 'Contact Support' },
     sections: [
-      ['Account security practices', 'Use a unique password for the member portal. Do not reuse it in email. Sign out on a shared device.'],
-      ['Privacy principles', 'This public site does not ask you to type a password. Do not send secrets to the support email.'],
-      ['Data protection', 'Information you choose to send by email or phone should be limited to the question itself. Leave account numbers out.'],
-      ['Secure login', 'Sign In on this site goes to the separate portal. Do not follow a login link from an unexpected message.'],
-      ['Fraud awareness', 'Stop if someone asks for a one-time code, a password, or a recovery link. Evermont will not ask for those by email.'],
-      ['Your part', 'Check the address bar before you sign in. If something feels wrong, do not continue.'],
-      ['How to report it', `Call ${SUPPORT_PHONE_DISPLAY} or email ${SUPPORT_EMAIL}. Describe what you saw. Do not include the secret you were asked for.`],
+      ['Protect your sign-in', 'Use the official member portal address. Use a unique password and sign out on shared devices.'],
+      ['Never share authentication secrets', 'EVERMONT support will not need your password, PIN, one-time code, CVV number, seed phrase or private key through email or public chat.'],
+      ['Share only what is necessary', 'Keep account numbers and sensitive financial information out of email and WhatsApp. Use the secure member portal for account-specific requests.'],
+      ['Check links before signing in', 'Confirm the address bar shows https://app.evermontcredit.online before entering member credentials.'],
+      ['Report a concern', `Contact ${SUPPORT_EMAIL} or use the official WhatsApp support link. Do not include the secret you were asked to share.`],
     ],
   },
   '/accessibility': {
     eyebrow: 'Accessibility',
     title: 'A commitment to pages people can use.',
-    lede: 'We aim for readable type, keyboard access, and layouts that work on a phone. This is not a claim that a formal audit has certified the site.',
+    lede: 'We aim for readable type, keyboard access and layouts that work on a phone. This is not a claim that a formal audit has certified the site.',
     alt: 'Open blank notebook on a linen desk',
     sections: [
-      ['What we design for', 'Real headings, labeled controls, a skip link, and a menu that closes with Escape.'],
-      ['What we do not claim', 'We do not state that every barrier has already been removed.'],
-      ['Report a barrier', `Contact support with the page address and what got in the way. Call ${SUPPORT_PHONE_DISPLAY} or email ${SUPPORT_EMAIL}.`],
+      ['What we design for', 'Semantic headings, labeled controls, visible focus states and a mobile menu that closes with Escape.'],
+      ['What we do not claim', 'We do not state that every barrier has already been removed or that a formal accessibility audit has been completed.'],
+      ['Report a barrier', `Email ${SUPPORT_EMAIL} or contact EVERMONT through WhatsApp with the page address and a description of the barrier.`],
     ],
   },
   '/disclosures': {
     eyebrow: 'Disclosures',
     title: 'What this website does not claim.',
-    lede: 'Product descriptions are informational. They are not financial advice or an offer, and they do not state an official status.',
-    alt: 'Quiet library reading room with oak tables',
+    lede: 'Public service descriptions are informational. They are not financial advice or an offer, and do not confirm product availability or official status.',
+    alt: 'Quiet library reading room with timber tables',
     sections: [
-      ['No invented numbers', 'Rates, yields, fees, customer counts, and years in operation are not stated as facts on these pages.'],
-      ['No official status', 'Nothing here asserts an official approval or an affiliation with another organization.'],
-      ['Confirm before you act', `Use the member portal for account steps, or ask ${SUPPORT_EMAIL} when a detail is missing.`],
+      ['No invented figures', 'Rates, yields, fees, customer counts, performance, market data and years in operation are not stated unless a source is identified.'],
+      ['No unverified status', 'This website does not assert a banking licence, regulatory approval, deposit insurance, security certification or affiliation.'],
+      ['Confirm before acting', `Use the member portal for account access or contact ${SUPPORT_EMAIL} to ask what is currently available.`],
     ],
   },
   '/open-account': {
-    eyebrow: 'Open an account',
-    title: 'Start in the member portal.',
-    lede: 'This page explains the path. It does not collect an application or create a login.',
-    alt: 'Writing desk with a blank envelope and a brass lamp',
-    action: { href: REGISTER_URL, label: 'Continue to registration', external: true },
+    eyebrow: 'Membership',
+    title: 'Begin with eligibility and a clear next step.',
+    lede: 'EVERMONT is designed for individuals seeking a more considered financial experience. Membership is subject to eligibility review and approval.',
+    alt: 'Writing desk with a blank envelope and brass lamp',
+    action: { href: REGISTER_URL, label: 'Continue to member portal registration', external: true },
     sections: [
-      ['What happens next', 'Continue to registration opens the member portal. You complete the process there.'],
-      ['If you already have access', 'Use Sign In in the header instead of starting again.'],
-      ['Questions first', `Call ${SUPPORT_PHONE_DISPLAY} or email ${SUPPORT_EMAIL}. Leave secrets out of the email.`],
+      ['A review is required', 'Membership is subject to eligibility review and approval. An enquiry or registration does not automatically create an account or guarantee membership.'],
+      ['The member portal is separate', 'If you choose to continue, registration takes place in the existing member portal. This public website does not receive or approve an application.'],
+      ['Questions first', `Use this page’s limited enquiry form or contact ${SUPPORT_EMAIL}. Do not include passwords, account numbers or other sensitive financial details.`],
     ],
   },
 }
@@ -66,27 +66,15 @@ export const PublicInfoPage: React.FC = () => {
   return (
     <PublicDocument path={docPath} eyebrow={content.eyebrow} title={content.title} lede={content.lede} imageAlt={content.alt} actions={content.action ? [content.action] : undefined}>
       <section className="bg-white">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 py-16 lg:px-8">
-          {content.sections.map(([heading, body]) => (
-            <article key={heading} className="max-w-3xl">
-              <h2 className="font-serif text-3xl text-[#07143D]">{heading}</h2>
-              <p className="mt-3 leading-8 text-slate-600">{body}</p>
-            </article>
-          ))}
+        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:px-12">
+          {content.sections.map(([heading, body]) => <article key={heading} className="max-w-3xl border-t border-slate-200 pt-7 first:border-0 first:pt-0"><h2 className="font-serif text-2xl text-[#111B32] sm:text-3xl">{heading}</h2><p className="mt-3 leading-7 text-slate-600">{body}</p></article>)}
         </div>
       </section>
-      {path === '/open-account' && (
-        <section aria-labelledby="onboarding-legal-links" className="border-t border-slate-200 bg-[#F5F7FB]">
-          <div className="mx-auto max-w-6xl px-5 py-8 lg:px-8">
-            <h2 id="onboarding-legal-links" className="font-serif text-2xl text-[#07143D]">Review before continuing</h2>
-            <p className="mt-2 text-sm leading-7 text-slate-600">Read the documents that describe privacy practices and website terms before opening the registration portal.</p>
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold">
-              <Link to="/privacy" className="rounded-sm text-[#080A9F] underline decoration-[#C8A43D] underline-offset-4 hover:text-[#07143D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#080A9F]">Privacy Policy</Link>
-              <Link to="/terms" className="rounded-sm text-[#080A9F] underline decoration-[#C8A43D] underline-offset-4 hover:text-[#07143D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#080A9F]">Terms &amp; Conditions</Link>
-            </div>
-          </div>
-        </section>
-      )}
+      {path === '/open-account' && <>
+        <section className="border-t border-slate-200 bg-[#F7F8FA]" aria-labelledby="membership-form-note"><div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:px-12"><p id="membership-form-note" className="max-w-3xl text-sm leading-7 text-slate-600">There is no public application-submission backend connected to this website. The form creates an email draft on your device; nothing is sent or stored until you choose to send it. Secure application intake and eligibility-review workflow configuration would be required for an online application.</p><div className="mt-8 max-w-2xl"><MembershipEnquiryForm /></div></div></section>
+        <section aria-labelledby="onboarding-legal-links" className="border-t border-slate-200 bg-white"><div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-12"><h2 id="onboarding-legal-links" className="font-serif text-2xl text-[#111B32]">Review before continuing</h2><p className="mt-2 text-sm leading-7 text-slate-600">Read the current privacy and terms information before you continue to portal registration.</p><div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold"><Link to="/privacy" className="text-[#0504AA] underline decoration-[#C9A227] underline-offset-4">Privacy Policy</Link><Link to="/terms" className="text-[#0504AA] underline decoration-[#C9A227] underline-offset-4">Terms &amp; Conditions</Link></div></div></section>
+      </>}
+      <p className="sr-only">Support handoff: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> <a href={SUPPORT_WHATSAPP_URL}>WhatsApp Support</a></p>
     </PublicDocument>
   )
 }

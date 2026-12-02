@@ -11,6 +11,7 @@ import { PrivateWealthPage } from '@/pages/PrivateWealthPage'
 import { ServicesDirectoryPage } from '@/pages/ServicesDirectoryPage'
 import { ResourcesPage } from '@/pages/ResourcesPage'
 import { ContactPage } from '@/pages/ContactPage'
+import { DigitalAssetsPage } from '@/pages/DigitalAssetsPage'
 
 const Login = lazy(() => import('@/pages/auth/Login').then(module => ({ default: module.Login })))
 const Register = lazy(() => import('@/pages/auth/Register').then(module => ({ default: module.Register })))
@@ -18,8 +19,8 @@ const AdminRoutes = lazy(() => import('@/routes/AdminRoutes').then(module => ({ 
 const EvermontAssistant = lazy(() => import('@/components/EvermontAssistant').then(module => ({ default: module.EvermontAssistant })))
 
 const LoadingFallback: React.FC = () => (
-  <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#07143D]" role="status" aria-live="polite">
-    <div className="flex items-center gap-3 text-sm font-semibold"><span className="size-3 animate-pulse rounded-full bg-[#C8A43D]" aria-hidden="true" />Loading Evermont…</div>
+  <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#111B32]" role="status" aria-live="polite">
+    <div className="flex items-center gap-3 text-sm font-semibold"><span className="size-3 animate-pulse rounded-full bg-[#C9A227]" aria-hidden="true" />Loading EVERMONT…</div>
   </div>
 )
 
@@ -44,16 +45,14 @@ export const AppRoutes: React.FC = () => (
       <Route path="/services" element={<ServicesDirectoryPage />} />
       <Route path="/resources" element={<ResourcesPage />} />
       <Route path="/contact" element={<ContactPage />} />
+      <Route path="/digital-assets" element={<DigitalAssetsPage />} />
       <Route path="/checking" element={<ServicePage />} />
       <Route path="/savings" element={<ServicePage />} />
       <Route path="/credit-card" element={<ServicePage />} />
       <Route path="/loans" element={<ServicePage />} />
       <Route path="/retirement" element={<ServicePage />} />
-      <Route path="/cryptocurrency" element={<ServicePage />} />
       {infoPaths.map((path) => <Route key={path} path={path} element={<PublicInfoPage />} />)}
-      {Object.entries(legacyRedirects).map(([from, to]) => (
-        <Route key={from} path={from} element={<Navigate to={to} replace />} />
-      ))}
+      {Object.entries(legacyRedirects).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
       <Route path={ROUTES.LOGIN} element={<Login />} />
       <Route path={ROUTES.SIGN_IN} element={<Login />} />
       <Route path={ROUTES.REGISTER} element={<Register />} />

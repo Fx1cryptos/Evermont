@@ -1,36 +1,46 @@
+import React from 'react'
 import { Link } from 'react-router-dom'
-import { Landmark, PiggyBank, CreditCard, CircleDollarSign, SunMedium, ShieldCheck, GraduationCap, WalletCards } from 'lucide-react'
+import { CircleDollarSign, CreditCard, GraduationCap, Landmark, PiggyBank, ShieldCheck, Smartphone, WalletCards } from 'lucide-react'
 import { PublicDocument, StatusPill } from '@/components/PageBanner'
 
-const cards = [
-  { icon: Landmark, title: 'Checking', description: 'Everyday account information. Fees are not published here.', status: 'Information available', href: '/checking' },
-  { icon: PiggyBank, title: 'Savings', description: 'How savings is described, without a stated yield.', status: 'Information available', href: '/savings' },
-  { icon: CreditCard, title: 'Credit card', description: 'A card relationship in plain language. No pricing is listed.', status: 'Information available', href: '/credit-card' },
-  { icon: CircleDollarSign, title: 'Loans', description: 'A starting point for borrowing questions. No rates or approvals.', status: 'Information available', href: '/loans' },
-  { icon: SunMedium, title: 'Retirement', description: 'Retirement questions without a claim that Evermont administers a plan.', status: 'Information available', href: '/retirement' },
-  { icon: WalletCards, title: 'Private wealth', description: 'A thoughtful overview. Not regulated investment, advisory, or fiduciary service.', status: 'Information available', href: '/private-wealth' },
-  { icon: ShieldCheck, title: 'Security', description: 'Sign-in habits, fraud awareness, and how to report a concern.', status: 'Available', href: '/security' },
-  { icon: GraduationCap, title: 'Financial education', description: 'Articles on savings, budgeting, planning basics, and online security.', status: 'Available', href: '/resources' },
-]
+const icons = [Landmark, PiggyBank, Smartphone, CircleDollarSign, CreditCard, ShieldCheck, WalletCards, GraduationCap]
+
+const services = [
+  { title: 'Checking accounts', description: 'Everyday account information. Availability, fees, eligibility and terms are not confirmed on this public page.', href: '/checking', status: 'Availability not verified' },
+  { title: 'Savings accounts', description: 'Savings information without an unpublished rate or return claim.', href: '/savings', status: 'Availability not verified' },
+  { title: 'Digital account management', description: 'Account access continues through the existing member portal; specific functions are not independently verified here.', href: '/open-account', status: 'Portal link available' },
+  { title: 'ACH transfers', description: 'Transfer availability, limits, timing and fees must be confirmed through an approved member channel.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Domestic and international transfers', description: 'Transfer types, supported destinations, providers and terms are not confirmed on this public site.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Bill payments', description: 'Payment functionality and timing are not presented as an active service without confirmation.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Check deposits', description: 'Deposit methods, eligibility and processing times must be confirmed before relying on availability.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Debit and payment cards', description: 'Card availability, network, pricing, rewards and eligibility are not confirmed here.', href: '/credit-card', status: 'Availability not verified' },
+  { title: 'Beneficiary management', description: 'Beneficiary features and supported account types are not verified on this public site.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Transaction history', description: 'Account-specific history is not shown on this site. Portal availability must be confirmed by the member.', href: '/open-account', status: 'Availability not verified' },
+  { title: 'Electronic statements', description: 'Statement availability, formats and delivery settings are not confirmed here.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Account notifications', description: 'Notification types and delivery settings are not confirmed on this public page.', href: '/contact', status: 'Availability not verified' },
+  { title: 'Account security', description: 'This site provides general safety guidance; account-level controls are not independently verified here.', href: '/security', status: 'General information' },
+  { title: 'Digital asset information', description: 'The public site provides project information for the EVERMONT token on Base. This does not confirm a banking or custody service.', href: '/digital-assets', status: 'Information only' },
+  { title: 'Cryptocurrency buy and sell', description: 'No exchange, brokerage, custody or buy/sell service is confirmed on this public site.', href: '/digital-assets', status: 'Availability not verified' },
+  { title: 'Crypto-backed lending', description: 'Educational context only. Availability, eligibility, collateral terms and providers are not confirmed.', href: '/loans', status: 'Informational only' },
+  { title: 'Retirement and 401(k)', description: 'Educational information only. This site does not claim EVERMONT sponsors or administers a retirement plan.', href: '/retirement', status: 'Informational only' },
+] as const
 
 export const ServicesDirectoryPage: React.FC = () => (
-  <PublicDocument path="/services" eyebrow="Services" title="A directory of what you can read, and what is not live." lede="Each card has a status. Planned or unavailable services are not presented as operating products." imageAlt="Conference table with a closed notebook, a glass of water, and a small gold object against a blue wall" actions={[{ href: '/contact', label: 'Contact Our Team' }]}>
-    <section className="bg-[#F5F7FB]">
-      <div className="mx-auto grid max-w-6xl gap-5 px-5 py-20 md:grid-cols-2 lg:px-8">
-        {cards.map((card) => {
-          const Icon = card.icon
-          return (
-            <article key={card.title} className="flex h-full flex-col rounded-3xl bg-white p-7">
-              <Icon className="size-6 text-[#080A9F]" aria-hidden="true" />
-              <h2 className="mt-4 font-serif text-2xl text-[#07143D]">{card.title}</h2>
-              <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">{card.description}</p>
-              <div className="mt-5 flex items-center justify-between gap-4">
-                <StatusPill status={card.status} />
-                <Link to={card.href} className="text-sm font-semibold text-[#080A9F] underline-offset-4 hover:underline">Learn More</Link>
-              </div>
+  <PublicDocument path="/services" eyebrow="Banking Services" title="Service information, clearly distinguished." lede="The public website confirms only its own informational pages and links to the separate member portal. Account-level service availability has not been independently verified here; ask EVERMONT to confirm before relying on a feature." imageAlt="Minimal writing desk against a deep blue wall" actions={[{ href: '/contact', label: 'Contact EVERMONT' }, { href: '/open-account', label: 'Membership Enquiry' }]}>
+    <section className="bg-[#F7F8FA]" aria-label="Banking and financial service availability">
+      <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
+        <div className="mb-8 border-l-2 border-[#C9A227] bg-white px-5 py-4 text-sm leading-6 text-slate-600"><strong className="text-[#111B32]">Availability note:</strong> “Portal link available” means the separate sign-in destination exists; it does not confirm that every listed function is enabled for every member.</div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {services.map((service, index) => {
+            const Icon = icons[index % icons.length]
+            return <article key={service.title} className="flex min-h-56 flex-col border border-slate-200 bg-white p-6 transition hover:border-[#C9A227] hover:shadow-[0_12px_30px_rgba(10,26,54,0.08)]">
+              <div className="flex items-start justify-between gap-4"><span className="flex size-10 items-center justify-center bg-[#F4F2EC] text-[#0504AA]"><Icon className="size-5" aria-hidden="true" /></span><StatusPill status={service.status} /></div>
+              <h2 className="mt-5 font-serif text-xl text-[#111B32]">{service.title}</h2>
+              <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{service.description}</p>
+              <Link to={service.href} className="mt-4 inline-flex items-center text-sm font-semibold text-[#0504AA] underline-offset-4 hover:underline">Learn more<span className="sr-only"> about {service.title}</span></Link>
             </article>
-          )
-        })}
+          })}
+        </div>
       </div>
     </section>
   </PublicDocument>

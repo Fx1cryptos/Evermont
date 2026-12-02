@@ -2,27 +2,26 @@ import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowDownToLine, Menu, X } from 'lucide-react'
 import { PWAInstallExperience, requestEvermontInstall } from '@/components/PWAInstallExperience'
-import { legalNav, LOGIN_URL, LOGO_PATH, MAILING_ADDRESS, publicNav, quickLinks, serviceLinks, SITE_NAME, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL } from '@/content/publicPages'
+import { legalNav, LOGO_PATH, publicNav, quickLinks, serviceLinks, SITE_NAME, SOCIAL_X_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL, LOGIN_URL } from '@/content/publicPages'
 
-const loginClass = 'inline-flex items-center justify-center rounded-full bg-[#080A9F] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#07143D]'
+const loginClass = 'inline-flex min-h-11 items-center justify-center rounded-full bg-[#0504AA] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1210C6]'
+const membershipClass = 'inline-flex min-h-11 items-center justify-center rounded-full bg-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#111B32] transition hover:bg-[#E3C978]'
 
-const openAccountClass = 'inline-flex items-center justify-center rounded-full bg-[#C8A43D] px-4 py-2.5 text-sm font-semibold text-[#07143D] transition hover:bg-[#DEC46D]'
-
-const installClass = 'inline-flex items-center justify-center gap-2 rounded-full border border-[#C8A43D]/70 px-4 py-2.5 text-sm font-semibold text-[#07143D] transition hover:bg-[#F5F7FB]'
-
-export const SignInLink: React.FC<{ className?: string }> = ({ className = 'inline-flex items-center justify-center rounded-full px-4 py-2.5 text-sm font-semibold text-[#080A9F] hover:bg-[#F5F7FB]' }) => (
+export const SignInLink: React.FC<{ className?: string }> = ({ className = 'inline-flex items-center justify-center rounded-full px-4 py-2.5 text-sm font-semibold text-[#0504AA] hover:bg-[#F7F8FA]' }) => (
   <a href={LOGIN_URL} className={className}>Member Login</a>
 )
 
-export const OpenAccountButton: React.FC<{ className?: string }> = ({ className = openAccountClass }) => (
-  <Link to="/open-account" className={className}>Get Started</Link>
+export const OpenAccountButton: React.FC<{ className?: string }> = ({ className = membershipClass }) => (
+  <Link to="/open-account" className={className}>Become a Member</Link>
 )
 
 export const MemberLoginLink = SignInLink
 
 export const ContactSupportButton: React.FC = () => (
-  <a href={`mailto:${SUPPORT_EMAIL}`} className={loginClass}>Contact Support</a>
+  <a href={`mailto:${SUPPORT_EMAIL}`} className={loginClass}>Contact EVERMONT Support</a>
 )
+
+const openAssistant = () => window.dispatchEvent(new CustomEvent('evermont:open-assistant'))
 
 export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [open, setOpen] = useState(false)
@@ -43,77 +42,59 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
+  const launchChat = () => {
+    setOpen(false)
+    openAssistant()
+  }
+
   return (
-    <div className="min-h-screen bg-white text-[#07143D]">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#080A9F]">Skip to content</a>
+    <div className="min-h-screen bg-white text-[#111B32]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#0504AA]">Skip to content</a>
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 lg:px-6">
-          <Link to="/" className="flex min-w-0 items-center gap-3" aria-label="Evermont Credit Union home">
-            <img src={LOGO_PATH} alt="" className="h-12 w-12 rounded-lg object-cover" />
-            <span className="hidden whitespace-nowrap font-serif text-lg tracking-tight text-[#07143D] sm:inline">{SITE_NAME}</span>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2.5" aria-label={`${SITE_NAME} home`}>
+            <img src={LOGO_PATH} alt="" className="size-10 rounded-sm object-cover sm:size-11" />
+            <span className="min-w-0"><span className="block whitespace-nowrap font-serif text-base font-semibold tracking-[0.08em] text-[#111B32] sm:text-lg">EVERMONT</span><span className="hidden text-[9px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Credit Union</span></span>
           </Link>
-          <nav className="hidden items-center gap-3 text-xs font-medium text-slate-600 xl:flex" aria-label="Primary">
-            {publicNav.map((item) => (
-              <Link key={item.href} to={item.href} aria-current={current(item.href) ? 'page' : undefined} className={`whitespace-nowrap ${current(item.href) ? 'text-[#080A9F] underline decoration-[#C8A43D] decoration-2 underline-offset-8' : 'hover:text-[#080A9F]'}`}>{item.label}</Link>
-            ))}
+          <nav className="hidden items-center gap-4 text-[12px] font-medium text-slate-600 xl:flex 2xl:gap-5" aria-label="Primary">
+            {publicNav.map((item) => <Link key={item.href} to={item.href} aria-current={current(item.href) ? 'page' : undefined} className={`whitespace-nowrap transition ${current(item.href) ? 'text-[#0504AA] underline decoration-[#C9A227] decoration-2 underline-offset-8' : 'hover:text-[#0504AA]'}`}>{item.label}</Link>)}
           </nav>
-          <div className="hidden shrink-0 items-center gap-2 xl:flex"><button type="button" onClick={requestEvermontInstall} className={installClass}><ArrowDownToLine className="size-4" /> Install</button><SignInLink /><OpenAccountButton /></div>
-          <button type="button" className="inline-flex size-11 items-center justify-center rounded-full border border-slate-200 text-[#080A9F] xl:hidden" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close menu' : 'Open menu'}>
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          <div className="hidden shrink-0 items-center gap-2 xl:flex">
+            <button type="button" onClick={openAssistant} className="rounded-full px-3 py-2 text-xs font-semibold text-[#0504AA] transition hover:bg-[#F7F8FA]">Chat With Us</button>
+            <SignInLink className={loginClass} />
+            <OpenAccountButton className={membershipClass} />
+          </div>
+          <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-slate-200 text-[#0504AA] transition hover:bg-[#F7F8FA] xl:hidden" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close menu' : 'Open menu'}>
+            {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
           </button>
         </div>
         {open && (
-          <nav id="mobile-navigation" className="border-t border-slate-100 bg-white px-4 py-3 xl:hidden" aria-label="Mobile">
-            {publicNav.map((item) => (
-              <Link key={item.href} to={item.href} onClick={() => setOpen(false)} aria-current={current(item.href) ? 'page' : undefined} className={`block rounded-xl px-3 py-2 text-base font-semibold ${current(item.href) ? 'bg-[#F5F7FB] text-[#080A9F]' : 'text-[#07143D] hover:bg-[#F5F7FB]'}`}>{item.label}</Link>
-            ))}
-            <div className="mt-3 grid gap-2">
-              <OpenAccountButton className={`${openAccountClass} w-full`} />
-              <SignInLink className="inline-flex w-full items-center justify-center rounded-full border border-[#080A9F]/20 px-4 py-2.5 text-sm font-semibold text-[#080A9F]" />
-              <button type="button" onClick={() => { setOpen(false); requestEvermontInstall() }} className={`${installClass} w-full`}><ArrowDownToLine className="size-4" /> Install Evermont</button>
+          <nav id="mobile-navigation" className="border-t border-slate-100 bg-white px-4 py-3 shadow-lg xl:hidden" aria-label="Mobile">
+            {publicNav.map((item) => <Link key={item.href} to={item.href} onClick={() => setOpen(false)} aria-current={current(item.href) ? 'page' : undefined} className={`block rounded-sm px-3 py-2.5 text-sm font-semibold ${current(item.href) ? 'bg-[#F7F8FA] text-[#0504AA]' : 'text-[#111B32] hover:bg-[#F7F8FA]'}`}>{item.label}</Link>)}
+            <button type="button" onClick={launchChat} className="block w-full rounded-sm px-3 py-2.5 text-left text-sm font-semibold text-[#0504AA] hover:bg-[#F7F8FA]">Chat With Us</button>
+            <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3">
+              <OpenAccountButton className={`${membershipClass} w-full`} />
+              <SignInLink className={`${loginClass} w-full`} />
+              <button type="button" onClick={() => { setOpen(false); requestEvermontInstall() }} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[#C9A227]/70 px-4 py-2.5 text-sm font-semibold text-[#111B32]"><ArrowDownToLine className="size-4" aria-hidden="true" /> Install EVERMONT</button>
             </div>
           </nav>
         )}
       </header>
       {children}
-      <footer className="border-t border-slate-200 bg-[#F5F7FB]">
-        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
-          <div className="md:col-span-2 lg:col-span-1">
-            <img src={LOGO_PATH} alt="" className="h-14 w-14 rounded-lg object-cover" />
-            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-600">A thoughtful digital financial experience, with clear next steps and a dedicated member portal.</p>
-            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#07143D]">Private wealth, thoughtfully protected</p>
-          </div>
-          <nav aria-label="Quick links">
-            <h2 className="text-sm font-semibold text-[#07143D]">Quick links</h2>
-            <ul className="mt-3 space-y-2 text-sm">
-              {quickLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#080A9F]">{item.label}</Link></li>)}
-            </ul>
-          </nav>
-          <nav aria-label="Services">
-            <h2 className="text-sm font-semibold text-[#07143D]">Services</h2>
-            <ul className="mt-3 space-y-2 text-sm">
-              {serviceLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#080A9F]">{item.label}</Link></li>)}
-            </ul>
-          </nav>
+      <footer className="border-t border-slate-200 bg-[#F7F8FA]">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.1fr_.8fr_.9fr_1fr] lg:px-12">
           <div>
-            <h2 className="text-sm font-semibold text-[#07143D]">Contact</h2>
-            <address className="mt-3 space-y-2 text-sm not-italic text-slate-600">
-              {MAILING_ADDRESS.map((line) => <p key={line}>{line}</p>)}
-              <p><a href={SUPPORT_PHONE_TEL} className="font-semibold text-[#080A9F] hover:underline">{SUPPORT_PHONE_DISPLAY}</a></p>
-              <p><a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-[#080A9F] hover:underline">{SUPPORT_EMAIL}</a></p>
-            </address>
-            <ul className="mt-4 space-y-2 text-sm">
-              {legalNav.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#080A9F]">{item.label}</Link></li>)}
-              <li><Link to="/security" className="text-slate-600 hover:text-[#080A9F]">Security information</Link></li>
-              <li><button type="button" onClick={requestEvermontInstall} className="inline-flex items-center gap-2 font-semibold text-[#080A9F] hover:underline"><ArrowDownToLine className="size-4" /> Install Evermont</button></li>
-              <li><a href="https://evermontcredit.online" className="text-slate-600 hover:text-[#080A9F]">Official website</a></li>
-              <li><a href="https://x.com/evermont_credit?s=11" target="_blank" rel="noreferrer" className="text-slate-600 hover:text-[#080A9F]">Twitter / X</a></li>
-            </ul>
+            <Link to="/" className="inline-flex items-center gap-3" aria-label={`${SITE_NAME} home`}><img src={LOGO_PATH} alt="" className="size-12 rounded-sm object-cover" /><span className="font-serif text-lg font-semibold tracking-[0.08em] text-[#111B32]">EVERMONT</span></Link>
+            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-600">Where Private Wealth Is Protected. Built on Integrity. Guided by Excellence.</p>
+            <div className="mt-5 flex flex-wrap gap-2"><SignInLink className={loginClass} /><OpenAccountButton className={membershipClass} /></div>
+          </div>
+          <nav aria-label="Quick links"><h2 className="text-sm font-semibold text-[#111B32]">Explore</h2><ul className="mt-3 space-y-2 text-sm">{quickLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#0504AA]">{item.label}</Link></li>)}</ul></nav>
+          <nav aria-label="Service information"><h2 className="text-sm font-semibold text-[#111B32]">Information</h2><ul className="mt-3 space-y-2 text-sm">{serviceLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#0504AA]">{item.label}</Link></li>)}</ul></nav>
+          <div><h2 className="text-sm font-semibold text-[#111B32]">Contact</h2><address className="mt-3 space-y-2 text-sm not-italic text-slate-600"><p><a href={`mailto:${SUPPORT_EMAIL}`} className="break-all font-semibold text-[#0504AA] hover:underline">{SUPPORT_EMAIL}</a></p><p><a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0504AA] hover:underline">WhatsApp support</a></p><p><a href={SOCIAL_X_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0504AA] hover:underline">EVERMONT on X</a></p></address>
+            <ul className="mt-5 space-y-2 text-sm">{legalNav.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#0504AA]">{item.label}</Link></li>)}<li><Link to="/security" className="text-slate-600 hover:text-[#0504AA]">Security information</Link></li><li><button type="button" onClick={requestEvermontInstall} className="inline-flex items-center gap-2 font-semibold text-[#0504AA] hover:underline"><ArrowDownToLine className="size-4" aria-hidden="true" />Install EVERMONT</button></li></ul>
           </div>
         </div>
-        <div className="border-t border-slate-200/80">
-          <p className="mx-auto max-w-6xl px-5 py-6 text-xs leading-5 text-slate-500 lg:px-8">Copyright © 2026 | Evermont Credit Union | All rights reserved.</p>
-        </div>
+        <div className="border-t border-slate-200"><p className="mx-auto max-w-7xl px-5 py-6 text-xs leading-5 text-slate-500 sm:px-8 lg:px-12">© {new Date().getFullYear()} EVERMONT Credit Union. Service availability, eligibility and terms are subject to confirmation. This public website does not provide account-specific support or financial advice.</p></div>
       </footer>
       <PWAInstallExperience />
     </div>
