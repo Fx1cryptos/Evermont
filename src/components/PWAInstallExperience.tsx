@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownToLine, Home, Share, Smartphone, X } from 'lucide-react'
+import { Home, Share, Smartphone, X } from 'lucide-react'
 
 const DISMISSED_KEY = 'evermont-install-invitation-dismissed'
 const INSTALL_EVENT = 'evermont:open-install'
@@ -46,7 +46,7 @@ export const PWAInstallExperience = () => {
       if (!isInstalled()) setPromptVisible(true)
     }
     const revealOnScroll = () => {
-      if (window.scrollY > 320 && !wasDismissed() && !installedAtStart) setPromptVisible(true)
+      if (window.scrollY > Math.max(720, window.innerHeight) && !wasDismissed() && !installedAtStart) setPromptVisible(true)
     }
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall)
@@ -102,8 +102,8 @@ export const PWAInstallExperience = () => {
           <h2 className="truncate text-sm font-semibold text-[#111B32]">Install EVERMONT</h2>
           <p className="truncate text-[11px] text-slate-600">Quick access to public information.</p>
         </div>
-        <button type="button" onClick={() => void install()} aria-expanded={!installPrompt ? manualInstructions : undefined} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#0504AA] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#1210C6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A227]">
-          <ArrowDownToLine className="size-3.5" aria-hidden="true" />{installPrompt ? 'Install' : manualInstructions ? 'Hide' : 'How to'}
+        <button type="button" onClick={() => void install()} aria-label={installPrompt ? 'Install EVERMONT' : manualInstructions ? 'Hide installation instructions' : 'Show installation instructions'} aria-expanded={!installPrompt ? manualInstructions : undefined} className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-[#0504AA] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#1210C6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A227]">
+          {installPrompt ? 'Install' : manualInstructions ? 'Hide' : 'How to'}
         </button>
         <button type="button" onClick={dismiss} aria-label="Dismiss install prompt" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-[#111B32]"><X className="size-4" aria-hidden="true" /></button>
       </div>
