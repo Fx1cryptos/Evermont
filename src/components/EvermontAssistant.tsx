@@ -67,7 +67,7 @@ export const EvermontAssistant: React.FC = () => {
 
   return (
     <div data-evermont-assistant className="fixed bottom-4 right-4 z-[55] sm:bottom-5 sm:right-5">
-      <button ref={triggerRef} type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="evermont-assistant-panel" aria-label={open ? 'Close EVERMONT AI Assistant' : 'Open EVERMONT AI Assistant'} className="flex size-14 items-center justify-center rounded-full bg-[#0504AA] text-white shadow-xl transition hover:bg-[#1210C6]">
+      <button ref={triggerRef} type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="evermont-assistant-panel" aria-label={open ? 'Close EVERMONT AI Assistant' : 'Open EVERMONT AI Assistant'} className="hidden size-14 items-center justify-center rounded-full bg-[#0504AA] text-white shadow-xl transition hover:bg-[#1210C6] sm:flex">
         {open ? <X className="size-5" aria-hidden="true" /> : <MessageCircle className="size-5" aria-hidden="true" />}
       </button>
       {open && <section id="evermont-assistant-panel" role="dialog" aria-modal="false" aria-labelledby="evermont-assistant-title" className="absolute bottom-16 right-0 flex h-[min(540px,calc(100dvh-112px))] w-[min(360px,calc(100vw-32px))] flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl">
