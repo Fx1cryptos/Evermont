@@ -11,7 +11,9 @@ const serviceHighlights = [
 ] as const
 
 const serviceCategories = [
-  { title: 'Savings', description: 'Savings information without an unpublished yield or return.', href: '/savings', icon: Landmark },
+  { title: 'Savings Accounts', description: 'Explore savings information; rates, eligibility and availability are confirmed directly.', href: '/savings', icon: Landmark },
+  { title: 'Credit Cards', description: 'Review general card information. Availability, pricing, rewards and eligibility are not confirmed here.', href: '/credit-card', icon: CreditCard },
+  { title: '401(k) Retirement', description: 'Find educational retirement information. EVERMONT plan sponsorship or administration is not represented.', href: '/retirement', icon: ShieldCheck },
   { title: 'Transfers and Payments', description: 'Read about service categories and confirm what is currently available.', href: '/services', icon: CreditCard },
 ] as const
 
