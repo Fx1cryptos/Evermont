@@ -11,7 +11,7 @@ const sections = [
 ] as const
 
 export const PrivateWealthPage: React.FC = () => (
-  <PublicDocument path="/private-wealth" eyebrow="Private Wealth" title="A more considered financial experience." lede="Where Private Wealth Is Protected. Built on Integrity. Guided by Excellence." imageAlt="EVERMONT Credit Union storefront with blue signage and a white facade." actions={[{ href: '/open-account', label: 'Explore Membership' }, { href: LOGIN_URL, label: 'Login', external: true }]}>
+  <PublicDocument path="/private-wealth" eyebrow="Private Wealth" title="A more considered financial experience." lede="A considered approach to private wealth. Built on Integrity. Guided by Excellence." imageAlt="EVERMONT Credit Union storefront with blue signage and a white facade." actions={[{ href: '/open-account', label: 'Explore Membership' }, { href: LOGIN_URL, label: 'Login', external: true }]}>
     <section className="bg-white" aria-labelledby="wealth-intro">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-16 lg:px-12 lg:py-24">
         <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8D6A13]">The EVERMONT perspective</p><h2 id="wealth-intro" className="mt-4 font-serif text-4xl leading-tight text-[#111B32]">Discretion begins with being clear.</h2></div>

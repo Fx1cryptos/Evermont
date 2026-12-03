@@ -83,7 +83,7 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.1fr_.8fr_.9fr_1fr] lg:px-12">
           <div>
             <Link to="/" className="inline-flex items-center gap-3" aria-label={`${SITE_NAME} home`}><img src={LOGO_PATH} alt="" className="size-12 rounded-sm object-cover" /><span className="font-serif text-lg font-semibold tracking-[0.08em] text-[#111B32]">EVERMONT</span></Link>
-            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-600">Where Private Wealth Is Protected. Built on Integrity. Guided by Excellence.</p>
+            <p className="mt-4 max-w-xs text-sm leading-6 text-slate-600">A considered approach to private wealth. Built on Integrity. Guided by Excellence.</p>
             <div className="mt-5 flex flex-wrap gap-2"><SignInLink className={loginClass} /><OpenAccountButton className={membershipClass} /></div>
           </div>
           <nav aria-label="Quick links"><h2 className="text-sm font-semibold text-[#111B32]">Explore</h2><ul className="mt-3 space-y-2 text-sm">{quickLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-slate-600 hover:text-[#0504AA]">{item.label}</Link></li>)}</ul></nav>

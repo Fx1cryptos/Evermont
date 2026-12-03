@@ -22,8 +22,8 @@ export const HomeHero: React.FC = () => (
     <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-14 sm:px-8 sm:py-16 lg:grid-cols-[.95fr_1.05fr] lg:gap-14 lg:px-12 lg:py-14 xl:py-20">
       <div>
         <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.24em] text-evermont-gold"><span className="h-px w-10 bg-evermont-gold" /> EVERMONT CREDIT UNION</p>
-        <h1 id="home-title" className="mt-7 max-w-3xl font-serif text-5xl leading-[1.04] tracking-tight text-balance sm:text-6xl lg:text-5xl xl:text-7xl">Where Private Wealth Is Protected.</h1>
-        <p className="mt-6 max-w-2xl text-base leading-7 text-evermont-white/85 sm:text-lg sm:leading-8 lg:text-base lg:leading-7">Experience a more considered approach to private wealth banking. Discover secure financial services, digital asset opportunities, and a banking experience built around integrity, discretion, and excellence.</p>
+        <h1 id="home-title" className="mt-7 max-w-3xl font-serif text-5xl leading-[1.04] tracking-tight text-balance sm:text-6xl lg:text-5xl xl:text-7xl">A Considered Approach to Private Wealth.</h1>
+        <p className="mt-6 max-w-2xl text-base leading-7 text-evermont-white/85 sm:text-lg sm:leading-8 lg:text-base lg:leading-7">Explore financial service information, digital-asset education and a brand experience informed by integrity, discretion and excellence. Availability, terms and security practices should be confirmed directly.</p>
         <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <Link to="/open-account" className="inline-flex min-h-12 items-center justify-center gap-2 bg-evermont-gold px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:bg-evermont-white">Explore Membership <ArrowRight className="size-4" aria-hidden="true" /></Link>
           <Link to="/services" className="inline-flex min-h-12 items-center justify-center border border-evermont-white/60 px-6 py-3 text-sm font-semibold text-evermont-white transition hover:bg-evermont-white/10">Discover Our Services</Link>
@@ -95,7 +95,7 @@ export const HomeCryptoStockFeature: React.FC = () => (
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold">Digital assets · Base</p>
         <h2 id="crypto-stock-feature-title" className="mt-4 font-serif text-4xl leading-tight sm:text-5xl">EVERMONT CRYPTO STOCK</h2>
         <p className="mt-4 text-lg font-semibold text-evermont-white/85">Powering the Future of Private Wealth.</p>
-        <p className="mt-5 max-w-xl text-base leading-7 text-evermont-white/75">Discover EVERMONT’s digital asset ecosystem, designed to connect modern wealth management with the evolving world of blockchain technology.</p>
+        <p className="mt-5 max-w-xl text-base leading-7 text-evermont-white/75">This section shares project-level information about EVERMONT Crypto Stock. It does not establish a banking, custody, investment or trading service.</p>
         <p className="mt-4 text-sm leading-6 text-evermont-white/65">Project information for Base Mainnet (chain ID 8453). Digital assets are volatile and are not bank deposits or a promise of returns.</p>
         <Link to="/digital-assets" className="mt-7 inline-flex items-center gap-2 border border-evermont-gold px-6 py-3 text-sm font-semibold text-evermont-gold transition hover:bg-evermont-gold hover:text-evermont-dark">Explore Crypto Stock <ArrowRight className="size-4" aria-hidden="true" /></Link>
       </div>

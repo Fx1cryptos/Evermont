@@ -60,7 +60,7 @@ const page = (path: string, title: string, description: string, assetKey: BrandA
 })
 
 export const publicPages: PageSeo[] = [
-  page('/', 'Where Private Wealth Is Protected. | EVERMONT Credit Union', 'Discover a considered approach to private wealth banking, public service information and digital asset education with EVERMONT.', 'homepageBannerOne', true),
+  page('/', 'A Considered Approach to Private Wealth | EVERMONT Credit Union', 'Explore EVERMONT public information about private wealth positioning, service categories and digital assets. Availability and terms must be confirmed directly.', 'homepageBannerOne', true),
   page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Learn about EVERMONT’s principles of integrity, discretion, responsible communication and private-wealth positioning.', 'aboutStorefront', true),
   page('/personal-banking', 'Personal Banking Information | EVERMONT Credit Union', 'Review informational banking categories and confirm current availability directly with EVERMONT.', 'checking'),
   page('/private-wealth', 'Private Wealth | EVERMONT Credit Union', 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', 'aboutStorefront'),
