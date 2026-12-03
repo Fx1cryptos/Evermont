@@ -208,7 +208,11 @@ export const transactionService = {
             throw new Error('Unable to load transaction history.')
           }
           if (!data?.length) break
-          for (const row of data) entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          for (const row of data) {
+            // Historical schemas may also flag a row inside the recorded sources.
+            if (row.is_demo != null && row.is_demo !== false) continue
+            entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          }
           offset += data.length
           if (count == null ? data.length < size : offset >= count) break
         }

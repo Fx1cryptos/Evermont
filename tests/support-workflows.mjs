@@ -458,7 +458,7 @@ test('member views read 18 authorized demo rows across pages and preserve proven
       assert.equal(url.searchParams.get('user_id'),'eq.'+member)
       return json([{id:'owned',user_id:member}])
     }
-    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'recorded'}])
+    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'flagged'}, {...rows[0],id:'recorded',is_demo:false,description:'Recorded deposit'}])
     if(!url.pathname.endsWith('/demo_ledger_entries')) return json([])
     if(secondaryStatus) return json({code:secondaryStatus===403?'42501':'unavailable'},secondaryStatus)
     assert.equal(url.searchParams.get('member_id'),'eq.'+member)
@@ -1142,7 +1142,7 @@ test('latest recorded window is applied after ledger precedence across both tabl
  const {transactionService}=await load('/src/services/transactionService.ts')
  const row=(id,day)=>({id,member_id:member,user_id:member,account_id:'a',created_at:'2026-01-0'+day+'T00:00:00Z',entry_type:'deposit',amount:'1'})
  transport=async u=>{
-  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1)]:[row('x',3),row('y',2)]
+  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1),{...row('sample',5),is_demo:true}]:[row('x',3),row('y',2)]
   return json(rows.slice(0,Number(u.searchParams.get('limit'))))
  }
  assert.deepEqual((await transactionService.getTransactions(member,{limit:1})).map(r=>r.id),['y'])
@@ -1280,4 +1280,35 @@ test('disabled aggregates use exact, single-response totals and reject incomplet
   assert.deepEqual(await readCurrencyTotals(client,'checking'),[{currency:'EUR',total:'3.25'},{currency:'USD',total:'10.06'}])
   total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
   code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
+})
+
+test('notification queue verifies administrators and fetches one bounded page without mailbox probes', async () => {
+  const {default:handler} = await load('/api/automation-health.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  let role='SUPPORT', reads=0
+  transport=async url=>{
+    if (url.pathname.endsWith('/auth/v1/user')) return json({id:member})
+    if (url.pathname.endsWith('/admin_roles')) return json([{role}])
+    assert.ok(url.pathname.endsWith('/support_notification_outbox'))
+    assert.equal(url.searchParams.get('status'),'eq.pending')
+    assert.equal(url.searchParams.get('offset'),'25')
+    assert.equal(url.searchParams.get('limit'),'26')
+    assert.ok(!url.searchParams.get('select').includes('payload'))
+    reads++
+    return json(Array.from({length:26},(_,i)=>({id:String(i),status:'pending'})))
+  }
+  async function run(page='1') {
+    const response={status(code){this.code=code;return this},json(body){this.body=body},setHeader(){}}
+    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'queue',status:'pending',page}},response)
+    return response
+  }
+  assert.equal((await run()).code,403)
+  role='ADMIN'
+  assert.equal((await run('-1')).code,400)
+  assert.equal(reads,0)
+  const result=await run()
+  assert.equal(result.code,200)
+  assert.equal(result.body.more,true)
+  assert.equal(result.body.jobs.length,25)
+  assert.equal(reads,1)
 })

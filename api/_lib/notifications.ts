@@ -88,6 +88,14 @@ export async function handoffCopy(client: SupabaseClient): Promise<string | unde
   return user.email.toLowerCase()
 }
 
+function ticketReadFailure(error: {code?: string} | null) {
+  // Only persist a known diagnostic; database error messages can include private values.
+  const reason = error?.code === '42501' ? 'permission denied' :
+    ['42703','PGRST204'].includes(error?.code ?? '') ? 'required column unavailable' :
+    error?.code === 'PGRST116' || !error ? 'no unique visible ticket' : 'database read failed'
+  return new Error('Support ticket could not be loaded: ' + reason)
+}
+
 export async function deliverSupportNotification(client: SupabaseClient, job: OutboxRow): Promise<boolean> {
   try {
     if (job.event_type === 'support_staff_alert' && job.conversation_id) {
@@ -97,7 +105,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
       }
       const { data: ticket, error } = await client.from('support_conversations')
         .select('subject,priority,status').eq('id', job.conversation_id).single()
-      if (error || !ticket) throw new Error('Support ticket could not be loaded')
+      if (error || !ticket) throw ticketReadFailure(error)
       await sendSupportEmail({
         alert,
         ticketId: job.conversation_id,
@@ -122,7 +130,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
         .eq('id', job.message_id).eq('conversation_id',job.conversation_id)
         .single(),
     ])
-    if (conversationError || !conversation) throw new Error('Support ticket could not be loaded')
+    if (conversationError || !conversation) throw ticketReadFailure(conversationError)
     if (messageError || !message) throw new Error('Support message could not be loaded')
 
     const typedConversation = conversation as SupportConversation
