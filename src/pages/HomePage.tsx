@@ -2,7 +2,7 @@ import React from 'react'
 import { PageMeta } from '@/components/PageMeta'
 import { PublicChrome } from '@/components/PublicChrome'
 import { pageByPath } from '@/content/publicPages'
-import { HomeContactStrip, HomeHero, HomeMembershipCallout, HomePrinciples, HomeServiceHighlights, HomeStory, HomeWealthFeature } from '@/components/HomepageSections'
+import { HomeContactStrip, HomeCryptoStockFeature, HomeHero, HomeMembershipCallout, HomePrinciples, HomeServiceHighlights, HomeStory } from '@/components/HomepageSections'
 
 const seo = pageByPath('/')!
 
@@ -13,7 +13,7 @@ export const HomePage: React.FC = () => (
       <HomeHero />
       <HomeStory />
       <HomeServiceHighlights />
-      <HomeWealthFeature />
+      <HomeCryptoStockFeature />
       <HomePrinciples />
       <HomeMembershipCallout />
       <HomeContactStrip />

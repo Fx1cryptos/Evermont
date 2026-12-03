@@ -10,14 +10,14 @@ const articles = [
 ]
 
 const faqs = [
-  ['How do I ask about membership?', 'Use Become a Member to review eligibility information and the separate portal registration destination. An enquiry or registration does not guarantee membership.'],
-  ['How do I sign in?', 'Member Login opens the existing separate member portal. Use the portal address shown on this site.'],
+  ['How do I ask about membership?', 'Use Explore Membership to review eligibility information and the separate portal registration destination. An enquiry or registration does not guarantee membership.'],
+  ['How do I sign in?', 'Login opens the existing separate member portal. Use the portal address shown on this site.'],
   ['Does this site show rates?', 'No. Rates, fees and approvals are not published here unless explicitly confirmed.'],
   ['How do I report something suspicious?', `Email ${SUPPORT_EMAIL} or contact EVERMONT through WhatsApp. Do not include passwords or account details.`],
 ]
 
 export const ResourcesPage: React.FC = () => (
-  <PublicDocument path="/resources" eyebrow="Resources" title="Financial education, written to be read." lede="Short articles on savings, budgeting, planning basics and online security. Nothing here is a product recommendation." imageAlt="Open blank notebook and ceramic cup on a linen desk in warm light" actions={[{ href: '/contact', label: 'Ask a question' }]}>
+  <PublicDocument path="/resources" eyebrow="Resources" title="Financial education, written to be read." lede="Short articles on savings, budgeting, planning basics and online security. Nothing here is a product recommendation." imageAlt="EVERMONT Credit Union storefront used as brand artwork on the resources page." actions={[{ href: '/contact', label: 'Ask a question' }]}>
     <section className="bg-white">
       <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12">
         <nav aria-label="Articles" className="flex flex-wrap gap-3 text-sm font-semibold text-[#0504AA]">{articles.map((article) => <a key={article.id} href={`#${article.id}`} className="rounded-full border border-[#0504AA]/20 px-4 py-2">{article.title}</a>)}<a href="#faq" className="rounded-full border border-[#0504AA]/20 px-4 py-2">FAQ</a></nav>

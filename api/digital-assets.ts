@@ -1,110 +1,134 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
 const TOKEN_ADDRESS = '0x302822C1d64b4163b2AC2D27b52aec372498cCCC'
+const DEPLOYMENT_TX = '0xb62a7b8c5063a9e9e6d1bbf1420bfe88febcb3c1397e8e2e6e88c18ee905354b'
 const BASE_RPC_URL = 'https://mainnet.base.org'
-const DEXSCREENER_URL = `https://api.dexscreener.com/latest/dex/tokens/${TOKEN_ADDRESS}`
+const BASE_CHAIN_ID = '0x2105'
 
-type RpcResponse = { result?: string; error?: { message?: string } }
-type DexPair = {
-  chainId?: string
-  baseToken?: { address?: string }
-  quoteToken?: { address?: string }
-  priceUsd?: string
-  priceNative?: string
-  marketCap?: number
-  fdv?: number
-  volume?: { h24?: number }
-  liquidity?: { usd?: number }
-  url?: string
-}
-type DexResponse = { pairs?: DexPair[] | null }
+type RpcResponse<T> = { result?: T; error?: { message?: string } }
+type TransactionReceipt = { status?: string; contractAddress?: string | null; blockNumber?: string } | null
+type BaseTransaction = { to?: string | null } | null
 
-function numeric(value: unknown): number | null {
-  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
-async function readContractCall(data: string): Promise<string | null> {
-  const response = await fetch(BASE_RPC_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: TOKEN_ADDRESS, data }, 'latest'] }),
-    signal: AbortSignal.timeout(8_000),
-  })
-  if (!response.ok) return null
-  const payload = await response.json() as RpcResponse
-  return typeof payload.result === 'string' && /^0x[0-9a-f]+$/i.test(payload.result) ? payload.result : null
-}
-
-function formatTokenAmount(rawHex: string, decimals: number) {
-  const raw = BigInt(rawHex)
-  const divisor = 10n ** BigInt(decimals)
-  const whole = raw / divisor
-  const fraction = (raw % divisor).toString().padStart(decimals, '0').slice(0, Math.min(decimals, 6)).replace(/0+$/, '')
-  return `${new Intl.NumberFormat('en-US').format(whole)}${fraction ? `.${fraction}` : ''}`
-}
-
-async function readTotalSupply() {
-  try {
-    const [supplyHex, decimalsHex] = await Promise.all([readContractCall('0x18160ddd'), readContractCall('0x313ce567')])
-    if (!supplyHex || !decimalsHex) return { totalSupply: null, decimals: null }
-    const decimals = Number(BigInt(decimalsHex))
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return { totalSupply: null, decimals: null }
-    return { totalSupply: formatTokenAmount(supplyHex, decimals), decimals }
-  } catch {
-    return { totalSupply: null, decimals: null }
+type TokenSnapshot = {
+  checkedAt: string
+  chainId: string | null
+  contractCodePresent: boolean | null
+  tokenName: string | null
+  symbol: string | null
+  decimals: number | null
+  totalSupply: string | null
+  contractReadStatus: 'verified' | 'unavailable'
+  transaction: {
+    hash: string
+    status: 'success' | 'pending' | 'unavailable'
+    recipient: string | null
+    createdContractAddress: string | null
   }
 }
 
-async function readMarketData() {
-  try {
-    const response = await fetch(DEXSCREENER_URL, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8_000) })
-    if (!response.ok) return null
-    const payload = await response.json() as DexResponse
-    const token = TOKEN_ADDRESS.toLowerCase()
-    const pairs = (payload.pairs ?? []).filter(pair => pair.chainId?.toLowerCase() === 'base' && (pair.baseToken?.address?.toLowerCase() === token || pair.quoteToken?.address?.toLowerCase() === token))
-    pairs.sort((left, right) => (numeric(right.liquidity?.usd) ?? 0) - (numeric(left.liquidity?.usd) ?? 0))
-    const pair = pairs[0]
-    if (!pair) return null
+async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
+  const response = await fetch(BASE_RPC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`Base RPC returned HTTP ${response.status}`)
+  const payload = await response.json() as RpcResponse<T>
+  if (payload.error || payload.result === undefined) throw new Error(payload.error?.message ?? 'Base RPC returned no result')
+  return payload.result
+}
 
-    const tokenIsBase = pair.baseToken?.address?.toLowerCase() === token
-    const basePriceUsd = numeric(pair.priceUsd)
-    const nativePrice = numeric(pair.priceNative)
-    const priceUsd = tokenIsBase ? basePriceUsd : basePriceUsd && nativePrice ? basePriceUsd / nativePrice : null
-    const marketPairUrl = typeof pair.url === 'string' && pair.url.startsWith('https://dexscreener.com/') ? pair.url : null
+async function readContractCall(data: string): Promise<string> {
+  const result = await rpc<string>('eth_call', [{ to: TOKEN_ADDRESS, data }, 'latest'])
+  if (!/^0x[0-9a-f]+$/i.test(result)) throw new Error('Contract call returned invalid data')
+  return result
+}
+
+function decodeAbiString(hex: string): string | null {
+  const bytes = Buffer.from(hex.slice(2), 'hex')
+  if (bytes.length < 32) return null
+
+  const offset = Number(BigInt(`0x${bytes.subarray(0, 32).toString('hex')}`))
+  if (Number.isSafeInteger(offset) && offset + 32 <= bytes.length) {
+    const length = Number(BigInt(`0x${bytes.subarray(offset, offset + 32).toString('hex')}`))
+    if (Number.isSafeInteger(length) && length >= 0 && offset + 32 + length <= bytes.length) {
+      return bytes.subarray(offset + 32, offset + 32 + length).toString('utf8')
+    }
+  }
+
+  return bytes.subarray(0, 32).toString('utf8').replace(/\0+$/g, '') || null
+}
+
+function formatTokenAmount(rawHex: string, decimals: number): string {
+  const raw = BigInt(rawHex)
+  const divisor = 10n ** BigInt(decimals)
+  const whole = raw / divisor
+  const fraction = (raw % divisor).toString().padStart(decimals, '0').slice(0, Math.min(decimals, 8)).replace(/0+$/, '')
+  return `${new Intl.NumberFormat('en-US').format(whole)}${fraction ? `.${fraction}` : ''}`
+}
+
+async function readToken(): Promise<Pick<TokenSnapshot, 'chainId' | 'contractCodePresent' | 'tokenName' | 'symbol' | 'decimals' | 'totalSupply' | 'contractReadStatus'>> {
+  try {
+    const [chainId, code, nameHex, symbolHex, decimalsHex, supplyHex] = await Promise.all([
+      rpc<string>('eth_chainId'),
+      rpc<string>('eth_getCode', [TOKEN_ADDRESS, 'latest']),
+      readContractCall('0x06fdde03'),
+      readContractCall('0x95d89b41'),
+      readContractCall('0x313ce567'),
+      readContractCall('0x18160ddd'),
+    ])
+    const decimals = Number(BigInt(decimalsHex))
+    const contractCodePresent = code !== '0x' && /^0x[0-9a-f]+$/i.test(code)
+    const isExpectedNetwork = chainId.toLowerCase() === BASE_CHAIN_ID
+    const isValidDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36
+    const tokenName = decodeAbiString(nameHex)
+    const symbol = decodeAbiString(symbolHex)
 
     return {
-      priceUsd,
-      marketCapUsd: tokenIsBase ? numeric(pair.marketCap) : null,
-      fdvUsd: tokenIsBase ? numeric(pair.fdv) : null,
-      pairVolume24hUsd: tokenIsBase ? numeric(pair.volume?.h24) : null,
-      pairLiquidityUsd: numeric(pair.liquidity?.usd),
-      marketPairUrl,
+      chainId,
+      contractCodePresent,
+      tokenName,
+      symbol,
+      decimals: isValidDecimals ? decimals : null,
+      totalSupply: contractCodePresent && isValidDecimals ? formatTokenAmount(supplyHex, decimals) : null,
+      contractReadStatus: contractCodePresent && isExpectedNetwork && isValidDecimals && Boolean(tokenName && symbol) ? 'verified' : 'unavailable',
     }
   } catch {
-    return null
+    return { chainId: null, contractCodePresent: null, tokenName: null, symbol: null, decimals: null, totalSupply: null, contractReadStatus: 'unavailable' }
+  }
+}
+
+async function readTransaction(): Promise<TokenSnapshot['transaction']> {
+  try {
+    const [transaction, receipt] = await Promise.all([
+      rpc<BaseTransaction>('eth_getTransactionByHash', [DEPLOYMENT_TX]),
+      rpc<TransactionReceipt>('eth_getTransactionReceipt', [DEPLOYMENT_TX]),
+    ])
+    if (!transaction || !receipt) return { hash: DEPLOYMENT_TX, status: 'pending', recipient: transaction?.to ?? null, createdContractAddress: null }
+    return {
+      hash: DEPLOYMENT_TX,
+      status: receipt.status?.toLowerCase() === '0x1' ? 'success' : 'unavailable',
+      recipient: transaction.to ?? null,
+      createdContractAddress: receipt.contractAddress ?? null,
+    }
+  } catch {
+    return { hash: DEPLOYMENT_TX, status: 'unavailable', recipient: null, createdContractAddress: null }
   }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
+  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60')
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET')
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const [supply, market] = await Promise.all([readTotalSupply(), readMarketData()])
-  return res.status(200).json({
+  const [token, transaction] = await Promise.all([readToken(), readTransaction()])
+  const snapshot: TokenSnapshot = {
     checkedAt: new Date().toISOString(),
-    totalSupply: supply.totalSupply,
-    decimals: supply.decimals,
-    priceUsd: market?.priceUsd ?? null,
-    marketCapUsd: market?.marketCapUsd ?? null,
-    fdvUsd: market?.fdvUsd ?? null,
-    pairVolume24hUsd: market?.pairVolume24hUsd ?? null,
-    pairLiquidityUsd: market?.pairLiquidityUsd ?? null,
-    marketPairUrl: market?.marketPairUrl ?? null,
-    marketSource: 'DexScreener',
-    contractSource: 'Base public RPC',
-  })
+    ...token,
+    transaction,
+  }
+  return res.status(200).json(snapshot)
 }

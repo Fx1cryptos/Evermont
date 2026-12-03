@@ -21,7 +21,7 @@ export const legalDocuments: Record<LegalPageKey, {
     title: 'Privacy Policy',
     description: 'A draft describing how personal information may be handled across EVERMONT-branded public and digital banking experiences. Subject to legal review.',
     lede: 'This draft explains the information that may be handled through EVERMONT-branded public and digital services, why it may be used, and choices that may be available to you.',
-    imageAlt: 'A quiet, secure-looking desk with a closed notebook and a gold pen against deep blue surroundings',
+    imageAlt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     reviewNotes: [
       'Replace every bracketed legal-entity, jurisdiction, mailing-address, email, and telephone placeholder with verified information.',
       'Confirm which entity operates each registration, application, member-portal, identity-verification, and document-storage feature, and confirm the active data flows and retention periods.',
@@ -162,7 +162,7 @@ export const legalDocuments: Record<LegalPageKey, {
     title: 'Terms & Conditions',
     description: 'Draft terms for using EVERMONT-branded public pages and digital services, with account agreements and financial disclosures expressly distinguished. Subject to legal review.',
     lede: 'These terms describe use of the EVERMONT-branded website and digital experiences. Separate account, product, and electronic-service agreements may apply when a service is offered.',
-    imageAlt: 'A formal reading room with a navy desk, open document, and understated gold detail',
+    imageAlt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     reviewNotes: [
       'Insert the verified legal operator, state of organization, governing law, notice address, and monitored contact channels.',
       'Confirm that all account, deposit, lending, wealth, payment, and digital-banking services described on the site are actually offered and that required disclosures are delivered before use.',

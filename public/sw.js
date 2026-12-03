@@ -1,12 +1,11 @@
-const CACHE_NAME = 'evermont-public-v2'
+const CACHE_NAME = 'evermont-public-v3'
 const PUBLIC_PATHS = new Set([
   '/', '/about', '/personal-banking', '/private-wealth', '/services', '/resources', '/contact',
-  '/checking', '/savings', '/credit-card', '/loans', '/retirement', '/cryptocurrency',
+  '/checking', '/savings', '/credit-card', '/loans', '/retirement', '/cryptocurrency', '/digital-assets',
   '/open-account', '/security', '/privacy', '/terms', '/accessibility', '/disclosures',
 ])
 const SHELL_ASSETS = [
   '/', '/manifest.json', '/images/evermont-logo.jpeg',
-  '/images/banners/home.webp', '/images/banners/personal.webp', '/images/banners/wealth.webp', '/images/banners/phone.webp',
   '/favicon.ico', '/favicon.svg', '/icons/favicon-16x16.png', '/icons/favicon-32x32.png',
   '/icons/apple-touch-icon.png', '/icons/evermont-192.png', '/icons/evermont-512.png', '/icons/evermont-maskable-512.png',
 ]

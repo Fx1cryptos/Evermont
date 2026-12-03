@@ -12,7 +12,7 @@ const principles = [
 ] as const
 
 export const AboutPage: React.FC = () => (
-  <PublicDocument path="/about" eyebrow="About EVERMONT" title="Built on Integrity. Guided by Excellence." lede="Where Private Wealth Is Protected. A considered approach to financial information, digital access and responsible service." imageAlt="Book-lined reading room with timber tables and tall windows" actions={[{ href: '/services', label: 'Explore Banking Services' }, { href: '/contact', label: 'Contact Us' }]}>
+  <PublicDocument path="/about" eyebrow="About EVERMONT" title="Built on Integrity. Guided by Excellence." lede="Where Private Wealth Is Protected. A considered approach to financial information, digital access and responsible service." imageAlt="EVERMONT Credit Union storefront with a blue sign, white facade and stone exterior." actions={[{ href: '/services', label: 'Explore Banking Services' }, { href: '/contact', label: 'Contact Us' }]}>
     <section className="bg-white" aria-labelledby="about-vision">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[.7fr_1.3fr] lg:gap-16 lg:px-12 lg:py-24">
         <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8D6A13]">Our approach</p><h2 id="about-vision" className="mt-3 font-serif text-4xl leading-tight text-[#111B32]">Modern financial services, with clarity at the center.</h2></div>

@@ -1,40 +1,140 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
 import useSWR from 'swr'
-import { AlertTriangle, ArrowUpRight, ExternalLink, ShieldCheck } from 'lucide-react'
-import { PageMeta } from '@/components/PageMeta'
-import { PublicChrome } from '@/components/PublicChrome'
+import { AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react'
+import { PublicDocument } from '@/components/PageBanner'
+import { BrandAssetImage } from '@/components/BrandAssetImage'
 import { pageByPath } from '@/content/publicPages'
+
+type TokenSnapshot = {
+  checkedAt: string
+  chainId: string | null
+  contractCodePresent: boolean | null
+  tokenName: string | null
+  symbol: string | null
+  decimals: number | null
+  totalSupply: string | null
+  contractReadStatus: 'verified' | 'unavailable'
+  transaction: {
+    hash: string
+    status: 'success' | 'pending' | 'unavailable'
+    recipient: string | null
+    createdContractAddress: string | null
+  }
+}
 
 const CONTRACT = '0x302822C1d64b4163b2AC2D27b52aec372498cCCC'
 const DEPLOYMENT_TX = '0xb62a7b8c5063a9e9e6d1bbf1420bfe88febcb3c1397e8e2e6e88c18ee905354b'
-const PROJECT_WALLET = '0x44654c8F41a73514c205f67D643Ee7B4eA698364'
-const CONTRACT_URL = `https://basescan.org/address/${CONTRACT}`
+const CONTRACT_URL = `https://basescan.org/token/${CONTRACT}`
 const DEPLOYMENT_URL = `https://basescan.org/tx/${DEPLOYMENT_TX}`
-const WALLET_URL = `https://basescan.org/address/${PROJECT_WALLET}`
+const BASE_CHAIN_ID = '0x2105'
 
- type MarketSnapshot = {
-  checkedAt: string
-  totalSupply: string | null
-  decimals: number | null
-  priceUsd: number | null
-  marketCapUsd: number | null
-  fdvUsd: number | null
-  pairVolume24hUsd: number | null
-  pairLiquidityUsd: number | null
-  marketPairUrl: string | null
-  marketSource: string
+type RpcResponse<T> = { result?: T; error?: { message?: string } }
+type RpcTransaction = { to?: string | null } | null
+type RpcReceipt = { status?: string; contractAddress?: string | null } | null
+
+const RPC_URLS = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']
+
+const rpc = async <T,>(method: string, params: unknown[] = []): Promise<T> => {
+  for (const rpcUrl of RPC_URLS) {
+    try {
+      const response = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!response.ok) throw new Error(`RPC returned HTTP ${response.status}`)
+      const payload = await response.json() as RpcResponse<T>
+      if (payload.error || payload.result === undefined) throw new Error(payload.error?.message ?? 'RPC returned no result')
+      return payload.result
+    } catch {
+      if (rpcUrl === RPC_URLS[RPC_URLS.length - 1]) throw new Error('Base RPC is unavailable')
+    }
+  }
+  throw new Error('Base RPC is unavailable')
 }
 
-const fetchSnapshot = async (url: string): Promise<MarketSnapshot> => {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } })
-  if (!response.ok) throw new Error('Market data is unavailable')
-  return response.json() as Promise<MarketSnapshot>
+const readContractCall = (data: string) => rpc<string>('eth_call', [{ to: CONTRACT, data }, 'latest'])
+
+const decodeAbiString = (hex: string): string | null => {
+  const pairs = hex.slice(2).match(/.{2}/g) ?? []
+  const bytes = Uint8Array.from(pairs.map((byte) => Number.parseInt(byte, 16)))
+  if (bytes.length < 32) return null
+  const readUint = (chunk: Uint8Array) => BigInt(`0x${Array.from(chunk, (byte) => byte.toString(16).padStart(2, '0')).join('')}`)
+  const offset = Number(readUint(bytes.subarray(0, 32)))
+  if (Number.isSafeInteger(offset) && offset + 32 <= bytes.length) {
+    const length = Number(readUint(bytes.subarray(offset, offset + 32)))
+    if (Number.isSafeInteger(length) && length >= 0 && offset + 32 + length <= bytes.length) {
+      return new TextDecoder().decode(bytes.subarray(offset + 32, offset + 32 + length))
+    }
+  }
+  return new TextDecoder().decode(bytes.subarray(0, 32)).replace(/\0+$/g, '') || null
 }
 
-const formatUsd = (value: number | null | undefined) => value == null
-  ? 'Data unavailable'
-  : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumSignificantDigits: 6 }).format(value)
+const formatTokenAmount = (rawHex: string, decimals: number) => {
+  const raw = BigInt(rawHex)
+  const divisor = 10n ** BigInt(decimals)
+  const whole = raw / divisor
+  const fraction = (raw % divisor).toString().padStart(decimals, '0').slice(0, Math.min(decimals, 8)).replace(/0+$/, '')
+  return `${new Intl.NumberFormat('en-US').format(whole)}${fraction ? `.${fraction}` : ''}`
+}
+
+const readDirectSnapshot = async (): Promise<TokenSnapshot> => {
+  const [chainId, code, nameHex, symbolHex, decimalsHex, supplyHex] = await Promise.all([
+    rpc<string>('eth_chainId'),
+    rpc<string>('eth_getCode', [CONTRACT, 'latest']),
+    readContractCall('0x06fdde03'),
+    readContractCall('0x95d89b41'),
+    readContractCall('0x313ce567'),
+    readContractCall('0x18160ddd'),
+  ])
+  const decimals = Number(BigInt(decimalsHex))
+  const contractCodePresent = code !== '0x' && /^0x[0-9a-f]+$/i.test(code)
+  const tokenName = decodeAbiString(nameHex)
+  const symbol = decodeAbiString(symbolHex)
+  const isExpectedNetwork = chainId.toLowerCase() === BASE_CHAIN_ID
+  const isValidDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36
+  let transaction: TokenSnapshot['transaction'] = { hash: DEPLOYMENT_TX, status: 'unavailable', recipient: null, createdContractAddress: null }
+
+  try {
+    const [tx, receipt] = await Promise.all([
+      rpc<RpcTransaction>('eth_getTransactionByHash', [DEPLOYMENT_TX]),
+      rpc<RpcReceipt>('eth_getTransactionReceipt', [DEPLOYMENT_TX]),
+    ])
+    transaction = !tx
+      ? { hash: DEPLOYMENT_TX, status: 'unavailable', recipient: null, createdContractAddress: null }
+      : !receipt
+        ? { hash: DEPLOYMENT_TX, status: 'pending', recipient: tx.to ?? null, createdContractAddress: null }
+        : { hash: DEPLOYMENT_TX, status: receipt.status?.toLowerCase() === '0x1' ? 'success' : 'unavailable', recipient: tx.to ?? null, createdContractAddress: receipt.contractAddress ?? null }
+  } catch {
+    transaction = { hash: DEPLOYMENT_TX, status: 'unavailable', recipient: null, createdContractAddress: null }
+  }
+
+  return {
+    checkedAt: new Date().toISOString(),
+    chainId,
+    contractCodePresent,
+    tokenName,
+    symbol,
+    decimals: isValidDecimals ? decimals : null,
+    totalSupply: contractCodePresent && isValidDecimals ? formatTokenAmount(supplyHex, decimals) : null,
+    contractReadStatus: contractCodePresent && isExpectedNetwork && isValidDecimals && Boolean(tokenName && symbol) ? 'verified' : 'unavailable',
+    transaction,
+  }
+}
+
+const fetchSnapshot = async (url: string): Promise<TokenSnapshot> => {
+  try {
+    const response = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      const snapshot = await response.json() as TokenSnapshot
+      if (snapshot.checkedAt && snapshot.transaction) return snapshot
+    }
+  } catch {
+    // Vite previews do not serve Vercel's API functions; fall through to the public read-only RPC.
+  }
+  return readDirectSnapshot()
+}
 
 const formatCheckedAt = (value?: string) => {
   if (!value) return 'Update time unavailable'
@@ -43,90 +143,77 @@ const formatCheckedAt = (value?: string) => {
   return `${new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date)} UTC`
 }
 
-const Metric: React.FC<{ label: string; value: string; source?: string }> = ({ label, value, source }) => (
-  <article className="min-h-32 border border-slate-200 bg-white p-5 sm:p-6">
-    <h2 className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">{label}</h2>
-    <p className="mt-4 break-words font-serif text-2xl text-[#111B32] sm:text-3xl">{value}</p>
-    {source && <p className="mt-2 text-xs text-slate-500">Source: {source}</p>}
-  </article>
-)
-
 const ExplorerLink: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0504AA] underline-offset-4 hover:underline">{children}<ExternalLink className="size-4" aria-hidden="true" /></a>
+  <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline-offset-4 hover:underline">{children}<ExternalLink className="size-4" aria-hidden="true" /></a>
 )
 
-const seo = pageByPath('/digital-assets')!
+const DetailRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+  <div className="grid gap-2 border-b border-evermont-border py-4 last:border-b-0 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-evermont-dark">{label}</dt><dd className="break-all text-sm leading-6 text-evermont-muted">{value}</dd></div>
+)
+
+const transactionStatus = (snapshot?: TokenSnapshot) => {
+  if (!snapshot) return 'Transaction status unavailable'
+  if (snapshot.transaction.status === 'success' && snapshot.transaction.createdContractAddress) return 'Successful receipt with a direct contract-creation address'
+  if (snapshot.transaction.status === 'success') return 'Successful receipt; no direct contract-creation address is included in the receipt'
+  if (snapshot.transaction.status === 'pending') return 'Transaction is pending'
+  return 'Transaction receipt unavailable'
+}
 
 export const DigitalAssetsPage: React.FC = () => {
-  const { data, error, isLoading } = useSWR<MarketSnapshot>('/api/digital-assets', fetchSnapshot, { refreshInterval: 60_000, revalidateOnFocus: false, keepPreviousData: true })
+  const { data, error, isLoading } = useSWR<TokenSnapshot>('/api/digital-assets', fetchSnapshot, { refreshInterval: 60_000, revalidateOnFocus: false, keepPreviousData: true })
   const snapshot = error ? undefined : data
-  const unavailable = isLoading && !data ? 'Checking source…' : 'Data unavailable'
+  const seo = pageByPath('/digital-assets')!
+  const chainVerified = snapshot?.chainId === BASE_CHAIN_ID && snapshot.contractCodePresent === true
+  const readStatus = isLoading && !data ? 'Reading Base Mainnet…' : error ? 'On-chain data unavailable' : snapshot?.contractReadStatus === 'verified' ? 'Read-only contract calls succeeded' : 'Contract reads unavailable'
 
   return (
-    <PublicChrome>
-      <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} jsonLd />
-      <main id="main">
-        <section className="relative isolate overflow-hidden bg-[#10182B] text-white" aria-labelledby="digital-assets-title">
-          <img src="/images/banners/wealth.webp" alt="" aria-hidden="true" loading="eager" decoding="async" className="absolute inset-0 -z-20 size-full object-cover opacity-35" />
-          <div className="absolute inset-0 -z-10 bg-[#10182B]/75" aria-hidden="true" />
-          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-24">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#E3C978]">Base · Digital Asset Information</p>
-            <h1 id="digital-assets-title" className="mt-4 max-w-3xl font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">EVERMONT Crypto</h1>
-            <p className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-white/80">Powering the Future of Private Wealth.</p>
-            <p className="mt-6 max-w-3xl text-base leading-8 text-white/80">EVERMONT is a premium digital asset built on the Base blockchain, created to advance the vision of EVERMONT’s exclusive private wealth membership ecosystem. Designed around integrity, innovation and long-term growth, the token aims to support future membership initiatives, exclusive digital opportunities, member benefits and strategic digital asset programs for eligible members.</p>
-            <p className="mt-5 max-w-3xl text-sm leading-7 text-white/70">This page describes a digital asset, not company equity or shares. It is not a bank deposit, guaranteed investment, offer or promise of returns. Membership benefits and future programs are not guaranteed or represented as currently available.</p>
-          </div>
-        </section>
-
-        <section className="bg-[#F7F8FA]" aria-labelledby="market-dashboard-title">
-          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8D6A13]">Market information</p><h2 id="market-dashboard-title" className="mt-2 font-serif text-3xl text-[#111B32] sm:text-4xl">A sourced view of available data.</h2></div><p className="text-xs text-slate-500" aria-live="polite">Last checked: {formatCheckedAt(snapshot?.checkedAt)}</p></div>
-            <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Metric label="Token price" value={snapshot ? formatUsd(snapshot.priceUsd) : unavailable} source="DexScreener" />
-              <Metric label="Market capitalization" value={snapshot ? formatUsd(snapshot.marketCapUsd) : unavailable} source="DexScreener" />
-              <Metric label="Fully diluted valuation" value={snapshot ? formatUsd(snapshot.fdvUsd) : unavailable} source="DexScreener" />
-              <Metric label="24-hour pair volume" value={snapshot ? formatUsd(snapshot.pairVolume24hUsd) : unavailable} source="DexScreener" />
-              <Metric label="Current total supply" value={snapshot?.totalSupply ? `${snapshot.totalSupply} EVERMONT` : unavailable} source="Base public RPC · totalSupply()" />
-              <Metric label="Available / circulating supply" value="Data unavailable" source="No verified circulating-supply source" />
-              <Metric label="Holder count" value="Data unavailable" source="No verified holder indexer connected" />
-              <Metric label="Token distribution" value="Data unavailable" source="No verified distribution source" />
+    <PublicDocument path={seo.path} eyebrow="Base Mainnet · Digital asset information" title="EVERMONT CRYPTO STOCK" lede="Powering the Future of Private Wealth. Discover EVERMONT’s digital asset ecosystem, designed to connect modern wealth management with the evolving world of blockchain technology." imageAlt="Official EVERMONT Crypto Stock logo in blue, white and gold." actions={[{ href: '#token-information', label: 'View on-chain information' }, { href: '/contact', label: 'Contact EVERMONT' }]}>
+      <section id="token-information" className="scroll-mt-8 bg-evermont-light" aria-labelledby="token-information-title">
+        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
+          <div className="grid gap-10 lg:grid-cols-[.65fr_1.35fr] lg:gap-16">
+            <div className="flex flex-col items-start gap-5">
+              <BrandAssetImage asset="cryptoStockLogo" alt="Official EVERMONT Crypto Stock logo; a blue-and-gold medallion with EVERMONT Credit Union lettering." className="w-40 sm:w-48" imageClassName="size-full object-contain" />
+              <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Read-only Base data</p><h2 id="token-information-title" className="mt-3 font-serif text-3xl leading-tight text-evermont-dark sm:text-4xl">Contract information</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">Values below are read from Base Mainnet at page load. They are not a price, market valuation, bank balance or recommendation.</p></div>
             </div>
-            <div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
-              <section className="border border-slate-200 bg-white p-6 sm:p-8" aria-labelledby="price-history-title">
-                <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 size-5 shrink-0 text-[#8D6A13]" aria-hidden="true" /><div><h3 id="price-history-title" className="font-serif text-2xl text-[#111B32]">Historical price performance</h3><p className="mt-3 text-sm leading-7 text-slate-600">Data unavailable. No verified historical price series is currently connected for 24-hour, 7-day, 30-day or all-time views. No chart values are estimated or fabricated.</p></div></div>
-              </section>
-              <section className="border border-slate-200 bg-white p-6 sm:p-8" aria-labelledby="on-chain-activity-title">
-                <h3 id="on-chain-activity-title" className="font-serif text-2xl text-[#111B32]">On-chain record</h3>
-                <p className="mt-3 text-sm leading-7 text-slate-600">BaseScan shows the supplied deployment transaction as successful and creating the listed contract. This is a deployment record, not evidence of ongoing trading activity.</p>
-                <ExplorerLink href={DEPLOYMENT_URL}>View deployment transaction</ExplorerLink>
-                {snapshot?.marketPairUrl && <p className="mt-4"><ExplorerLink href={snapshot.marketPairUrl}>View market-pair source</ExplorerLink></p>}
-              </section>
-            </div>
-            <p className="mt-5 text-xs leading-5 text-slate-500">Market figures are shown only when returned by the named data source. An unavailable value does not imply zero value or activity.</p>
-          </div>
-        </section>
-
-        <section className="bg-white" aria-labelledby="token-details-title">
-          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
-            <div className="grid gap-10 lg:grid-cols-[.75fr_1.25fr] lg:gap-16">
-              <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8D6A13]">Network details</p><h2 id="token-details-title" className="mt-3 font-serif text-3xl text-[#111B32] sm:text-4xl">Project information and explorer links.</h2><p className="mt-4 text-sm leading-7 text-slate-600">The identifiers below are provided by the project or visible on BaseScan. A listed address is not an endorsement or safety assessment.</p></div>
-              <dl className="divide-y divide-slate-200 border-y border-slate-200">
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Blockchain</dt><dd className="text-sm text-slate-600">Base</dd></div>
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Token name</dt><dd className="text-sm text-slate-600">EVERMONT</dd></div>
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Base Name Service name</dt><dd className="break-all text-sm text-slate-600">evermont.base.eth <span className="text-xs text-slate-500">(project-provided)</span></dd></div>
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Contract address</dt><dd className="break-all text-sm text-slate-600">{CONTRACT}<div className="mt-2"><ExplorerLink href={CONTRACT_URL}>Open contract on BaseScan</ExplorerLink></div></dd></div>
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Deployment transaction</dt><dd className="break-all text-sm text-slate-600">{DEPLOYMENT_TX}<div className="mt-2"><ExplorerLink href={DEPLOYMENT_URL}>Open transaction on BaseScan</ExplorerLink></div></dd></div>
-                <div className="grid gap-2 py-4 sm:grid-cols-[190px_1fr]"><dt className="text-sm font-semibold text-[#111B32]">Project wallet</dt><dd className="break-all text-sm text-slate-600">{PROJECT_WALLET}<div className="mt-1 text-xs text-slate-500">Project-provided address; ownership is not independently verified.</div><div className="mt-2"><ExplorerLink href={WALLET_URL}>Open address on BaseScan</ExplorerLink></div></dd></div>
+            <div className="border border-evermont-border bg-evermont-white px-5 sm:px-8">
+              <dl>
+                <DetailRow label="Network" value={<span>Base Mainnet · chain ID 8453 {chainVerified ? '· network and contract code confirmed' : '· current verification unavailable'}</span>} />
+                <DetailRow label="Token name" value={snapshot?.tokenName ?? (isLoading ? 'Reading…' : 'Data unavailable')} />
+                <DetailRow label="Symbol" value={snapshot?.symbol ?? (isLoading ? 'Reading…' : 'Data unavailable')} />
+                <DetailRow label="Decimals" value={snapshot?.decimals ?? (isLoading ? 'Reading…' : 'Data unavailable')} />
+                <DetailRow label="Total supply" value={snapshot?.totalSupply ? `${snapshot.totalSupply} EVERMONT` : (isLoading ? 'Reading…' : 'Data unavailable')} />
+                <DetailRow label="Base Name Service" value="evermont.base.eth (project-provided; name resolution is not independently verified)" />
+                <DetailRow label="Contract address" value={<><span>{CONTRACT}</span><div className="mt-2"><ExplorerLink href={CONTRACT_URL}>View contract on BaseScan</ExplorerLink></div></>} />
+                <DetailRow label="Read status" value={<span aria-live="polite">{readStatus}</span>} />
+                <DetailRow label="Source and audit" value="BaseScan identifies a TaxLaunchToken implementation and reports no contract security audit submitted. A full independent ABI and security review has not been completed here." />
+                <DetailRow label="Last checked" value={formatCheckedAt(snapshot?.checkedAt)} />
               </dl>
             </div>
-            <aside className="mt-10 flex gap-3 border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-950" aria-label="Contract source and audit note"><ShieldCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" /><p>BaseScan lists the contract address and successful deployment transaction. The source code is not verified on BaseScan, and BaseScan reports no audit submitted. This page does not certify the contract, token safety or investment merit.</p></aside>
           </div>
-        </section>
-        <section className="border-t border-slate-200 bg-[#F8F6F0]">
-          <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-12 sm:px-8 lg:px-12"><h2 className="font-serif text-2xl text-[#111B32]">Digital asset risk notice</h2><p className="max-w-4xl text-sm leading-7 text-slate-600">Digital assets can be volatile and may lose value. The EVERMONT token is not company equity, shares, a bank deposit or a guaranteed-return product. This information is not financial, investment, legal or tax advice and is not an offer to buy or sell. Do your own research and consult qualified professionals. No purchase, trading or custody service is represented as available here.</p><p className="text-xs text-slate-500">Data sources: Base public RPC for current contract supply; DexScreener for market-pair data; BaseScan for contract and deployment references. <span aria-live="polite">{snapshot?.checkedAt ? `Data checked ${formatCheckedAt(snapshot.checkedAt)}.` : isLoading ? 'Checking data sources.' : error ? 'A source could not be reached.' : 'Source update time unavailable.'}</span></p><Link to="/contact" className="inline-flex items-center gap-2 text-sm font-semibold text-[#0504AA] hover:underline">Contact EVERMONT <ArrowUpRight className="size-4" aria-hidden="true" /></Link></div>
-        </section>
-      </main>
-    </PublicChrome>
+        </div>
+      </section>
+
+      <section className="bg-evermont-white" aria-labelledby="transaction-reference-title">
+        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1fr] lg:px-12 lg:py-20">
+          <article className="border border-evermont-border p-6 sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Explorer reference</p>
+            <h2 id="transaction-reference-title" className="mt-3 font-serif text-2xl text-evermont-dark">Project-provided transaction</h2>
+            <p className="mt-4 break-all text-sm leading-6 text-evermont-muted">{DEPLOYMENT_TX}</p>
+            <div className="mt-3"><ExplorerLink href={DEPLOYMENT_URL}>Open transaction on BaseScan</ExplorerLink></div>
+            <p className="mt-4 text-sm leading-7 text-evermont-muted">{transactionStatus(snapshot)}. BaseScan reports an internal CREATE2 contract creation at this address through EntryPoint 0.6.0 and marks the supplied transaction successful. The standard receipt’s direct contractAddress field is null because the creation occurred inside the account-abstraction operation.</p>
+          </article>
+          <article className="border border-evermont-border bg-evermont-light p-6 sm:p-8" aria-labelledby="market-data-title">
+            <div className="flex items-start gap-3"><AlertTriangle className="mt-1 size-5 shrink-0 text-evermont-blue" aria-hidden="true" /><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Market data</p><h2 id="market-data-title" className="mt-3 font-serif text-2xl text-evermont-dark">No valuation figures are shown.</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">A public market-data endpoint returned a single Base pair during verification, but the data has not been independently validated for reliability. This page therefore does not display price, market capitalization, liquidity, trading volume or exchange availability.</p></div></div>
+          </article>
+        </div>
+      </section>
+
+      <section className="bg-evermont-dark text-evermont-white" aria-labelledby="digital-asset-risk-title">
+        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-12 lg:py-16">
+          <div className="flex max-w-4xl items-start gap-4"><ShieldCheck className="mt-1 size-5 shrink-0 text-evermont-gold" aria-hidden="true" /><div><h2 id="digital-asset-risk-title" className="font-serif text-2xl">Digital asset risk notice</h2><p className="mt-3 text-sm leading-7 text-evermont-white/75">Digital assets can be volatile and may lose value. EVERMONT is not company equity or shares, a bank deposit, or a guaranteed-return product. This information is not financial, investment, legal or tax advice and is not an offer to buy or sell. No Coinbase endorsement, listing, custody or trading support is implied.</p><p className="mt-4 text-xs leading-5 text-evermont-white/60">On-chain source: Base public RPC. Explorer references: BaseScan. Market data is intentionally not shown because the available public result has not been independently validated.</p></div></div>
+        </div>
+      </section>
+    </PublicDocument>
   )
 }
 

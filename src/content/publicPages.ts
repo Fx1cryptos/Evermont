@@ -1,3 +1,5 @@
+import { getBrandAssetUrl, type BrandAssetKey } from '@/constants/brandAssets'
+
 export const SITE_NAME = 'EVERMONT Credit Union'
 export const SITE_URL = 'https://evermontcredit.online'
 export const SUPPORT_EMAIL = 'evermontcreditunion@gmail.com'
@@ -10,35 +12,31 @@ export const LOGO_PATH = '/images/evermont-logo.jpeg'
 export const publicNav = [
   { label: 'Home', href: '/' },
   { label: 'About Us', href: '/about' },
-  { label: 'Banking Services', href: '/services' },
-  { label: 'Private Wealth', href: '/private-wealth' },
-  { label: 'EVERMONT Crypto', href: '/digital-assets' },
-  { label: 'Contact Us', href: '/contact' },
+  { label: 'Checking', href: '/checking' },
+  { label: 'Savings', href: '/savings' },
+  { label: 'Digital Assets', href: '/digital-assets' },
+  { label: 'Crypto Loans', href: '/loans' },
+  { label: 'Contact', href: '/contact' },
 ] as const
 
 export const quickLinks = [
-  { label: 'Home', href: '/' },
-  { label: 'About Us', href: '/about' },
-  { label: 'Banking Services', href: '/services' },
-  { label: 'Private Wealth', href: '/private-wealth' },
-  { label: 'EVERMONT Crypto', href: '/digital-assets' },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Contact Us', href: '/contact' },
-  { label: 'Become a Member', href: '/open-account' },
+  ...publicNav,
+  { label: 'Services', href: '/services' },
+  { label: 'Explore Membership', href: '/open-account' },
 ] as const
 
 export const serviceLinks = [
   { label: 'Checking Accounts', href: '/checking' },
   { label: 'Savings Accounts', href: '/savings' },
-  { label: 'Loans Information', href: '/loans' },
-  { label: 'Retirement Information', href: '/retirement' },
+  { label: 'Transfers and Payments', href: '/services' },
   { label: 'Digital Assets', href: '/digital-assets' },
+  { label: 'Crypto Loans', href: '/loans' },
   { label: 'Security Information', href: '/security' },
 ] as const
 
 export const legalNav = [
   { label: 'Privacy Policy', href: '/privacy' },
-  { label: 'Terms & Conditions', href: '/terms' },
+  { label: 'Terms and Conditions', href: '/terms' },
   { label: 'Accessibility', href: '/accessibility' },
   { label: 'Disclosures', href: '/disclosures' },
 ] as const
@@ -48,33 +46,43 @@ export type PageSeo = {
   title: string
   description: string
   image: string
+  assetKey: BrandAssetKey
   jsonLd?: boolean
 }
 
+const page = (path: string, title: string, description: string, assetKey: BrandAssetKey, jsonLd = false): PageSeo => ({
+  path,
+  title,
+  description,
+  image: getBrandAssetUrl(assetKey),
+  assetKey,
+  jsonLd,
+})
+
 export const publicPages: PageSeo[] = [
-  { path: '/', title: 'Private Wealth. Elevated Banking. | EVERMONT Credit Union', description: 'Discover a more considered approach to private wealth banking with EVERMONT. Explore public service information, digital access and support.', image: '/images/banners/home.webp', jsonLd: true },
-  { path: '/about', title: 'About EVERMONT | EVERMONT Credit Union', description: 'Learn about EVERMONT’s stated mission, vision and values: integrity, excellence, privacy and responsible financial service.', image: '/images/banners/about.webp', jsonLd: true },
-  { path: '/personal-banking', title: 'Personal Banking Information | EVERMONT Credit Union', description: 'Explore personal banking information and see which services have not been verified as currently available.', image: '/images/banners/personal.webp' },
-  { path: '/private-wealth', title: 'Private Wealth | EVERMONT Credit Union', description: 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', image: '/images/banners/wealth.webp' },
-  { path: '/services', title: 'Banking Services | EVERMONT Credit Union', description: 'Review checking, savings, transfers, cards, statements, digital assets and other services with clear availability labels.', image: '/images/banners/services.webp' },
-  { path: '/resources', title: 'Financial Resources | EVERMONT Credit Union', description: 'Read practical educational information about saving, budgeting, planning basics and online security.', image: '/images/banners/resources.webp' },
-  { path: '/contact', title: 'Contact EVERMONT | EVERMONT Credit Union', description: 'Contact EVERMONT by email, WhatsApp or X. The public enquiry form opens an email draft and does not submit or store your message.', image: '/images/banners/contact.webp', jsonLd: true },
-  { path: '/checking', title: 'Checking Accounts | EVERMONT Credit Union', description: 'Informational overview of checking accounts. Product availability, eligibility, fees and terms are not confirmed on this page.', image: '/images/banners/personal.webp' },
-  { path: '/savings', title: 'Savings Accounts | EVERMONT Credit Union', description: 'Informational overview of savings accounts. Product availability, rates, eligibility and terms are not confirmed on this page.', image: '/images/banners/personal.webp' },
-  { path: '/credit-card', title: 'Cards Information | EVERMONT Credit Union', description: 'Informational overview of payment cards. Availability, pricing, rewards and eligibility are not confirmed on this page.', image: '/images/banners/services.webp' },
-  { path: '/loans', title: 'Lending Information | EVERMONT Credit Union', description: 'General lending information. EVERMONT loan availability, rates, terms and approvals are not confirmed on this page.', image: '/images/banners/services.webp' },
-  { path: '/retirement', title: 'Retirement Information | EVERMONT Credit Union', description: 'Educational retirement information. This page does not claim EVERMONT sponsors or administers a retirement plan.', image: '/images/banners/wealth.webp' },
-  { path: '/cryptocurrency', title: 'Digital Asset Information | EVERMONT Credit Union', description: 'General digital-asset information. Buying, selling, exchange and custody services are not presented as available unless confirmed.', image: '/images/banners/wealth.webp' },
-  { path: '/open-account', title: 'Membership Enquiry | EVERMONT Credit Union', description: 'Learn about membership eligibility review and continue to the existing member portal. An enquiry or registration does not guarantee membership.', image: '/images/banners/contact.webp' },
-  { path: '/security', title: 'Security Information | EVERMONT Credit Union', description: 'Practical account-safety guidance. EVERMONT does not claim a security certification or promise absolute security.', image: '/images/banners/security.webp' },
-  { path: '/privacy', title: 'Privacy Policy | EVERMONT Credit Union', description: 'Draft privacy information for EVERMONT public and digital experiences. Subject to legal review.', image: '/images/banners/security.webp' },
-  { path: '/terms', title: 'Terms & Conditions | EVERMONT Credit Union', description: 'Draft terms for EVERMONT public pages and digital services. Subject to legal review.', image: '/images/banners/about.webp' },
-  { path: '/accessibility', title: 'Accessibility | EVERMONT Credit Union', description: 'Accessibility information and a way to report barriers on the EVERMONT public website.', image: '/images/banners/resources.webp' },
-  { path: '/disclosures', title: 'Disclosures | EVERMONT Credit Union', description: 'Important information about product availability, financial claims and the scope of this public website.', image: '/images/banners/about.webp' },
-  { path: '/digital-assets', title: 'EVERMONT Crypto | Digital Asset Information', description: 'Project information for the EVERMONT digital asset on Base, including the contract, deployment transaction and sourced data availability.', image: '/images/banners/wealth.webp', jsonLd: true },
+  page('/', 'Where Private Wealth Is Protected. | EVERMONT Credit Union', 'Discover a considered approach to private wealth banking, public service information and digital asset education with EVERMONT.', 'homepageBannerOne', true),
+  page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Learn about EVERMONT’s principles of integrity, discretion, responsible communication and private-wealth positioning.', 'aboutStorefront', true),
+  page('/personal-banking', 'Personal Banking Information | EVERMONT Credit Union', 'Review informational banking categories and confirm current availability directly with EVERMONT.', 'checking'),
+  page('/private-wealth', 'Private Wealth | EVERMONT Credit Union', 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', 'aboutStorefront'),
+  page('/services', 'Banking Services | EVERMONT Credit Union', 'Review checking, savings, transfers, payments and digital asset information with availability clearly labeled.', 'checking'),
+  page('/resources', 'Financial Resources | EVERMONT Credit Union', 'Read practical educational information about budgeting, planning basics and online security.', 'aboutStorefront'),
+  page('/contact', 'Contact EVERMONT | EVERMONT Credit Union', 'Contact EVERMONT by email, WhatsApp or X. Public enquiries open an email draft and are not stored by this website.', 'aboutStorefront', true),
+  page('/checking', 'Checking Accounts | EVERMONT Credit Union', 'Informational overview of checking. Product availability, eligibility, fees and terms must be confirmed directly.', 'checking'),
+  page('/savings', 'Savings Accounts | EVERMONT Credit Union', 'Informational overview of savings. Product availability, rates, eligibility and terms must be confirmed directly.', 'aboutStorefront'),
+  page('/credit-card', 'Cards Information | EVERMONT Credit Union', 'Informational overview of payment cards. Availability, pricing, rewards and eligibility are not confirmed here.', 'checking'),
+  page('/loans', 'Crypto Loans Information | EVERMONT Credit Union', 'Educational information about digital-asset lending. No loan availability, rates, approvals or terms are represented as confirmed.', 'cryptoLoans'),
+  page('/retirement', 'Retirement Information | EVERMONT Credit Union', 'Educational retirement information. This page does not claim EVERMONT sponsors or administers a retirement plan.', 'aboutStorefront'),
+  page('/cryptocurrency', 'Digital Asset Information | EVERMONT Credit Union', 'General digital-asset information. Buying, selling, exchange and custody services are not represented as available.', 'cryptoStockLogo'),
+  page('/open-account', 'Membership Enquiry | EVERMONT Credit Union', 'Learn about membership eligibility review and continue to the existing member portal. Registration does not guarantee membership.', 'aboutStorefront'),
+  page('/security', 'Security Information | EVERMONT Credit Union', 'Practical account-safety guidance. EVERMONT does not claim a security certification or promise absolute security.', 'aboutStorefront'),
+  page('/privacy', 'Privacy Policy | EVERMONT Credit Union', 'Draft privacy information for EVERMONT public and digital experiences. Subject to legal review.', 'aboutStorefront'),
+  page('/terms', 'Terms and Conditions | EVERMONT Credit Union', 'Draft terms for EVERMONT public pages and digital services. Subject to legal review.', 'aboutStorefront'),
+  page('/accessibility', 'Accessibility | EVERMONT Credit Union', 'Accessibility information and a way to report barriers on the EVERMONT public website.', 'aboutStorefront'),
+  page('/disclosures', 'Disclosures | EVERMONT Credit Union', 'Important information about product availability, financial claims and the scope of this public website.', 'aboutStorefront'),
+  page('/digital-assets', 'EVERMONT Crypto Stock | Digital Asset Information', 'Project-provided information about EVERMONT Crypto Stock on Base, with read-only contract data and risk disclosures.', 'cryptoStockLogo', true),
 ]
 
-export const prerenderPaths = publicPages.map((page) => page.path)
+export const prerenderPaths = publicPages.map((pageItem) => pageItem.path)
 
 export const canonicalUrl = (path: string) => {
   if (path === '/' || path === '') return `${SITE_URL}/`
@@ -97,4 +105,4 @@ export const legacyRedirects: Record<string, string> = {
   '/fraud-prevention': '/security',
 }
 
-export const pageByPath = (path: string) => publicPages.find((page) => page.path === path)
+export const pageByPath = (path: string) => publicPages.find((pageItem) => pageItem.path === path)

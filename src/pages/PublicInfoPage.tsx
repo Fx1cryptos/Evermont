@@ -12,7 +12,7 @@ const pages: Record<string, Info> = {
     eyebrow: 'Security Information',
     title: 'Practical habits. No promise of absolute safety.',
     lede: 'This public site does not claim a security certification or promise that harm cannot happen. Use these general safety practices and contact EVERMONT if something feels wrong.',
-    alt: 'Closed brass padlock on dark blue linen',
+    alt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     action: { href: '/contact', label: 'Contact Support' },
     sections: [
       ['Protect your sign-in', 'Use the official member portal address. Use a unique password and sign out on shared devices.'],
@@ -26,7 +26,7 @@ const pages: Record<string, Info> = {
     eyebrow: 'Accessibility',
     title: 'A commitment to pages people can use.',
     lede: 'We aim for readable type, keyboard access and layouts that work on a phone. This is not a claim that a formal audit has certified the site.',
-    alt: 'Open blank notebook on a linen desk',
+    alt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     sections: [
       ['What we design for', 'Semantic headings, labeled controls, visible focus states and a mobile menu that closes with Escape.'],
       ['What we do not claim', 'We do not state that every barrier has already been removed or that a formal accessibility audit has been completed.'],
@@ -37,7 +37,7 @@ const pages: Record<string, Info> = {
     eyebrow: 'Disclosures',
     title: 'What this website does not claim.',
     lede: 'Public service descriptions are informational. They are not financial advice or an offer, and do not confirm product availability or official status.',
-    alt: 'Quiet library reading room with timber tables',
+    alt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     sections: [
       ['No invented figures', 'Rates, yields, fees, customer counts, performance, market data and years in operation are not stated unless a source is identified.'],
       ['No unverified status', 'This website does not assert a banking licence, regulatory approval, deposit insurance, security certification or affiliation.'],
@@ -48,7 +48,7 @@ const pages: Record<string, Info> = {
     eyebrow: 'Membership',
     title: 'Begin with eligibility and a clear next step.',
     lede: 'EVERMONT is designed for individuals seeking a more considered financial experience. Membership is subject to eligibility review and approval.',
-    alt: 'Writing desk with a blank envelope and brass lamp',
+    alt: 'EVERMONT Credit Union storefront with blue signage and a white facade.',
     action: { href: REGISTER_URL, label: 'Continue to member portal registration', external: true },
     sections: [
       ['A review is required', 'Membership is subject to eligibility review and approval. An enquiry or registration does not automatically create an account or guarantee membership.'],

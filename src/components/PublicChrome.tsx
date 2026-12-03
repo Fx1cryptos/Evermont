@@ -8,11 +8,11 @@ const loginClass = 'inline-flex min-h-11 items-center justify-center rounded-ful
 const membershipClass = 'inline-flex min-h-11 items-center justify-center rounded-full bg-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#111B32] transition hover:bg-[#E3C978]'
 
 export const SignInLink: React.FC<{ className?: string }> = ({ className = 'inline-flex items-center justify-center rounded-full px-4 py-2.5 text-sm font-semibold text-[#0504AA] hover:bg-[#F7F8FA]' }) => (
-  <a href={LOGIN_URL} className={className}>Member Login</a>
+  <a href={LOGIN_URL} aria-label="Login to the EVERMONT member portal" className={className}>Login</a>
 )
 
 export const OpenAccountButton: React.FC<{ className?: string }> = ({ className = membershipClass }) => (
-  <Link to="/open-account" className={className}>Become a Member</Link>
+  <Link to="/open-account" className={className}>Explore Membership</Link>
 )
 
 export const MemberLoginLink = SignInLink
@@ -56,20 +56,18 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
             <img src={LOGO_PATH} alt="" className="size-10 rounded-sm object-cover sm:size-11" />
             <span className="min-w-0"><span className="block whitespace-nowrap font-serif text-base font-semibold tracking-[0.08em] text-[#111B32] sm:text-lg">EVERMONT</span><span className="hidden text-[9px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Credit Union</span></span>
           </Link>
-          <nav className="hidden items-center gap-4 text-[12px] font-medium text-slate-600 xl:flex 2xl:gap-5" aria-label="Primary">
+          <nav className="hidden items-center gap-2 text-[11px] font-medium text-slate-600 lg:flex 2xl:gap-4" aria-label="Primary">
             {publicNav.map((item) => <Link key={item.href} to={item.href} aria-current={current(item.href) ? 'page' : undefined} className={`whitespace-nowrap transition ${current(item.href) ? 'text-[#0504AA] underline decoration-[#C9A227] decoration-2 underline-offset-8' : 'hover:text-[#0504AA]'}`}>{item.label}</Link>)}
           </nav>
-          <div className="hidden shrink-0 items-center gap-2 xl:flex">
-            <button type="button" onClick={openAssistant} className="rounded-full px-3 py-2 text-xs font-semibold text-[#0504AA] transition hover:bg-[#F7F8FA]">Chat With Us</button>
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
             <SignInLink className={loginClass} />
-            <OpenAccountButton className={membershipClass} />
           </div>
-          <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-slate-200 text-[#0504AA] transition hover:bg-[#F7F8FA] xl:hidden" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close menu' : 'Open menu'}>
+          <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-slate-200 text-[#0504AA] transition hover:bg-[#F7F8FA] lg:hidden" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close menu' : 'Open menu'}>
             {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
           </button>
         </div>
         {open && (
-          <nav id="mobile-navigation" className="border-t border-slate-100 bg-white px-4 py-3 shadow-lg xl:hidden" aria-label="Mobile">
+          <nav id="mobile-navigation" className="border-t border-slate-100 bg-white px-4 py-3 shadow-lg lg:hidden" aria-label="Mobile">
             {publicNav.map((item) => <Link key={item.href} to={item.href} onClick={() => setOpen(false)} aria-current={current(item.href) ? 'page' : undefined} className={`block rounded-sm px-3 py-2.5 text-sm font-semibold ${current(item.href) ? 'bg-[#F7F8FA] text-[#0504AA]' : 'text-[#111B32] hover:bg-[#F7F8FA]'}`}>{item.label}</Link>)}
             <button type="button" onClick={launchChat} className="block w-full rounded-sm px-3 py-2.5 text-left text-sm font-semibold text-[#0504AA] hover:bg-[#F7F8FA]">Chat With Us</button>
             <div className="mt-3 grid gap-2 border-t border-slate-100 pt-3">

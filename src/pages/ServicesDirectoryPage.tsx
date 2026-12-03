@@ -26,7 +26,7 @@ const services = [
 ] as const
 
 export const ServicesDirectoryPage: React.FC = () => (
-  <PublicDocument path="/services" eyebrow="Banking Services" title="Service information, clearly distinguished." lede="The public website confirms only its own informational pages and links to the separate member portal. Account-level service availability has not been independently verified here; ask EVERMONT to confirm before relying on a feature." imageAlt="Minimal writing desk against a deep blue wall" actions={[{ href: '/contact', label: 'Contact EVERMONT' }, { href: '/open-account', label: 'Membership Enquiry' }]}>
+  <PublicDocument path="/services" eyebrow="Banking Services" title="Service information, clearly distinguished." lede="The public website confirms only its own informational pages and links to the separate member portal. Account-level service availability has not been independently verified here; ask EVERMONT to confirm before relying on a feature." imageAlt="EVERMONT checking campaign artwork with a branded card; illustrative only." actions={[{ href: '/contact', label: 'Contact EVERMONT' }, { href: '/open-account', label: 'Membership Enquiry' }]}>
     <section className="bg-[#F7F8FA]" aria-label="Banking and financial service availability">
       <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
         <div className="mb-8 border-l-2 border-[#C9A227] bg-white px-5 py-4 text-sm leading-6 text-slate-600"><strong className="text-[#111B32]">Availability note:</strong> “Portal link available” means the separate sign-in destination exists; it does not confirm that every listed function is enabled for every member.</div>

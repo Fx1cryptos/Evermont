@@ -35,7 +35,7 @@ export const ContactPage: React.FC = () => {
   }
 
   return (
-    <PublicDocument path="/contact" eyebrow="Contact Us" title="A direct line to EVERMONT." lede="Reach the team through the contact channels listed below. The public form creates an email draft on your device; it does not submit or retain your message." imageAlt="Writing desk with a blank envelope, fountain pen and brass lamp" actions={[{ href: `mailto:${SUPPORT_EMAIL}`, label: 'Email EVERMONT', external: true }, { href: SUPPORT_WHATSAPP_URL, label: 'WhatsApp', external: true }]}>
+    <PublicDocument path="/contact" eyebrow="Contact Us" title="A direct line to EVERMONT." lede="Reach the team through the contact channels listed below. The public form creates an email draft on your device; it does not submit or retain your message." imageAlt="EVERMONT Credit Union storefront used as brand artwork on the contact page." actions={[{ href: `mailto:${SUPPORT_EMAIL}`, label: 'Email EVERMONT', external: true }, { href: SUPPORT_WHATSAPP_URL, label: 'WhatsApp', external: true }]}>
       <section className="bg-white">
         <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[.7fr_1.3fr] lg:px-12 lg:py-20">
           <div>

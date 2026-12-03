@@ -60,3 +60,28 @@ textarea:focus {
 ::-webkit-scrollbar-thumb {
   @apply bg-gray-400 rounded hover:bg-gray-600;
 }
+
+:root {
+  --evermont-royal: #0504AA;
+  --evermont-navy: #07132B;
+  --evermont-gold: #C9A227;
+  --evermont-white: #FFFFFF;
+  --evermont-surface: #F5F6FA;
+  --evermont-muted: color-mix(in srgb, var(--evermont-navy) 58%, var(--evermont-white));
+  --evermont-border: color-mix(in srgb, var(--evermont-navy) 14%, var(--evermont-white));
+}
+
+.bg-evermont-blue { background-color: var(--evermont-royal); }
+.text-evermont-blue { color: var(--evermont-royal); }
+.border-evermont-blue { border-color: var(--evermont-royal); }
+.bg-evermont-dark { background-color: var(--evermont-navy); }
+.text-evermont-dark { color: var(--evermont-navy); }
+.border-evermont-dark { border-color: var(--evermont-navy); }
+.bg-evermont-gold { background-color: var(--evermont-gold); }
+.text-evermont-gold { color: var(--evermont-gold); }
+.border-evermont-gold { border-color: var(--evermont-gold); }
+.bg-evermont-white { background-color: var(--evermont-white); }
+.text-evermont-white { color: var(--evermont-white); }
+.bg-evermont-light { background-color: var(--evermont-surface); }
+.text-evermont-muted { color: var(--evermont-muted); }
+.border-evermont-border { border-color: var(--evermont-border); }

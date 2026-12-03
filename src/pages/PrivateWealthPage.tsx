@@ -11,7 +11,7 @@ const sections = [
 ] as const
 
 export const PrivateWealthPage: React.FC = () => (
-  <PublicDocument path="/private-wealth" eyebrow="Private Wealth" title="A more considered financial experience." lede="Where Private Wealth Is Protected. Built on Integrity. Guided by Excellence." imageAlt="City skyline at dusk reflected across calm water" actions={[{ href: '/open-account', label: 'Become a Member' }, { href: LOGIN_URL, label: 'Member Login', external: true }]}>
+  <PublicDocument path="/private-wealth" eyebrow="Private Wealth" title="A more considered financial experience." lede="Where Private Wealth Is Protected. Built on Integrity. Guided by Excellence." imageAlt="EVERMONT Credit Union storefront with blue signage and a white facade." actions={[{ href: '/open-account', label: 'Explore Membership' }, { href: LOGIN_URL, label: 'Login', external: true }]}>
     <section className="bg-white" aria-labelledby="wealth-intro">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[.8fr_1.2fr] lg:gap-16 lg:px-12 lg:py-24">
         <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8D6A13]">The EVERMONT perspective</p><h2 id="wealth-intro" className="mt-4 font-serif text-4xl leading-tight text-[#111B32]">Discretion begins with being clear.</h2></div>
@@ -24,7 +24,7 @@ export const PrivateWealthPage: React.FC = () => (
     </section>
     <section className="bg-[#F7F8FA]" aria-label="Private wealth service principles">
       <div className="mx-auto grid max-w-7xl gap-px border-y border-slate-200 bg-slate-200 md:grid-cols-2">
-        {sections.map(([title, body], index) => <article key={title} className="bg-white px-5 py-10 sm:px-8 lg:px-12 lg:py-12"><p className="text-xs font-semibold tracking-[0.16em] text-[#9B7B2A]">0{index + 1}</p><h2 className="mt-4 font-serif text-2xl text-[#111B32]">{title}</h2><p className="mt-3 text-sm leading-7 text-slate-600">{body}</p></article>)}
+        {sections.map(([title, body]) => <article key={title} className="bg-white px-5 py-10 sm:px-8 lg:px-12 lg:py-12"><h2 className="font-serif text-2xl text-[#111B32]">{title}</h2><p className="mt-3 text-sm leading-7 text-slate-600">{body}</p></article>)}
       </div>
     </section>
     <section className="bg-[#10182B] text-white">

@@ -6,6 +6,7 @@ import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
 import { ROUTES } from '@/constants/routes'
+import { SEO } from '@/components/SEO'
 
 const AdminPage: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { user, loading: authLoading } = useAuth()
@@ -27,7 +28,7 @@ const AdminPage: React.FC<React.PropsWithChildren> = ({ children }) => {
 
   if (authLoading || (user && authorized === null)) return <div className="min-h-screen bg-[#f3f6fc] p-8 text-slate-600" role="status" aria-live="polite">Verifying administrator access…</div>
   if (!user || !authorized) return <Navigate to={ROUTES.LOGIN} replace />
-  return <>{children}</>
+  return <><SEO title="Protected Administration" description="Protected EVERMONT administration area." path="/admin" noIndex />{children}</>
 }
 
 export const AdminRoutes: React.FC = () => {
