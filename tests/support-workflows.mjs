@@ -938,7 +938,13 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
    if(url.pathname.endsWith('/admin_roles'))return json([{role}])
    if(url.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
-   if(url.pathname.endsWith('/support_conversations'))return json([row])
+   if(url.pathname.endsWith('/support_conversations')){
+     if(url.searchParams.get('select')?.includes('latest:')){
+       assert.equal(url.searchParams.get('subject'),'like.Cards: %')
+       assert.equal(url.searchParams.get('assigned_to'),'eq.'+member)
+     }
+     return json([row])
+   }
    if(url.pathname.endsWith('/support_messages')){
     assert.equal(opt.method,'GET')
     assert.equal(url.searchParams.get('is_internal'),role==='OPERATIONS'?'eq.false':null)
@@ -946,7 +952,7 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    }
    return json([])
   }
-  for(const query of [{},{id:ticket}]){
+  for(const query of [{category:'Cards',assignment:'mine'},{id:ticket}]){
    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
    assert.equal(res.code,200)

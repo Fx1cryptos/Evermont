@@ -50,7 +50,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     ...(canViewSupport ? [{label:'Support inbox',path:'/admin/support',icon:Headphones}] : []),
     ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'Automation health',path:'/admin/automation',icon:ShieldCheck},{label:'Notification queue',path:'/admin/notification-queue',icon:ShieldCheck}] : []),
     {label:'Role & permissions',path:'/admin/roles',icon:BookOpen},
-    {label:'Access settings',path:'/admin/security',icon:KeyRound},
+    {label:'Staff settings',path:'/admin/settings',icon:KeyRound},
   ]
   const links = (expanded:boolean) => adminMenuItems.map(({label,path,icon:Icon})=>(
     <NavLink key={path} to={path} aria-label={label} onClick={()=>setMobileMenuOpen(false)}

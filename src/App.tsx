@@ -11,7 +11,6 @@ import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
-import { AdminComingSoonPage } from '@/pages/admin/AdminComingSoonPage'
 import { NotificationQueuePage } from '@/pages/admin/NotificationQueuePage'
 import { AdminAutomationPage } from '@/pages/admin/AdminAutomationPage'
 import { AdminSupportPage } from '@/pages/admin/AdminSupportPage'
@@ -76,10 +75,17 @@ function AdminSection({section}:{section:string}) {
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
   if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
 
-  return <AdminComingSoonPage section={section} />
+  if (section==='settings') return <AdminLayout><section className="private-surface p-6">
+    <p className="private-overline">Administration</p><h1 className="private-heading">Staff settings</h1>
+    <ul className="mt-4 space-y-3 text-[#0504AA] underline">
+      <li><Link to="/admin/roles">Your role and permissions</Link></li>
+      <li><Link to="/admin/security">Sign-in and profile settings</Link></li>
+      {(role==='SUPER_ADMIN' || role==='ADMIN') && <li><Link to="/admin/automation">Check integration and worker health</Link></li>}
+    </ul></section></AdminLayout>
+  return <AdminLayout><p role="alert">Your staff role does not have access to this report.</p></AdminLayout>
 }
 
-const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
+const ADMIN_SECTIONS = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
 
 /** Router-agnostic route table, shared by the browser app and the build-time prerenderer. */
 export const AppRoutes: React.FC = () => (
@@ -127,7 +133,7 @@ export const AppRoutes: React.FC = () => (
     <Route path="/admin/notification-queue" element={<Admin title="Notification queue"><NotificationQueuePage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
     <Route path="/admin/support" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
-    {ADMIN_SOON.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
+    {ADMIN_SECTIONS.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
 
     <Route path="*" element={<NotFoundPage />} />
   </Routes>
