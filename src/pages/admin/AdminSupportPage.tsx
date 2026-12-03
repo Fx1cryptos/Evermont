@@ -109,6 +109,8 @@ const InboxWorkspace: React.FC = () => {
   const [messageSearch,setMessageSearch] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [category,setCategory] = useState('all')
+  const [assignment,setAssignment] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
   const [note, setNote] = useState(false)
   const [reply, setReply] = useState('')
@@ -124,10 +126,10 @@ const InboxWorkspace: React.FC = () => {
     () => supportRequest<GmailStatus>('/api/support-gmail'),
     { refreshInterval: 60000, revalidateOnFocus: true },
   )
-  const inboxKey = ['support-inbox', user?.id, search, statusFilter, priorityFilter,page]
+  const inboxKey = ['support-inbox', user?.id, search, statusFilter, priorityFilter,category,assignment,page]
   const { data: inboxData, error: inboxError, isLoading: inboxLoading, mutate: refreshInbox } = useSWR<InboxResult>(
     inboxKey,
-    () => supportRequest<InboxResult>(`/api/support?q=${encodeURIComponent(search)}&status=${statusFilter}&priority=${priorityFilter}&page=${page}`),
+    () => supportRequest<InboxResult>(`/api/support?q=${encodeURIComponent(search)}&status=${statusFilter}&priority=${priorityFilter}&category=${encodeURIComponent(category)}&assignment=${assignment}&page=${page}`),
     { refreshInterval: 5000, revalidateOnFocus: true },
   )
   const { data: cachedDetail, error: detailError, isLoading: detailLoading, mutate: refreshDetail } = useSWR<DetailResult>(
@@ -184,6 +186,17 @@ const InboxWorkspace: React.FC = () => {
     }
   }
 
+  async function escalate() {
+    if (!id || working || !canManageSupport || !window.confirm('Escalate this case to urgent human support?')) return
+    setWorking(true);setActionError('')
+    try {
+      const result = await supabase.rpc('escalate_support_case',{p_ticket:id})
+      if (result.error) throw result.error
+      if (!result.data) setActionError('The case is already escalated or is no longer open.')
+      await Promise.all([refreshInbox(),refreshDetail()])
+    } catch {setActionError('Escalation could not be confirmed. Check the case before retrying.')}
+    finally {setWorking(false)}
+  }
   const replyAttempt = useRef<{intent: string; key: string} | null>(null)
   const replySending = useRef(false)
   const sendReply = async (event: React.FormEvent) => {
@@ -306,6 +319,10 @@ const InboxWorkspace: React.FC = () => {
               </label>
               <button type="button" aria-pressed={search === 'Membership eligibility'} onClick={() => { setPage(0); setSearch(search === 'Membership eligibility' ? '' : 'Membership eligibility') }} className="mt-2 rounded-lg border px-3 py-2 text-xs font-semibold text-[#0504AA]">Membership inquiries</button>
               <div className="mt-3 grid grid-cols-2 gap-2">
+                <select aria-label="Complaint category" className="min-w-0 rounded border p-2 text-xs" value={category} onChange={e=>{setPage(0);setCategory(e.target.value)}}>
+                  <option value="all">All categories</option>{complaintCategories.map(c=><option key={c}>{c}</option>)}</select>
+                <select aria-label="Case assignment" className="min-w-0 rounded border p-2 text-xs" value={assignment} onChange={e=>{setPage(0);setAssignment(e.target.value)}}>
+                  <option value="all">All assignments</option><option value="mine">Assigned to me</option><option value="unassigned">Unassigned</option></select>
                 <label className="relative">
                   <span className="sr-only">Filter by status</span>
                   <select value={statusFilter} onChange={event => {setPage(0);setStatusFilter(event.target.value)}} className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-2.5 pr-7 text-xs text-slate-600 outline-none focus:border-[#0504AA]">
@@ -385,6 +402,7 @@ const InboxWorkspace: React.FC = () => {
               Status:statusLabel[detail.conversation.status], Assignment:detail.conversation.assigned_to===user?.id?'Assigned to you':detail.conversation.assigned_to||'Unassigned',
               Reference:detail.conversation.id
             }).map(([label,value])=><div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value}</dd></div>)}</dl>
+            {canManageSupport && !['closed','resolved'].includes(detail.conversation.status) && <button type="button" disabled={working} onClick={()=>void escalate()} className="rounded-lg border p-2 text-sm">Escalate to urgent support</button>}
             {canManageSupport && <section className="border-t pt-3"><h3 className="text-sm font-bold">Private staff notes</h3>{detail.messages.some(m=>m.is_internal)?<ul className="space-y-2">{detail.messages.filter(m=>m.is_internal && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m=><li key={m.id} className="break-words rounded-lg bg-amber-50 p-2 text-sm"><time className="block text-xs">{formatDate(m.created_at)}</time>{m.body}</li>)}</ul>:<p className="text-xs text-slate-500">No private notes.</p>}</section>}
           </aside>}
         </div>

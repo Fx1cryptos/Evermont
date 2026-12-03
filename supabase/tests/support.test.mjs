@@ -46,6 +46,9 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  const file=f=>readFileSync(f,'utf8')
  await db.exec(file('supabase/tests/fixtures/support_base_schema.sql'))
  for(const f of ['supabase/migrations/20261121130000_support_gmail_inbox.sql','supabase/review/member_support.sql','supabase/review/support_message_submission.sql','supabase/migrations/20261124120000_support_staff_reply_permissions.sql','supabase/review/support_knowledge.sql']) await db.exec(file(f))
+ await db.exec('create publication supabase_realtime')
+ for(let i=0;i<2;i++) await db.exec(file('supabase/review/support_realtime.sql'))
+ assert.deepEqual((await db.query("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename")).rows.map(r=>r.tablename),['support_conversations','support_messages'])
  const member=crypto.randomUUID(),staff=crypto.randomUUID(),other=crypto.randomUUID(),req=crypto.randomUUID()
  const session=async(id,role)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role '+role)}
  await db.query("insert into admin_roles values($1,'ADMIN')",[staff])
@@ -67,6 +70,10 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  await session('','service_role')
  await db.query("update support_notification_outbox set status='failed' where conversation_id=$1",[ticket])
  assert.ok((await db.query("select id from support_notification_outbox where conversation_id=$1 and status='failed'",[ticket])).rows.length)
+ await session(staff,'authenticated')
+ assert.equal((await db.query('select id from support_conversations')).rows.length,1)
+ assert.equal((await db.query('select body from support_messages')).rows.length,3)
+ assert.equal((await db.query('select id from support_messages where is_internal')).rows.length,0)
  await session(member,'authenticated')
  const visible=(await db.query('select sender_role,body from support_messages order by turn_number')).rows
  assert.deepEqual(visible.map(m=>m.sender_role),['member','system','support'])

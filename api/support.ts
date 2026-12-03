@@ -1,3 +1,4 @@
+import { complaintCategories } from '../shared/supportCategories.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
 import { processConversationNotification } from './_lib/notifications.js'
@@ -102,6 +103,15 @@ export default async function handler(request: RequestLike, response: ResponseLi
         .order('id').range(page*pageSize,(page+1)*pageSize)
       if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
       if (priority && priority !== 'all') conversationsQuery = conversationsQuery.eq('priority', priority)
+      const category = getQueryString(request,'category')
+      const assignment = getQueryString(request,'assignment')
+      if (category && category !== 'all') {
+        if (!complaintCategories.some(c=>c===category)) { response.status(400).json({error:'Invalid case category.'}); return }
+        conversationsQuery = conversationsQuery.like('subject',category+': %')
+      }
+      if (assignment === 'mine') conversationsQuery = conversationsQuery.eq('assigned_to',user.id)
+      else if (assignment === 'unassigned') conversationsQuery = conversationsQuery.is('assigned_to',null)
+      else if (assignment && assignment !== 'all') { response.status(400).json({error:'Invalid assignment.'}); return }
       if (query) {
         const text = query.replace(/[^\p{L}\p{N} -]/gu,' ').trim().slice(0,120)
         if (UUID_PATTERN.test(text)) conversationsQuery = conversationsQuery.eq('id',text)
