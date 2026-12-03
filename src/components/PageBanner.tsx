@@ -26,7 +26,7 @@ export const PageBanner: React.FC<{ assetKey: BrandAssetKey; alt: string; eyebro
       </div>
       <figure className="overflow-hidden border border-evermont-white/20 bg-evermont-light p-2 sm:p-3">
         <BrandAssetImage asset={assetKey} alt={alt} loading="eager" className="w-full" imageClassName="size-full object-contain" objectFit="contain" />
-        <figcaption className="bg-evermont-light px-3 py-3 text-xs leading-5 text-evermont-dark sm:px-4">{artworkCaption(assetKey)}</figcaption>
+        <figcaption className="bg-evermont-light px-3 py-3 pr-20 text-xs leading-5 text-evermont-dark sm:px-4 sm:pr-20">{artworkCaption(assetKey)}</figcaption>
       </figure>
     </div>
   </section>

@@ -105,7 +105,7 @@ async function readTransaction(): Promise<TokenSnapshot['transaction']> {
       rpc<BaseTransaction>('eth_getTransactionByHash', [DEPLOYMENT_TX]),
       rpc<TransactionReceipt>('eth_getTransactionReceipt', [DEPLOYMENT_TX]),
     ])
-    if (!transaction || !receipt) return { hash: DEPLOYMENT_TX, status: 'pending', recipient: transaction?.to ?? null, createdContractAddress: null }
+    if (!transaction || !receipt) return { hash: DEPLOYMENT_TX, status: transaction && !receipt ? 'pending' : 'unavailable', recipient: transaction?.to ?? null, createdContractAddress: null }
     return {
       hash: DEPLOYMENT_TX,
       status: receipt.status?.toLowerCase() === '0x1' ? 'success' : 'unavailable',
