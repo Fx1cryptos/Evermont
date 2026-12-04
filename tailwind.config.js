@@ -8,13 +8,15 @@ export default {
     extend: {
       colors: {
         evermont: {
-          blue: '#080A9F',
+          royal: '#0504AA',
+          navy: '#07132B',
+          gold: '#C9A227',
           white: '#FFFFFF',
-          gold: '#C8A43D',
-          dark: '#07143D',
-          light: '#F5F7FB',
-          border: '#e0e0e0',
-          muted: '#6b7280',
+          light: '#F5F6FA',
+          blue: '#0504AA',
+          dark: '#07132B',
+          border: '#D8DDE8',
+          muted: '#626B79',
         },
       },
       fontFamily: {

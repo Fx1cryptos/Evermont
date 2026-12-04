@@ -17,9 +17,16 @@ Allow: /privacy
 Allow: /terms
 Allow: /accessibility
 Allow: /disclosures
+Allow: /digital-assets
+Disallow: /api/
 Disallow: /login
+Disallow: /sign-in
 Disallow: /register
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
 Disallow: /dashboard
+Disallow: /accounts
 Disallow: /account
 Disallow: /admin
 Disallow: /activation

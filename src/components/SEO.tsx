@@ -1,5 +1,5 @@
 import { Helmet } from 'react-helmet-async'
-import { canonicalUrl, LOGO_PATH, MAILING_ADDRESS, SITE_NAME, SITE_URL, SUPPORT_EMAIL, SUPPORT_PHONE_SCHEMA } from '@/content/publicPages'
+import { canonicalUrl, LOGO_PATH, SITE_NAME, SITE_URL, SOCIAL_X_URL, SUPPORT_EMAIL } from '@/content/publicPages'
 
 type SEOProps = {
   title: string
@@ -21,17 +21,13 @@ export const SEO: React.FC<SEOProps> = ({ title, description, path = '/', image,
     url: `${SITE_URL}/`,
     logo: `${SITE_URL}${LOGO_PATH}`,
     email: SUPPORT_EMAIL,
-    telephone: SUPPORT_PHONE_SCHEMA,
+    sameAs: [SOCIAL_X_URL],
     description,
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: MAILING_ADDRESS[1],
-      addressLocality: 'South Burlington',
-      addressRegion: 'VT',
-      postalCode: '05407-2147',
-      addressCountry: 'US',
+    contactPoint: {
+      '@type': 'ContactPoint',
+      email: SUPPORT_EMAIL,
+      contactType: 'customer support',
     },
-    sameAs: ['https://x.com/evermont_credit?s=11'],
   }
 
   return (
@@ -44,8 +40,8 @@ export const SEO: React.FC<SEOProps> = ({ title, description, path = '/', image,
       <meta property="og:type" content="website" />
       <meta property="og:site_name" content={SITE_NAME} />
       <meta property="og:image" content={shareImage} />
-      <meta property="og:image:alt" content={image ? `${SITE_NAME} page banner` : 'Evermont Credit Union logo'} />
-      <meta name="twitter:card" content="summary" />
+      <meta property="og:image:alt" content={`${SITE_NAME} editorial image`} />
+      <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={fullTitle} />
       <meta name="twitter:description" content={description} />
       <meta name="twitter:image" content={shareImage} />
