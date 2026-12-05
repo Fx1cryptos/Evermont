@@ -11,11 +11,12 @@ export const LOGO_PATH = '/images/evermont-logo.jpeg'
 
 export const publicNav = [
   { label: 'Home', href: '/' },
-  { label: 'About Us', href: '/about' },
-  { label: 'Checking', href: '/checking' },
-  { label: 'Savings', href: '/savings' },
+  { label: 'Banking', href: '/personal-banking' },
+  { label: 'Loans', href: '/loans' },
+  { label: 'Wealth', href: '/private-wealth' },
   { label: 'Digital Assets', href: '/digital-assets' },
-  { label: 'Crypto Loans', href: '/loans' },
+  { label: 'Security', href: '/security' },
+  { label: 'About', href: '/about' },
   { label: 'Contact', href: '/contact' },
 ] as const
 
@@ -26,11 +27,12 @@ export const quickLinks = [
 ] as const
 
 export const serviceLinks = [
+  { label: 'Private Wealth', href: '/private-wealth' },
   { label: 'Checking Accounts', href: '/checking' },
   { label: 'Savings Accounts', href: '/savings' },
+  { label: 'Loans', href: '/loans' },
   { label: 'Transfers and Payments', href: '/services' },
   { label: 'Digital Assets', href: '/digital-assets' },
-  { label: 'Crypto Loans', href: '/loans' },
   { label: 'Security Information', href: '/security' },
 ] as const
 
@@ -60,7 +62,7 @@ const page = (path: string, title: string, description: string, assetKey: BrandA
 })
 
 export const publicPages: PageSeo[] = [
-  page('/', 'A Considered Approach to Private Wealth | EVERMONT Credit Union', 'Explore EVERMONT public information about private wealth positioning, service categories and digital assets. Availability and terms must be confirmed directly.', 'homepageBannerOne', true),
+  page('/', 'Where Private Wealth Is Protected | EVERMONT Credit Union', 'Discover EVERMONT Credit Union’s private-wealth identity, banking information and digital asset experience. Built on Integrity. Guided by Excellence.', 'homepageBannerTwo', true),
   page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Learn about EVERMONT’s principles of integrity, discretion, responsible communication and private-wealth positioning.', 'aboutStorefront', true),
   page('/personal-banking', 'Personal Banking Information | EVERMONT Credit Union', 'Review informational banking categories and confirm current availability directly with EVERMONT.', 'checking'),
   page('/private-wealth', 'Private Wealth | EVERMONT Credit Union', 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', 'aboutStorefront'),

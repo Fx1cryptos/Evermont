@@ -63,10 +63,10 @@ textarea:focus {
 
 :root {
   --evermont-royal: #0504AA;
-  --evermont-navy: #07132B;
+  --evermont-navy: #07142D;
   --evermont-gold: #C9A227;
   --evermont-white: #FFFFFF;
-  --evermont-surface: #F5F6FA;
+  --evermont-surface: #F5F7FB;
   --evermont-muted: color-mix(in srgb, var(--evermont-navy) 58%, var(--evermont-white));
   --evermont-border: color-mix(in srgb, var(--evermont-navy) 14%, var(--evermont-white));
 }

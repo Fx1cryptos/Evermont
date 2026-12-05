@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const { render, prerenderPaths } = await import(path.join(root, 'dist/server/entry-server.js'))
+const { render, prerenderPaths, publicPages, SITE_URL } = await import(path.join(root, 'dist/server/entry-server.js'))
 const templatePath = path.join(root, 'dist/index.html')
 const template = fs.readFileSync(templatePath, 'utf8')
 const titles = new Map()
@@ -33,3 +33,11 @@ for (const route of prerenderPaths) {
   fs.writeFileSync(file, page)
   console.log(`prerendered ${route} -> ${path.basename(file)} | ${title}`)
 }
+
+const lastmod = new Date().toISOString().slice(0, 10)
+const sitemapEntries = publicPages.map(({ path: route }) => {
+  const location = route === '/' ? `${SITE_URL}/` : `${SITE_URL}${route}`
+  return `  <url><loc>${location}</loc><lastmod>${lastmod}</lastmod></url>`
+}).join('\n')
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapEntries}\n</urlset>\n`
+fs.writeFileSync(path.join(root, 'dist', 'sitemap.xml'), sitemap)

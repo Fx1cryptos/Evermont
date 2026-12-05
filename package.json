@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",
+    "@coinbase/wallet-sdk": "^4.3.6",
     "@supabase/server": "^1.9.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
@@ -24,6 +25,7 @@
     "react-dom": "^18.2.0",
     "react-helmet-async": "^3.0.0",
     "react-router-dom": "^6.20.0",
+    "recharts": "^3.11.3",
     "swr": "^2.5.1"
   },
   "devDependencies": {

@@ -9,19 +9,19 @@ export default {
       colors: {
         evermont: {
           royal: '#0504AA',
-          navy: '#07132B',
+          navy: '#07142D',
           gold: '#C9A227',
           white: '#FFFFFF',
-          light: '#F5F6FA',
+          light: '#F5F7FB',
           blue: '#0504AA',
-          dark: '#07132B',
-          border: '#D8DDE8',
-          muted: '#626B79',
+          dark: '#07142D',
+          border: '#D9E1EC',
+          muted: '#5E6878',
         },
       },
       fontFamily: {
-        sans: ['"Avenir Next"', 'Segoe UI', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        serif: ['"Iowan Old Style"', 'Palatino', '"Palatino Linotype"', 'Georgia', 'serif'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['Playfair Display', 'Georgia', 'serif'],
       },
       spacing: {
         sidebar: '280px',
