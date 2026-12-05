@@ -9,12 +9,13 @@ export default {
       colors: {
         evermont: {
           royal: '#0504AA',
-          navy: '#07142D',
+          navy: '#0A1628',
+          lime: '#AFFF1A',
           gold: '#C9A227',
           white: '#FFFFFF',
-          light: '#F5F7FB',
+          light: '#F3F6FA',
           blue: '#0504AA',
-          dark: '#07142D',
+          dark: '#0A1628',
           border: '#D9E1EC',
           muted: '#5E6878',
         },

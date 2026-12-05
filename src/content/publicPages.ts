@@ -11,18 +11,15 @@ export const LOGO_PATH = '/images/evermont-logo.jpeg'
 
 export const publicNav = [
   { label: 'Home', href: '/' },
-  { label: 'Banking', href: '/personal-banking' },
-  { label: 'Loans', href: '/loans' },
-  { label: 'Wealth', href: '/private-wealth' },
+  { label: 'About Us', href: '/about' },
+  { label: 'Services', href: '/services' },
+  { label: 'Wealth Management', href: '/private-wealth' },
   { label: 'Digital Assets', href: '/digital-assets' },
-  { label: 'Security', href: '/security' },
-  { label: 'About', href: '/about' },
-  { label: 'Contact', href: '/contact' },
+  { label: 'Contact Us', href: '/contact' },
 ] as const
 
 export const quickLinks = [
   ...publicNav,
-  { label: 'Services', href: '/services' },
   { label: 'Explore Membership', href: '/open-account' },
 ] as const
 
@@ -62,7 +59,7 @@ const page = (path: string, title: string, description: string, assetKey: BrandA
 })
 
 export const publicPages: PageSeo[] = [
-  page('/', 'Where Private Wealth Is Protected | EVERMONT Credit Union', 'Discover EVERMONT Credit Union’s private-wealth identity, banking information and digital asset experience. Built on Integrity. Guided by Excellence.', 'homepageBannerTwo', true),
+  page('/', 'EVERMONT Credit Union | Private Wealth. Personal Service.', 'Discover a more personal approach to banking, wealth management and modern financial services with EVERMONT Credit Union.', 'aboutStorefront', true),
   page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Learn about EVERMONT’s principles of integrity, discretion, responsible communication and private-wealth positioning.', 'aboutStorefront', true),
   page('/personal-banking', 'Personal Banking Information | EVERMONT Credit Union', 'Review informational banking categories and confirm current availability directly with EVERMONT.', 'checking'),
   page('/private-wealth', 'Private Wealth | EVERMONT Credit Union', 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', 'aboutStorefront'),

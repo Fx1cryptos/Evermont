@@ -4,15 +4,15 @@ import { ArrowDownToLine, Menu, X } from 'lucide-react'
 import { PWAInstallExperience, requestEvermontInstall } from '@/components/PWAInstallExperience'
 import { legalNav, LOGO_PATH, publicNav, quickLinks, serviceLinks, SITE_NAME, SOCIAL_X_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL, LOGIN_URL } from '@/content/publicPages'
 
-const loginClass = 'inline-flex min-h-11 items-center justify-center border border-evermont-blue px-4 py-2.5 text-sm font-semibold text-evermont-blue transition hover:bg-evermont-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold'
-const membershipClass = 'inline-flex min-h-11 items-center justify-center bg-evermont-gold px-5 py-2.5 text-sm font-semibold text-evermont-dark transition hover:bg-evermont-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold'
+const loginClass = 'inline-flex min-h-11 items-center justify-center rounded-full border border-evermont-blue px-4 py-2.5 text-sm font-semibold text-evermont-blue transition hover:bg-evermont-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold'
+const membershipClass = 'inline-flex min-h-11 items-center justify-center rounded-full bg-evermont-lime px-5 py-2.5 text-sm font-semibold text-evermont-dark transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold'
 
 export const SignInLink: React.FC<{ className?: string }> = ({ className = loginClass }) => (
   <a href={LOGIN_URL} aria-label="Open the EVERMONT member portal sign-in" className={className}>Member Login</a>
 )
 
 export const OpenAccountButton: React.FC<{ className?: string }> = ({ className = membershipClass }) => (
-  <Link to="/open-account" className={className}>Become a Member</Link>
+  <Link to="/open-account" className={className}>Open an Account</Link>
 )
 
 export const MemberLoginLink = SignInLink
@@ -55,21 +55,25 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
     <div className="min-h-screen bg-evermont-white text-evermont-dark">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-evermont-white focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-evermont-blue">Skip to content</a>
       <header className="sticky top-0 z-50 border-b border-evermont-border bg-evermont-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <Link to="/" className="flex min-w-0 shrink-0 items-center gap-3" aria-label={`${SITE_NAME} home`}>
-            <img src={LOGO_PATH} alt="" width="48" height="48" className="size-10 object-contain sm:size-12" />
-            <span className="min-w-0"><span className="block whitespace-nowrap font-serif text-base font-semibold tracking-[0.08em] text-evermont-dark sm:text-lg">EVERMONT</span><span className="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-evermont-muted sm:block">Credit Union</span></span>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-2 py-2.5 sm:px-6 lg:px-8">
+          <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3" aria-label={`${SITE_NAME} home`}>
+            <img src={LOGO_PATH} alt="" width="48" height="48" className="size-8 object-contain sm:size-12" />
+            <span className="min-w-0"><span className="block whitespace-nowrap font-serif text-sm font-semibold tracking-[0.06em] text-evermont-dark sm:text-lg">EVERMONT</span><span className="hidden text-[9px] font-semibold uppercase tracking-[0.2em] text-evermont-muted sm:block">Credit Union</span></span>
           </Link>
           <nav className="hidden items-center gap-4 text-xs font-semibold text-evermont-muted xl:flex 2xl:gap-5" aria-label="Primary navigation">
             {publicNav.map((item) => <Link key={item.href} to={item.href} aria-current={current(item.href) ? 'page' : undefined} className={`whitespace-nowrap transition hover:text-evermont-blue ${current(item.href) ? 'text-evermont-blue underline decoration-evermont-gold decoration-2 underline-offset-8' : ''}`}>{item.label}</Link>)}
           </nav>
-          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2 xl:flex">
             <SignInLink className={loginClass} />
             <OpenAccountButton className={membershipClass} />
           </div>
-          <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center border border-evermont-border text-evermont-blue transition hover:bg-evermont-light xl:hidden" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close navigation menu' : 'Open navigation menu'}>
-            {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
-          </button>
+          <div className="flex shrink-0 items-center gap-1 xl:hidden">
+            <SignInLink className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full border border-evermont-blue px-2 text-[10px] font-semibold text-evermont-blue transition hover:bg-evermont-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold sm:min-h-11 sm:px-3 sm:text-xs" />
+            <OpenAccountButton className="inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full bg-evermont-lime px-2 text-[10px] font-semibold text-evermont-dark transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold sm:min-h-11 sm:px-3 sm:text-xs" />
+            <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-evermont-border text-evermont-blue transition hover:bg-evermont-light sm:size-11" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close navigation menu' : 'Open navigation menu'}>
+              {open ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
         {open && (
           <nav id="mobile-navigation" className="border-t border-evermont-border bg-evermont-white px-4 py-3 shadow-lg xl:hidden" aria-label="Mobile navigation">
@@ -88,9 +92,9 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.2fr_.8fr_.9fr_1fr] lg:px-12">
           <div>
             <Link to="/" className="inline-flex items-center gap-3" aria-label={`${SITE_NAME} home`}><img src={LOGO_PATH} alt="" width="48" height="48" className="size-12 object-contain" /><span className="font-serif text-lg font-semibold tracking-[0.08em] text-evermont-dark">EVERMONT</span></Link>
-            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-evermont-blue">Private Wealth Secured Bank</p>
-            <p className="mt-2 max-w-xs font-serif text-xl leading-7 text-evermont-dark">Where Private Wealth Is Protected.</p>
-            <p className="mt-2 max-w-xs text-sm leading-6 text-evermont-muted">Built on Integrity. Guided by Excellence.</p>
+            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-evermont-blue">Private Wealth. Personal Service.</p>
+            <p className="mt-2 max-w-xs font-serif text-xl leading-7 text-evermont-dark">A thoughtful approach to financial services.</p>
+            <p className="mt-2 max-w-xs text-sm leading-6 text-evermont-muted">Explore public information and confirm availability directly.</p>
             <div className="mt-5 flex flex-wrap gap-2"><SignInLink className={loginClass} /><OpenAccountButton className={membershipClass} /></div>
           </div>
           <nav aria-label="Explore EVERMONT"><h2 className="text-sm font-semibold text-evermont-dark">Explore</h2><ul className="mt-3 space-y-2 text-sm">{quickLinks.map((item) => <li key={item.href}><Link to={item.href} className="text-evermont-muted transition hover:text-evermont-blue">{item.label}</Link></li>)}</ul></nav>

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Home, Share, Smartphone, X } from 'lucide-react'
 
-const DISMISSED_KEY = 'evermont-install-invitation-dismissed'
 const INSTALL_EVENT = 'evermont:open-install'
 
 type InstallPromptEvent = Event & {
@@ -13,13 +12,6 @@ export const requestEvermontInstall = () => window.dispatchEvent(new Event(INSTA
 
 const isIosDevice = () => /iphone|ipad|ipod/i.test(window.navigator.userAgent)
 const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
-const wasDismissed = () => {
-  try { return Boolean(window.localStorage.getItem(DISMISSED_KEY)) } catch { return false }
-}
-const saveInstallPreference = (value: string) => {
-  try { window.localStorage.setItem(DISMISSED_KEY, value) } catch { return }
-}
-
 export const PWAInstallExperience = () => {
   const [promptVisible, setPromptVisible] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
@@ -40,31 +32,23 @@ export const PWAInstallExperience = () => {
       setInstalled(true)
       setPromptVisible(false)
       setInstallPrompt(null)
-      saveInstallPreference('installed')
     }
     const openPrompt = () => {
-      if (!isInstalled()) setPromptVisible(true)
-    }
-    const revealOnScroll = () => {
-      if (window.scrollY > Math.max(720, window.innerHeight) && !wasDismissed() && !installedAtStart) setPromptVisible(true)
+      if (!installedAtStart) setPromptVisible(true)
     }
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall)
     window.addEventListener('appinstalled', handleInstalled)
     window.addEventListener(INSTALL_EVENT, openPrompt)
-    window.addEventListener('scroll', revealOnScroll, { passive: true })
-    revealOnScroll()
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
       window.removeEventListener('appinstalled', handleInstalled)
       window.removeEventListener(INSTALL_EVENT, openPrompt)
-      window.removeEventListener('scroll', revealOnScroll)
     }
   }, [])
 
   const dismiss = () => {
-    saveInstallPreference('dismissed')
     setPromptVisible(false)
     setManualInstructions(false)
   }
@@ -78,12 +62,7 @@ export const PWAInstallExperience = () => {
     try {
       await installPrompt.prompt()
       const choice = await installPrompt.userChoice
-      if (choice.outcome === 'accepted') {
-        setInstalled(true)
-        saveInstallPreference('installed')
-      } else {
-        saveInstallPreference('dismissed')
-      }
+      if (choice.outcome === 'accepted') setInstalled(true)
       setInstallPrompt(null)
       setPromptVisible(false)
     } catch {
