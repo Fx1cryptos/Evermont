@@ -1,5 +1,5 @@
 import { TransactionHistoryRow } from '@/components/member/TransactionHistoryRow'
-import { activityDescription, activityDisclosure } from '@/utils/activityPresentation'
+import { activityDescription } from '@/utils/activityPresentation'
 import { useSearchParams } from 'react-router-dom'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
@@ -28,7 +28,6 @@ export const TransactionsPage: React.FC = () => {
   const [openId, setOpenId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [attempt,retry] = useState(0)
-  const [partial,setPartial] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -36,17 +35,15 @@ export const TransactionsPage: React.FC = () => {
     let active = true
     void (async () => {
       setLoading(true)
-      setPartial(false)
       setError('')
       try {
-        const [owned, activity] = await Promise.all([
+        const [owned, recorded] = await Promise.all([
           accountService.getAccounts(user.id).catch(() => [] as Account[]),
-          transactionService.getMemberActivityResult(user.id),
+          transactionService.getTransactions(user.id),
         ])
         if (!active) return
         setAccounts(owned)
-        setRows(activity.rows)
-        setPartial(activity.illustrativeUnavailable)
+        setRows(recorded)
       } catch {
         if (active) {
           setRows([])
@@ -91,7 +88,6 @@ export const TransactionsPage: React.FC = () => {
           : 'No transactions match your filters'
 
   return <PortalShell title="Transaction history" eyebrow="Account activity">
-    {partial && <p role="status">Illustrative history is unavailable. Your recorded history is shown. <button onClick={() => retry(value => value + 1)}>Retry</button></p>}
     <header className="private-hero px-6 py-7"><p className="private-overline text-white">Member ledger</p><h2 className="mt-2 font-serif text-3xl">Account activity</h2><p className="mt-2 text-sm text-blue-100">Review posted amounts, references and the balance after each entry.</p></header>
     <div className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_220px]">
       <label className="relative">
@@ -115,7 +111,6 @@ export const TransactionsPage: React.FC = () => {
       <label className="grid gap-1 text-xs font-semibold text-slate-500">To<input type="date" aria-label="Filter to date" value={endDate} onChange={event => setEndDate(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" /></label>
     </div>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error} <button onClick={()=>retry(n=>n+1)} className="font-semibold underline">Retry history</button></p>}
-    {!loading && rows.some(row=>row.isSample) && <p className="mt-4 rounded-xl border border-[#C9A227]/40 bg-amber-50 p-4 text-sm text-[#07142D]">{activityDisclosure}</p>}
     <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {loading ? <p className="p-8 text-slate-500">Loading your activity...</p> : error ? null : !filtered.length ? <p className="p-8 text-slate-500">{emptyMessage}</p> : <>
         <div className="hidden grid-cols-[140px_1.4fr_.8fr_.8fr_.7fr_140px] gap-3 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">
