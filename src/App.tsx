@@ -48,6 +48,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/digital-assets" element={<DigitalAssetsPage />} />
       <Route path="/checking" element={<ServicePage />} />
       <Route path="/savings" element={<ServicePage />} />
+      <Route path="/mortgages" element={<ServicePage />} />
       <Route path="/credit-card" element={<ServicePage />} />
       <Route path="/loans" element={<ServicePage />} />
       <Route path="/retirement" element={<ServicePage />} />

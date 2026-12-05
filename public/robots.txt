@@ -8,6 +8,7 @@ Allow: /resources
 Allow: /contact
 Allow: /checking
 Allow: /savings
+Allow: /mortgages
 Allow: /credit-card
 Allow: /loans
 Allow: /retirement

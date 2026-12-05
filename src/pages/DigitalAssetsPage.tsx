@@ -3,6 +3,8 @@ import useSWR from 'swr'
 import { AlertTriangle, Copy, ExternalLink, ShieldCheck } from 'lucide-react'
 import { PublicDocument } from '@/components/PageBanner'
 import { BrandAssetImage } from '@/components/BrandAssetImage'
+import { PublicProjectWallet } from '@/components/PublicProjectWallet'
+import { EVERMONT_PUBLIC_WALLET, EVERMONT_PUBLIC_WALLET_EXPLORER } from '@/constants/publicWallet'
 import { pageByPath } from '@/content/publicPages'
 
 const DigitalAssetMarket = lazy(() => import('@/components/DigitalAssetMarket').then((module) => ({ default: module.DigitalAssetMarket })))
@@ -192,7 +194,7 @@ export const DigitalAssetsPage: React.FC = () => {
               <DetailRow label="Decimals" value={snapshot?.decimals ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
               <DetailRow label="Total supply" value={snapshot?.totalSupply ? `${snapshot.totalSupply} EVERMONT` : (isLoading ? 'Reading contract…' : 'Unavailable')} />
               <DetailRow label="Base Name Service" value="evermont.base.eth · project-provided name; resolution is not independently verified." />
-              <DetailRow label="Project wallet" value="No verified project wallet address is published on this page." />
+              <DetailRow label="Public project wallet (separate from token contract)" value={<a href={EVERMONT_PUBLIC_WALLET_EXPLORER} target="_blank" rel="noopener noreferrer" className="break-all font-mono text-evermont-blue underline underline-offset-4">{EVERMONT_PUBLIC_WALLET}</a>} />
               <DetailRow label="Contract address" value={<div className="flex flex-col items-start gap-2"><span className="font-mono">{CONTRACT}</span><div className="flex flex-wrap gap-4"><button type="button" onClick={copyContract} className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4"><Copy className="size-4" aria-hidden="true" />Copy address</button><a href={CONTRACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4">View on BaseScan<ExternalLink className="size-4" aria-hidden="true" /></a></div><span role="status" aria-live="polite" className="text-xs">{copyStatus}</span></div>} />
               <DetailRow label="Contract read status" value={<span aria-live="polite">{readStatus}</span>} />
               <DetailRow label="Last checked" value={formatCheckedAt(snapshot?.checkedAt)} />
@@ -201,9 +203,16 @@ export const DigitalAssetsPage: React.FC = () => {
         </div>
       </section>
 
+      <section className="bg-evermont-white" aria-labelledby="public-project-wallet-section-title">
+        <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:px-12 lg:py-16">
+          <h2 id="public-project-wallet-section-title" className="sr-only">EVERMONT public project wallet reference</h2>
+          <PublicProjectWallet />
+        </div>
+      </section>
+
       <section className="bg-evermont-light" aria-labelledby="wallet-section-title">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[.75fr_1.25fr] lg:px-12 lg:py-20">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Non-custodial connection</p><h2 id="wallet-section-title" className="mt-3 font-serif text-3xl leading-tight text-evermont-dark sm:text-4xl">Your wallet stays yours.</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">Coinbase Wallet is used only to establish a read-only connection and display the selected address’s token balance. EVERMONT does not receive wallet custody or private keys.</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Personal wallet connection</p><h2 id="wallet-section-title" className="mt-3 font-serif text-3xl leading-tight text-evermont-dark sm:text-4xl">Your wallet stays yours.</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">This optional read-only connection displays the selected visitor&apos;s personal wallet address and token balance. It is separate from the EVERMONT Public Wallet shown above. EVERMONT does not receive wallet custody or private keys.</p></div>
           <Suspense fallback={<p role="status" className="border border-evermont-border bg-evermont-white p-6 text-sm text-evermont-muted">Preparing the read-only wallet panel…</p>}><DigitalAssetWallet /></Suspense>
         </div>
       </section>

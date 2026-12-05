@@ -8,6 +8,15 @@ import type { BrandAssetKey } from '@/constants/brandAssets'
 type ProductContent = { eyebrow: string; title: string; lede: string; alt: string; asset: BrandAssetKey; caption: string; points: [string, string][] }
 
 const products: Record<string, ProductContent> = {
+  '/mortgages': {
+    eyebrow: 'Mortgages · Information only',
+    title: 'Mortgage information, without assumptions.',
+    lede: 'Explore general mortgage information and the questions to confirm before applying. No mortgage product, rate, approval or eligibility decision is represented as available here.',
+    alt: 'EVERMONT checking campaign artwork used as brand imagery; it does not represent a mortgage product or branch.',
+    asset: 'checking',
+    caption: 'Brand campaign image only. It does not establish mortgage availability, terms or physical locations.',
+    points: [['Explore options', 'Ask EVERMONT to confirm whether a mortgage option is currently available and what property or borrower criteria apply.'], ['Application preparation', 'If an application is offered, confirm required identity, income, property and financial documentation through the verified application process.'], ['Understand the terms', 'Rates, fees, repayment periods, eligibility and approval are not published or guaranteed here. Contact EVERMONT before relying on any mortgage information.']],
+  },
   '/checking': {
     eyebrow: 'Checking',
     title: 'A clear place for everyday banking information.',
