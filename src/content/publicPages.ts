@@ -20,6 +20,7 @@ export const publicNav = [
 
 export const quickLinks = [
   ...publicNav,
+  { label: 'Financial Resources', href: '/resources' },
   { label: 'Explore Membership', href: '/open-account' },
 ] as const
 
@@ -50,7 +51,7 @@ export type PageSeo = {
   jsonLd?: boolean
 }
 
-const page = (path: string, title: string, description: string, assetKey: BrandAssetKey, jsonLd = false): PageSeo => ({
+const page = (path: string, title: string, description: string, assetKey: BrandAssetKey, jsonLd = true): PageSeo => ({
   path,
   title,
   description,
@@ -71,9 +72,8 @@ export const publicPages: PageSeo[] = [
   page('/savings', 'Savings Accounts | EVERMONT Credit Union', 'Informational overview of savings. Product availability, rates, eligibility and terms must be confirmed directly.', 'aboutStorefront'),
   page('/mortgages', 'Mortgage Information | EVERMONT Credit Union', 'Review general mortgage information, application preparation and questions to confirm. Product availability, rates, eligibility and approval are not guaranteed.', 'checking'),
   page('/credit-card', 'Cards Information | EVERMONT Credit Union', 'Informational overview of payment cards. Availability, pricing, rewards and eligibility are not confirmed here.', 'checking'),
-  page('/loans', 'Crypto Loans Information | EVERMONT Credit Union', 'Educational information about digital-asset lending. No loan availability, rates, approvals or terms are represented as confirmed.', 'cryptoLoans'),
+  page('/loans', 'Loans and Credit Information | EVERMONT Credit Union', 'Educational information about financing and digital-asset lending risks. No loan availability, rates, approvals or terms are represented as confirmed.', 'cryptoLoans'),
   page('/retirement', 'Retirement Information | EVERMONT Credit Union', 'Educational retirement information. This page does not claim EVERMONT sponsors or administers a retirement plan.', 'aboutStorefront'),
-  page('/cryptocurrency', 'Digital Asset Information | EVERMONT Credit Union', 'General digital-asset information. Buying, selling, exchange and custody services are not represented as available.', 'cryptoStockLogo'),
   page('/open-account', 'Membership Enquiry | EVERMONT Credit Union', 'Learn about membership eligibility review and continue to the existing member portal. Registration does not guarantee membership.', 'aboutStorefront'),
   page('/security', 'Security Information | EVERMONT Credit Union', 'Practical account-safety guidance. EVERMONT does not claim a security certification or promise absolute security.', 'aboutStorefront'),
   page('/privacy', 'Privacy Policy | EVERMONT Credit Union', 'Draft privacy information for EVERMONT public and digital experiences. Subject to legal review.', 'aboutStorefront'),
@@ -104,6 +104,7 @@ export const legacyRedirects: Record<string, string> = {
   '/membership': '/open-account',
   '/faq': '/resources',
   '/fraud-prevention': '/security',
+  '/cryptocurrency': '/digital-assets',
 }
 
 export const pageByPath = (path: string) => publicPages.find((pageItem) => pageItem.path === path)
