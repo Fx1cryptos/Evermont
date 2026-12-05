@@ -1,10 +1,10 @@
 import { renderToString } from 'react-dom/server'
 import { HelmetProvider, type HelmetServerState } from 'react-helmet-async'
 import { StaticRouter } from 'react-router-dom/server'
-import { prerenderPaths } from '@/content/publicPages'
+import { publicPages, prerenderPaths, SITE_URL } from '@/content/publicPages'
 import { AppRoutes } from '@/App'
 
-export { prerenderPaths }
+export { publicPages, prerenderPaths, SITE_URL }
 
 export function render(url: string) {
   const helmetContext: { helmet?: HelmetServerState } = {}

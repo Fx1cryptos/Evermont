@@ -1,10 +1,14 @@
 import React, { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { PublicDocument } from '@/components/PageBanner'
 import { SOCIAL_X_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL } from '@/content/publicPages'
 
-const categories = ['General question', 'Banking services', 'Private wealth', 'Membership enquiry', 'Digital assets', 'Security concern']
+const categories = ['General question', 'Banking services', 'Mortgage enquiry', 'Loans and credit', 'Private wealth', 'Membership enquiry', 'Digital assets', 'Security concern']
 
 export const ContactPage: React.FC = () => {
+  const [searchParams] = useSearchParams()
+  const requestedCategory = searchParams.get('category') ?? ''
+  const initialCategory = categories.includes(requestedCategory) ? requestedCategory : ''
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [status, setStatus] = useState('')
 
@@ -51,19 +55,19 @@ export const ContactPage: React.FC = () => {
           <form onSubmit={onSubmit} noValidate className="space-y-5 border border-slate-200 p-6 sm:p-8">
             <div><h2 className="font-serif text-2xl text-[#111B32]">Send a general enquiry</h2><p className="mt-2 text-sm leading-6 text-slate-600">Fields are validated in this browser. The form opens an email draft; no message is sent to a website backend.</p></div>
             <label className="block text-sm font-semibold text-[#111B32]">Name
-              <input name="name" autoComplete="name" maxLength={100} required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'contact-name-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]" />
+              <input name="name" autoComplete="name" maxLength={100} required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'contact-name-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-blue" />
               {errors.name && <span id="contact-name-error" className="mt-1 block text-sm font-normal text-red-700">{errors.name}</span>}
             </label>
             <label className="block text-sm font-semibold text-[#111B32]">Email
-              <input name="email" type="email" autoComplete="email" maxLength={254} required aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'contact-email-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]" />
+              <input name="email" type="email" autoComplete="email" maxLength={254} required aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'contact-email-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-blue" />
               {errors.email && <span id="contact-email-error" className="mt-1 block text-sm font-normal text-red-700">{errors.email}</span>}
             </label>
             <label className="block text-sm font-semibold text-[#111B32]">Enquiry category
-              <select name="category" defaultValue="" required aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? 'contact-category-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]"><option value="" disabled>Choose a category</option>{categories.map((category) => <option key={category}>{category}</option>)}</select>
+              <select name="category" defaultValue={initialCategory} required aria-invalid={Boolean(errors.category)} aria-describedby={errors.category ? 'contact-category-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-blue"><option value="" disabled>Choose a category</option>{categories.map((category) => <option key={category}>{category}</option>)}</select>
               {errors.category && <span id="contact-category-error" className="mt-1 block text-sm font-normal text-red-700">{errors.category}</span>}
             </label>
             <label className="block text-sm font-semibold text-[#111B32]">Message
-              <textarea name="message" rows={5} maxLength={1500} required aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'contact-message-error' : undefined} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]" />
+              <textarea name="message" rows={5} maxLength={1500} required aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'contact-message-error' : undefined} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-blue" />
               {errors.message && <span id="contact-message-error" className="mt-1 block text-sm font-normal text-red-700">{errors.message}</span>}
             </label>
             <p role="status" aria-live="polite" className="text-sm text-slate-600">{status}</p>

@@ -63,10 +63,11 @@ textarea:focus {
 
 :root {
   --evermont-royal: #0504AA;
-  --evermont-navy: #07132B;
+  --evermont-navy: #0A1628;
   --evermont-gold: #C9A227;
+  --evermont-lime: #AFFF1A;
   --evermont-white: #FFFFFF;
-  --evermont-surface: #F5F6FA;
+  --evermont-surface: #F3F6FA;
   --evermont-muted: color-mix(in srgb, var(--evermont-navy) 58%, var(--evermont-white));
   --evermont-border: color-mix(in srgb, var(--evermont-navy) 14%, var(--evermont-white));
 }
@@ -80,6 +81,9 @@ textarea:focus {
 .bg-evermont-gold { background-color: var(--evermont-gold); }
 .text-evermont-gold { color: var(--evermont-gold); }
 .border-evermont-gold { border-color: var(--evermont-gold); }
+.bg-evermont-lime { background-color: var(--evermont-lime); }
+.text-evermont-lime { color: var(--evermont-lime); }
+.border-evermont-lime { border-color: var(--evermont-lime); }
 .bg-evermont-white { background-color: var(--evermont-white); }
 .text-evermont-white { color: var(--evermont-white); }
 .bg-evermont-light { background-color: var(--evermont-surface); }

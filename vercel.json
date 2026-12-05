@@ -15,7 +15,8 @@
     { "source": "/mission", "destination": "/about", "statusCode": 301 },
     { "source": "/membership", "destination": "/open-account", "statusCode": 301 },
     { "source": "/faq", "destination": "/resources", "statusCode": 301 },
-    { "source": "/fraud-prevention", "destination": "/security", "statusCode": 301 }
+    { "source": "/fraud-prevention", "destination": "/security", "statusCode": 301 },
+    { "source": "/cryptocurrency", "destination": "/digital-assets", "statusCode": 301 }
   ],
   "rewrites": [
     { "source": "/about", "destination": "/about.html" },

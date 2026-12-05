@@ -8,6 +8,15 @@ import type { BrandAssetKey } from '@/constants/brandAssets'
 type ProductContent = { eyebrow: string; title: string; lede: string; alt: string; asset: BrandAssetKey; caption: string; points: [string, string][] }
 
 const products: Record<string, ProductContent> = {
+  '/mortgages': {
+    eyebrow: 'Mortgages · Information only',
+    title: 'Mortgage information, without assumptions.',
+    lede: 'Explore general mortgage information and the questions to confirm before applying. No mortgage product, rate, approval or eligibility decision is represented as available here.',
+    alt: 'EVERMONT checking campaign artwork used as brand imagery; it does not represent a mortgage product or branch.',
+    asset: 'checking',
+    caption: 'Brand campaign image only. It does not establish mortgage availability, terms or physical locations.',
+    points: [['Eligibility guidance', 'Ask whether mortgage options are currently available, which locations and property types may be considered, and what borrower criteria apply. No eligibility decision is made on this page.'], ['Application preparation', 'If an application is offered, confirm required identity, income, property and financial documentation through the verified application process. Do not send sensitive documents through public email.'], ['Understand the terms', 'Rates, fees, repayment periods, eligibility and approval are not published or guaranteed here. Compare the full repayment obligation and ask questions before making a commitment.']],
+  },
   '/checking': {
     eyebrow: 'Checking',
     title: 'A clear place for everyday banking information.',
@@ -36,13 +45,13 @@ const products: Record<string, ProductContent> = {
     points: [['No pricing figures', 'Current card pricing, rewards and charges are not published here.'], ['How to continue', 'Product details and access are confirmed through the member portal or support.'], ['Protect your card', 'Never share a card security code or one-time passcode in public messages.']],
   },
   '/loans': {
-    eyebrow: 'Crypto Loans · Educational information',
-    title: 'Understand digital-asset lending risks first.',
-    lede: 'Learn about digital-asset lending concepts and collateral risk. EVERMONT does not represent that crypto loans are currently available, and no rate, approval or loan terms are offered on this page.',
+    eyebrow: 'Loans and Credit · Educational information',
+    title: 'Understand financing and borrowing risks first.',
+    lede: 'Explore general financing information and digital-asset collateral risk. EVERMONT does not represent that a loan or credit product is currently available, and no rate, approval or loan terms are offered on this page.',
     alt: 'EVERMONT crypto-loans campaign artwork with a mobile banking interface; all displayed figures are illustrative and not actual account or loan data.',
     asset: 'cryptoLoans',
     caption: 'Illustrative campaign artwork. Displayed balances, loan amounts, charts and interface details are not actual member or product data and do not constitute an offer.',
-    points: [['Availability is not confirmed', 'A page view or enquiry is not an application, loan offer or approval.'], ['Collateral risk', 'Digital-asset prices can change quickly; collateral and liquidation terms require careful review.'], ['Confirm before acting', `Email ${SUPPORT_EMAIL} to ask about current availability. No terms are implied here.`]],
+    points: [['Check availability and eligibility', 'Ask EVERMONT whether any financing option is currently available and what eligibility criteria apply. An enquiry is not an application, offer or approval.'], ['Borrow responsibly', 'Review the total repayment obligation, fees, repayment schedule and consequences of missed payments before accepting any credit. Do not borrow more than you can repay.'], ['Digital-asset collateral risk', `Digital-asset prices can change quickly; collateral, liquidation terms and providers require careful review. Email ${SUPPORT_EMAIL} to ask about current information. No terms are implied here.`]],
   },
   '/retirement': {
     eyebrow: 'Retirement',
@@ -70,7 +79,7 @@ export const ServicePage: React.FC = () => {
   const path = products[pathname] ? pathname : '/checking'
 
   return (
-    <PublicDocument path={path} eyebrow={content.eyebrow} title={content.title} lede={content.lede} imageAlt={content.alt} actions={[{ href: '/open-account', label: 'Explore Membership' }, { href: '/contact', label: 'Contact Our Team' }]}>
+    <PublicDocument path={path} eyebrow={content.eyebrow} title={content.title} lede={content.lede} imageAlt={content.alt} actions={[{ href: '/open-account', label: 'Open an Account' }, { href: '/services', label: 'Explore Banking' }, ...(path === '/mortgages' ? [{ href: '/contact?category=Mortgage%20enquiry', label: 'Mortgage enquiry' }] : [])]}>
       <section className="bg-evermont-white">
         <div className="mx-auto grid max-w-6xl gap-5 px-5 py-16 md:grid-cols-3 lg:px-8">
           {content.points.map(([heading, body]) => (

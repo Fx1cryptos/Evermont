@@ -8,6 +8,7 @@ Allow: /resources
 Allow: /contact
 Allow: /checking
 Allow: /savings
+Allow: /mortgages
 Allow: /credit-card
 Allow: /loans
 Allow: /retirement
@@ -18,6 +19,7 @@ Allow: /terms
 Allow: /accessibility
 Allow: /disclosures
 Allow: /digital-assets
+Allow: /cryptocurrency
 Disallow: /api/
 Disallow: /login
 Disallow: /sign-in
