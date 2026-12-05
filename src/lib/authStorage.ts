@@ -1,3 +1,4 @@
+import { checkSessionWrite } from './authAttempt'
 /**
  * Session persistence chosen on the sign-in form.
  * "Remember me" uses localStorage. Leaving it unchecked uses sessionStorage,
@@ -45,6 +46,7 @@ export const authStorage = {
       window.localStorage.setItem(key, value)
       return
     }
+    if (key.endsWith('-auth-token')) checkSessionWrite(value)
     secondaryStore().removeItem(key)
     primaryStore().setItem(key, value)
   },

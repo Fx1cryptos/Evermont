@@ -5,9 +5,6 @@ import { authStorage } from '@/lib/authStorage'
 // Capture the email or recovery redirect before the client removes it from the URL.
 void authLink
 
-/** Intended Supabase project. Public client keys for any other project are ignored. */
-export const INTENDED_SUPABASE_REF = 'gdodqiwjcezdznzroupw'
-
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
@@ -33,13 +30,13 @@ function decodeJwtPayload(segment: string): { role?: string; ref?: string } | nu
  */
 export function isPublicClientKey(key: string | undefined, projectRef: string | null): boolean {
   if (!key || key === 'placeholder-anon-key') return false
-  if (projectRef !== INTENDED_SUPABASE_REF) return false
+  if (!projectRef) return false
   if (key.startsWith('sb_secret_')) return false
   if (key.startsWith('sb_publishable_')) return true
   const parts = key.split('.')
   if (parts.length !== 3 || !parts[0].startsWith('eyJ')) return false
   const payload = decodeJwtPayload(parts[1])
-  return payload?.role === 'anon' && payload.ref === INTENDED_SUPABASE_REF
+  return payload?.role === 'anon' && payload.ref === projectRef
 }
 
 /**
@@ -50,7 +47,7 @@ export const isSupabaseConfigured = isPublicClientKey(supabaseAnonKey, projectRe
 
 if (!isSupabaseConfigured) {
   console.error(
-    `[evermont] Supabase client is not configured with a public anon or publishable key for project ${INTENDED_SUPABASE_REF}. Member sign-in is unavailable.`,
+    `[evermont] Supabase client is not configured with a public anon or publishable key for the configured project. Member sign-in is unavailable.`,
   )
 }
 
@@ -66,3 +63,32 @@ export const supabase = createClient(
     },
   },
 )
+
+// Keep recovery PKCE separate from ordinary sign-in and email confirmation.
+// Only the verifier must survive opening an email in another tab. An exchange
+// cannot install a portal session until the recovery purpose has been checked.
+let recoveryAuth: typeof supabase.auth | undefined
+export function getRecoveryAuth() {
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) throw Error('Recovery unavailable')
+  if (recoveryAuth) return recoveryAuth
+  const memory = new Map<string, string>()
+  return recoveryAuth = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      flowType: 'pkce', storageKey: 'evermont-' + projectRefFromUrl(supabaseUrl) + '-recovery',
+      detectSessionInUrl: false, autoRefreshToken: false, persistSession: true,
+      storage: {
+        getItem: key => key.endsWith('-code-verifier') ? authStorage.getItem(key) : memory.get(key) ?? null,
+        setItem: (key, value) => { if (key.endsWith('-code-verifier')) authStorage.setItem(key, value); else memory.set(key, value) },
+        removeItem: key => { if (key.endsWith('-code-verifier')) authStorage.removeItem(key); else memory.delete(key) },
+      },
+    },
+  }).auth
+}
+
+export function privatePasswordAuth() {
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) throw Error('Verification unavailable')
+  return createClient(supabaseUrl, supabaseAnonKey, {auth:{
+    persistSession:false, detectSessionInUrl:false, autoRefreshToken:false,
+    storageKey:'evermont-private-' + crypto.randomUUID(),
+  }}).auth
+}

@@ -80,7 +80,7 @@ export const SettingsPage: React.FC = () => {
               <ShieldCheck className="mt-0.5 size-5 text-[#080A9F]" aria-hidden="true" />
               <div>
                 <h2 className="font-semibold">Account security</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">Your session and member records are managed through the existing Supabase Auth integration.</p>
+                <p className="mt-1 text-sm leading-6 text-slate-500">Use a unique password and sign out when using a shared device.</p>
               </div>
             </div>
           </section>
