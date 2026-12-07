@@ -25,7 +25,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const canViewSupport = role && ['SUPER_ADMIN','ADMIN','OPERATIONS','SUPPORT'].includes(role)
   const {data: counts, error: countError} = useSWR(
     canViewSupport && user ? ['admin-support-unread',user.id] : null,
-    () => supportRequest<{unread:number; waiting:number}>('/api/support?summary=unread'),
+    () => supportRequest<{unread:number; waiting:number | null}>('/api/support?summary=unread'),
     { refreshInterval: 10000 },
   )
   const unread = countError ? undefined : counts?.unread
@@ -104,7 +104,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
           <div className="flex items-center gap-4">
             {canViewSupport && <a href="/admin/support" className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
-              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting ?? 0} handoffs awaiting staff`}>
+              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
               <Bell size={20} className="text-gray-600" />
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}

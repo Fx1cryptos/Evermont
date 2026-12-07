@@ -940,6 +940,11 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    if(url.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
    if(url.pathname.endsWith('/support_conversations')){
      if(url.searchParams.get('select')?.includes('latest:')){
+       assert.match(url.searchParams.get('select'), /matching:support_messages\(\)/)
+       assert.equal(url.searchParams.get('matching'),'not.is.null')
+       for(const key of ['sender_role','is_internal','read_by_support']) assert.equal(url.searchParams.get('matching.'+key),url.searchParams.get('unread.'+key))
+       for(const [field,value] of Object.entries({sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false'})) assert.equal(url.searchParams.get('unread.'+field),value)
+       assert.equal(url.searchParams.get('latest.order'),'created_at.desc,id.desc')
        assert.equal(url.searchParams.get('subject'),'like.Cards: %')
        assert.equal(url.searchParams.get('assigned_to'),'eq.'+member)
      }
@@ -947,12 +952,13 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    }
    if(url.pathname.endsWith('/support_messages')){
     assert.equal(opt.method,'GET')
+    assert.equal(url.searchParams.get('order'),'created_at.asc,id.asc')
     assert.equal(url.searchParams.get('is_internal'),role==='OPERATIONS'?'eq.false':null)
     return json(role==='OPERATIONS'?[{body:'Public'}]:[{body:'Public'},{body:'Private',is_internal:true}])
    }
    return json([])
   }
-  for(const query of [{category:'Cards',assignment:'mine'},{id:ticket}]){
+  for(const query of [{category:'Cards',assignment:'mine',unread:'1'},{id:ticket}]){
    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
    assert.equal(res.code,200)
@@ -1317,4 +1323,24 @@ test('notification queue verifies administrators and fetches one bounded page wi
   assert.equal(result.body.more,true)
   assert.equal(result.body.jobs.length,25)
   assert.equal(reads,1)
+})
+
+test('member reopens a saved thread on a schema without AI handoff columns', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  transport = async url => {
+    const p = url.searchParams
+    if (url.pathname.endsWith('/support_conversations')) {
+      assert.equal(p.get('id'), 'eq.'+ticket)
+      assert.equal(p.get('user_id'), 'eq.'+member)
+      if (p.get('select').includes('human_requested')) return json({code:'42703',message:'missing handoff column'},400)
+      return json([{id:ticket}])
+    }
+    assert.equal(p.get('conversation_id'),'eq.'+ticket)
+    assert.equal(p.get('is_internal'),'eq.false')
+    assert.equal(p.get('order'),'created_at.asc,id.asc')
+    return json([{id:notice,body:'Persisted staff reply'}])
+  }
+  const result = await supportService.listMessages(member,ticket)
+  assert.equal(result.error,null)
+  assert.equal(result.data[0].body,'Persisted staff reply')
 })

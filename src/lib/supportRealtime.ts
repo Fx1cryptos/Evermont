@@ -6,7 +6,9 @@ type Scope = { staffId: string } | { owner: string; ticket?: string }
 export function watchSupport(client: SupabaseClient, scope: Scope, refresh: () => void) {
   const staff = 'staffId' in scope
   const name = staff ? 'staff-inbox-' + scope.staffId : 'member-support-' + scope.owner + '-' + (scope.ticket || 'inbox')
-  const channel = client.channel(name)
+  // removeChannel is asynchronous, and the SDK reuses channels by topic.
+  // A newly mounted thread must not attach to the previous route's closing channel.
+  const channel = client.channel(name + '-' + crypto.randomUUID())
   let timer: ReturnType<typeof setTimeout> | undefined
   let active = true
   const invalidate = () => {

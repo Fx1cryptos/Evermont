@@ -76,3 +76,34 @@ test('member realtime subscriptions scope events and recover persisted changes a
     stop()
   }
 })
+
+test('opening another staff thread while the old channel is leaving keeps the new subscription', async () => {
+  const {subscribeToInbox} = await import('../src/lib/supportRealtime.ts')
+  const topics = new Map()
+  let finishLeaving, oldReads = 0, newReads = 0
+  const client = {
+    channel(topic) {
+      if (!topics.has(topic)) topics.set(topic, {
+        topic, on(_,filter,cb) { if (filter.table==='support_messages') this.changed=cb; return this },
+        subscribe() {},
+      })
+      return topics.get(topic)
+    },
+    removeChannel(channel) { return new Promise(resolve => {
+      finishLeaving = () => { topics.delete(channel.topic); resolve('ok') }
+    }) },
+  }
+  const stopOld = subscribeToInbox(client,'staff',()=>oldReads++)
+  const [old] = topics.values()
+  stopOld()
+  const stopNew = subscribeToInbox(client,'staff',()=>newReads++)
+  finishLeaving()
+  assert.equal(topics.size,1)
+  old.changed()
+  const [current] = topics.values()
+  current.changed(); current.changed()
+  await new Promise(r=>setTimeout(r,200))
+  assert.deepEqual([oldReads,newReads],[0,1])
+  stopNew(); finishLeaving()
+  assert.equal(topics.size,0)
+})

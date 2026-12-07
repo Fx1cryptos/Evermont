@@ -45,7 +45,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
   }, [id, data])
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
-  const assistantMode = data && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
+  const assistantMode = data && typeof data.conversation.human_requested === 'boolean' && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
@@ -104,7 +104,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
             <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
           </div>
-          {data && <p className="text-sm">{closed ? 'Conversation closed' : data.conversation.human_requested || data.conversation.assigned_to || (isHumanComplaint(data.conversation.subject) && !data.conversation.assistant_resumed) ? 'Human support' : 'EVERMONT AI Support'}</p>}
+          {data && <p className="text-sm">{closed ? 'Conversation closed' : assistantMode ? 'EVERMONT AI Support' : 'Human support'}</p>}
           {assistantMode && (
             <button
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 py-2 text-sm"
