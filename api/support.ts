@@ -104,7 +104,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
         .order('last_message_at', { ascending: false })
         .order('id').range(page*pageSize,(page+1)*pageSize)
       if (unreadOnly) conversationsQuery = conversationsQuery.not('matching','is',null).eq('matching.sender_role','member').eq('matching.is_internal',false).eq('matching.read_by_support',false)
-      if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
+      if (status==='active') conversationsQuery=conversationsQuery.in('status',['open','pending_support','pending_member'])
+      else if (status==='escalated') conversationsQuery=conversationsQuery.eq('human_requested',true).eq('status','pending_support')
+      else if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
       if (priority && priority !== 'all') conversationsQuery = conversationsQuery.eq('priority', priority)
       const category = getQueryString(request,'category')
       const assignment = getQueryString(request,'assignment')
@@ -122,6 +124,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
         else { response.status(200).json({conversations:[],hasMore:false}); return }
       }
       const { data: conversations, error } = await conversationsQuery
+      if (status === 'escalated' && error?.code === '42703') {
+        response.status(503).json({error:'Escalation tracking is unavailable. Open All conversations to view the inbox.'}); return
+      }
       if (error) throw new Error('Unable to load support tickets')
       const filtered = (conversations || []).slice(0,pageSize)
       const owners = [...new Set(filtered.map(row=>row.user_id))]
@@ -152,7 +157,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
         .select('id,user_id')
         .eq('id', conversationId)
         .maybeSingle()
-      if (ticketError || !conversation) {
+      if (ticketError) throw new Error('Unable to load ticket')
+      if (!conversation) {
         response.status(404).json({ error: 'Support ticket not found.' })
         return
       }
@@ -162,9 +168,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
         if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(id => typeof id === 'string' && UUID_PATTERN.test(id))) {
           response.status(400).json({error:'Invalid message receipt.'}); return
         }
-        const receipt = await client.from('support_messages').update({read_by_support:true})
-          .eq('conversation_id',conversationId).eq('sender_role','member').eq('is_internal',false)
-          .eq('read_by_support',false).in('id',ids)
+        const receipt = await client.rpc('mark_staff_support_read', {
+          p_actor: user.id, p_ticket: conversationId, p_messages: ids,
+        })
         if (receipt.error) throw Error('Message receipt unavailable')
         response.status(200).json({ok:true}); return
       }

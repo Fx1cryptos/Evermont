@@ -16,6 +16,7 @@ test('a staff user can follow an unread inbox row, reply, and reopen the selecte
   globalThis.__inboxRouter = router
   const fixtures = {
     'react-router-dom':'export const {Link,useNavigate,useParams,useSearchParams}=globalThis.__inboxRouter',
+    '@/components/admin/StaffEvents':'export const StaffEvents=()=>null',
     '@/contexts/AdminAuthContext': "export const useAdminAuth=()=>({role:'SUPPORT',canManageSupport:true})",
     '@/contexts/AuthContext': "const user={id:'staff'}; export const useAuth=()=>({user})",
     '@/components/admin/AdminLayout': 'export const AdminLayout=({children})=>children',

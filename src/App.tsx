@@ -11,6 +11,8 @@ import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
+import { ManagedRoleForm } from '@/components/admin/ManagedRoleForm'
+import { AITrainingPage } from '@/pages/admin/AITrainingPage'
 import { NotificationQueuePage } from '@/pages/admin/NotificationQueuePage'
 import { AdminAutomationPage } from '@/pages/admin/AdminAutomationPage'
 import { AdminSupportPage } from '@/pages/admin/AdminSupportPage'
@@ -71,6 +73,7 @@ function AdminSection({section}:{section:string}) {
   const { role } = useAdminAuth()
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
+    {section==='roles' && role==='SUPER_ADMIN' && <ManagedRoleForm/>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
   if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
@@ -130,6 +133,7 @@ export const AppRoutes: React.FC = () => (
     {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
+    <Route path="/admin/ai-training" element={<Admin title="AI training center"><AITrainingPage /></Admin>} />
     <Route path="/admin/notification-queue" element={<Admin title="Notification queue"><NotificationQueuePage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
     <Route path="/admin/support" element={<Admin title="Support"><AdminSupportPage /></Admin>} />

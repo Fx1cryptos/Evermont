@@ -44,6 +44,18 @@ export async function memberAction(
   }
 }
 
+// Report known rejections only. A lost connection or unknown completion status
+// can arrive after commit; preserve the request key in either case.
+export function submissionFailure(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error &&
+      typeof error.code === 'string' && /^(?:22...|23...|42501|P0001)$/.test(error.code)) {
+    return error.code === '42501'
+      ? 'Your message was not saved. Support rejected the write for this account. Your draft is here.'
+      : 'Your message was not saved. The database rejected the submission. Your draft is here.'
+  }
+  return 'Delivery could not be confirmed. Your draft is here. Please try sending again.'
+}
+
 export const supportService = {
   async listConversations(userId: string) {
     const { data, error } = await supabase

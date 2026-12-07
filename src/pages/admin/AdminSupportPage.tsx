@@ -19,7 +19,7 @@ import {
 import { subscribeToInbox } from '@/lib/supportRealtime'
 import { supabase } from '@/lib/supabase'
 import { complaintCategories } from '../../../shared/supportCategories'
-import { KnowledgeEditor } from './KnowledgeEditor'
+
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
@@ -109,9 +109,10 @@ const InboxWorkspace: React.FC = () => {
   const unreadOnly = params.get('unread') === '1'
   const {mutate} = useSWRConfig()
   const [page,setPage] = useState(0)
+  const [receiptFailed,setReceiptFailed] = useState(false)
   const [messageSearch,setMessageSearch] = useState('')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState(params.get('active')==='1'?'active':'all')
   const [category,setCategory] = useState('all')
   const [assignment,setAssignment] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
@@ -124,7 +125,7 @@ const InboxWorkspace: React.FC = () => {
   const [syncMessage, setSyncMessage] = useState('')
   const [actionError, setActionError] = useState('')
 
-  const { data: gmailStatus, mutate: refreshGmailStatus } = useSWR<GmailStatus>(
+  const { data: gmailStatus, error: gmailError, mutate: refreshGmailStatus } = useSWR<GmailStatus>(
     canManageSupport && user ? ['support-gmail-status',user.id] : null,
     () => supportRequest<GmailStatus>('/api/support-gmail'),
     { refreshInterval: 60000, revalidateOnFocus: true },
@@ -148,7 +149,7 @@ const InboxWorkspace: React.FC = () => {
     if (!canManageSupport || !id || detailError || detail?.conversation.id !== id) return
     const ids = detail.messages.filter(m => !m.is_internal && m.sender_role === 'member' && !m.read_by_support && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m => m.id)
     let active = true
-    if (!ids.length) return
+    if (!ids.length) { setReceiptFailed(false); return }
     let timer: ReturnType<typeof setTimeout> | undefined
     const acknowledge = async () => {
       for (let i = 0; active && i < ids.length; i += 100) {
@@ -156,9 +157,10 @@ const InboxWorkspace: React.FC = () => {
           action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
         })})
       }
+      if (active) setReceiptFailed(false)
       if (active && ids.length) await Promise.all([refreshInbox(), refreshDetail(), mutate(['admin-support-unread',user?.id]), mutate(['command-overview',user?.id])])
     }
-    const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
+    const send = () => { void acknowledge().catch(() => { if (active) { setReceiptFailed(true); timer = setTimeout(send, 15000) } }) }
     send()
     return () => { active = false; clearTimeout(timer) }
   }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox,refreshDetail,mutate,user?.id])
@@ -302,12 +304,12 @@ const InboxWorkspace: React.FC = () => {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600">
-          <p>{gmailStatus?.connection.senderMatches === false ? 'Configured sender and authorized Gmail account do not match.' : gmailStatus?.connection.senderMatches ? `Gmail connected · ${gmailStatus.connection.accountEmail}` : 'Checking Gmail connection…'}</p>
-          <p>{gmailStatus?.sync.lastSyncedAt ? `Last synced ${formatDate(gmailStatus.sync.lastSyncedAt)}` : 'Inbox has not been synced yet'}</p>
+          <p>{gmailStatus?.connection.senderMatches === false ? 'Configured sender and authorized Gmail account do not match.' : gmailStatus?.connection.senderMatches ? `Gmail connected · ${gmailStatus.connection.accountEmail}` : gmailError?'Gmail status unavailable.':!canManageSupport?'Mailbox controls require support management access.':'Checking Gmail connection…'}</p>
+          <p>{gmailStatus?.sync.lastSyncedAt ? `Last synced ${formatDate(gmailStatus.sync.lastSyncedAt)}` : gmailStatus?'Inbox has not been synced yet':''}</p>
         </div>
         {(syncMessage || gmailStatus?.sync.lastError || testMessage) && <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{syncMessage || gmailStatus?.sync.lastError || testMessage}</p>}
 
-        {(role === 'ADMIN' || role === 'SUPER_ADMIN') && <KnowledgeEditor />}
+        {(role === 'ADMIN' || role === 'SUPER_ADMIN') && <Link to="/admin/ai-training">Manage support knowledge and FAQs →</Link>}
         <div className="grid min-h-[620px] flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[255px_minmax(0,1fr)_215px]">
           <section className={`${isTicketVisibleOnMobile ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-r border-slate-200`} aria-label="Support conversation inbox">
             <div className="border-b border-slate-100 p-4">
@@ -330,7 +332,7 @@ const InboxWorkspace: React.FC = () => {
                 <label className="relative">
                   <span className="sr-only">Filter by status</span>
                   <select value={statusFilter} onChange={event => {setPage(0);setStatusFilter(event.target.value)}} className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-2.5 pr-7 text-xs text-slate-600 outline-none focus:border-[#0504AA]">
-                    <option value="all">All statuses</option>
+                    <option value="all">All statuses</option><option value="active">All open conversations</option><option value="escalated">Escalated to human support</option>
                     <option value="open">Open</option>
                     <option value="pending_support">Pending · support</option>
                     <option value="pending_member">Pending · member</option>
@@ -355,7 +357,7 @@ const InboxWorkspace: React.FC = () => {
               {inboxError && <div role="alert" className="m-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{inboxError.message} <button className="underline" onClick={() => void refreshInbox()}>Retry inbox</button></div>}
               {!inboxLoading && !inboxError && conversations.length === 0 && <div className="p-8 text-center"><MessageSquare className="mx-auto text-slate-300" size={25} aria-hidden="true" /><p className="mt-3 text-sm font-medium text-slate-700">No conversations found</p><p className="mt-1 text-xs text-slate-500">Try changing your search or filters.</p></div>}
               {conversations.map(conversation => (
-                <Link key={conversation.id} to={`/admin/support/${conversation.id}${unreadOnly ? '?unread=1' : ''}`} className={`block w-full border-b border-slate-100 px-4 py-4 text-left transition hover:bg-slate-50 ${id === conversation.id ? 'bg-blue-50/60' : ''}`} aria-current={id === conversation.id ? 'page' : undefined}>
+                <Link key={conversation.id} to={`/admin/support/${conversation.id}${unreadOnly ? '?unread=1' : statusFilter==='active'?'?active=1':''}`} className={`block w-full border-b border-slate-100 px-4 py-4 text-left transition hover:bg-slate-50 ${id === conversation.id ? 'bg-blue-50/60' : ''}`} aria-current={id === conversation.id ? 'page' : undefined}>
                   <div className="flex items-start justify-between gap-2"><p className="truncate text-sm font-semibold text-slate-900">{conversation.subject}</p>{conversation.unreadCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0504AA] px-1.5 text-[10px] font-bold text-white">{conversation.unreadCount}</span>}</div>
                   <p className="mt-1 text-xs font-medium">{conversation.memberName || conversation.user_id} · {conversation.id}</p><p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{conversation.preview || 'No messages yet'}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-1.5"><span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${getStatusStyle(conversation.status)}`}>{statusLabel[conversation.status]}</span><span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${getPriorityStyle(conversation.priority)}`}>{priorityLabel[conversation.priority]}</span><time className="ml-auto text-[10px] text-slate-400">{formatDate(conversation.last_message_at || conversation.created_at)}</time></div>
@@ -376,6 +378,7 @@ const InboxWorkspace: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-3 text-xs text-slate-500 sm:px-6"><div className="flex min-w-0 items-center gap-2"><Mail size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{[detail?.member.email, ...(detail?.member.accountRefs || [])].filter(Boolean).join(" · ") || "Member details unavailable"}</span></div><button type="button" onClick={() => void retryNotifications()} disabled={working || !canManageSupport} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium text-[#0504AA] hover:bg-blue-50 disabled:opacity-50"><RotateCw size={13} aria-hidden="true" /> Retry email</button></div>
+              {receiptFailed && <p role="status" className="px-5 py-2 text-sm">Read status could not be confirmed. We’ll retry automatically.</p>}
               <label className="grid gap-1 border-b bg-white px-5 py-3 text-xs font-semibold text-slate-600">Find in this conversation<input type="search" className="rounded-lg border px-3 py-2" value={messageSearch} onChange={e=>setMessageSearch(e.target.value)} placeholder="Search messages and staff notes" /></label>
               <div className="min-h-[220px] flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
                 {detail && messageSearch.trim() && !detail.messages.some(m=>m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())) && <p>No matching messages.</p>}
@@ -383,7 +386,7 @@ const InboxWorkspace: React.FC = () => {
                 {detailError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{detailError.message} <button className="underline" onClick={() => void refreshDetail()}>Retry conversation</button></div>}
                 {detail?.messages.filter(message => !message.is_internal && message.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(message => {
                   const isStaff = message.sender_role !== 'member'
-                  return <div key={message.id} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}><article className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${isStaff ? 'rounded-br-md bg-[#0504AA] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}><div className={`mb-1.5 flex items-center gap-2 text-[11px] ${isStaff ? 'text-blue-100' : 'text-slate-400'}`}><span className="font-semibold">{message.is_internal ? 'Internal staff note' : message.sender_role === 'system' ? 'EVERMONT assistant / system' : isStaff ? 'Evermont Support' : (detail.member.name || 'Member')}</span><time>{formatDate(message.created_at)}</time>{message.sender_role === 'support' && !message.is_internal && <span>{message.read_by_member ? 'Read by member' : 'Saved to conversation'}</span>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p></article></div>
+                  return <div key={message.id} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}><article className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${isStaff ? 'rounded-br-md bg-[#0504AA] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}><div className={`mb-1.5 flex items-center gap-2 text-[11px] ${isStaff ? 'text-blue-100' : 'text-slate-400'}`}><span className="font-semibold">{message.is_internal ? 'Internal staff note' : message.sender_role === 'system' ? 'EVERMONT assistant / system' : isStaff ? 'Evermont Support' : (detail.member.name || 'Member')}</span><time>{formatDate(message.created_at)}</time>{message.sender_role === 'support' && !message.is_internal && <span>{message.read_by_member ? 'Read by member' : 'Saved to conversation'}</span>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p>{message.sender_role==='system' && (role==='ADMIN'||role==='SUPER_ADMIN') && <button type="button" className="mt-2 text-xs underline" onClick={async()=>{const suggestion=window.prompt('Suggest a correction for editorial review. Do not include member details.')?.trim();if(!suggestion)return;const r=await supabase.from('support_ai_feedback').insert({message_id:message.id,suggestion});setActionError(r.error?'Feedback could not be saved.':'Suggestion saved for editorial review.')}}>Flag this answer</button>}</article></div>
                 })}
                 {detail && detail.messages.filter(message => !message.is_internal).length === 0 && <p className="text-sm text-slate-500">No messages have been sent in this ticket.</p>}
               </div>
@@ -406,6 +409,7 @@ const InboxWorkspace: React.FC = () => {
               Status:statusLabel[detail.conversation.status], Assignment:detail.conversation.assigned_to===user?.id?'Assigned to you':detail.conversation.assigned_to||'Unassigned',
               Reference:detail.conversation.id
             }).map(([label,value])=><div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value}</dd></div>)}</dl>
+            {(role==='ADMIN'||role==='SUPER_ADMIN') && <button disabled={working} onClick={async()=>{const agent=window.prompt('Authorized staff user ID, or leave blank to return to the support team');if(agent===null)return;setWorking(true);try{const r=await supabase.rpc('reassign_support_case',{p_ticket:id,p_agent:agent.trim()||null});if(r.error)throw r.error;await Promise.all([refreshDetail(),refreshInbox()])}catch{setActionError('Reassignment failed. Verify the staff ID and case status.')}finally{setWorking(false)}}}>Reassign case</button>}
             {canManageSupport && !['closed','resolved'].includes(detail.conversation.status) && <button type="button" disabled={working} onClick={()=>void escalate()} className="rounded-lg border p-2 text-sm">Escalate to urgent support</button>}
             {canManageSupport && <section className="border-t pt-3"><h3 className="text-sm font-bold">Private staff notes</h3>{detail.messages.some(m=>m.is_internal)?<ul className="space-y-2">{detail.messages.filter(m=>m.is_internal && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m=><li key={m.id} className="break-words rounded-lg bg-amber-50 p-2 text-sm"><time className="block text-xs">{formatDate(m.created_at)}</time>{m.body}</li>)}</ul>:<p className="text-xs text-slate-500">No private notes.</p>}</section>}
           </aside>}

@@ -152,7 +152,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
         .eq('conversation_id', job.conversation_id)
         .eq('source', 'gmail')
         .not('gmail_rfc_message_id', 'is', null)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (inboundError) throw new Error('Gmail reply headers could not be loaded')
@@ -189,7 +189,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
     if (job.event_type === 'support_message' && typedMessage.sender_role.toLowerCase() === 'member') {
       // A saved outbox job survives navigation away from the member page.
       // The DB claim deduplicates this recovery with the immediate chat request.
-      await assistMember(client, job.conversation_id, typedConversation.user_id).catch(()=>false)
+      await assistMember(client, job.conversation_id, typedConversation.user_id, job.message_id).catch(()=>false)
       const { data: userData, error: userError } = await client.auth.admin.getUserById(typedConversation.user_id)
       if (userError) throw new Error('Member contact information could not be loaded')
       const metadata = userData.user?.user_metadata ?? {}
