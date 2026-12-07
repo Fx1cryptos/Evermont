@@ -1,7 +1,7 @@
 import { recordedBalances } from '@/utils/accountSummary'
 import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, MessageCircle, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { SupportPage } from './SupportPage'
 import { DashboardSkeleton } from '@/components/member/MemberDesk'
@@ -40,7 +40,7 @@ const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (v
   })}</ul> : (
     <div className="px-4 py-10 text-center">
       <Receipt className="mx-auto size-6 text-[#C9A227]" aria-hidden="true" />
-      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No activity returned</p>
+      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No recorded activity yet</p>
       <p className="mt-1 text-sm text-slate-500">{empty}</p>
     </div>
   )
@@ -128,19 +128,32 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
-      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { label: 'Request a payment', to: '/services/ach', icon: Send },
-          { label: 'Request a check deposit', to: '/services/check-deposit', icon: Receipt },
-          { label: 'Beneficiaries', to: ROUTES.BENEFICIARIES, icon: UserRound },
-          { label: 'Cards', to: '/services/virtual-card', icon: CreditCard },
-          { label: 'Digital assets', to: '/digital-assets/overview', icon: WalletCards },
-          { label: 'View statements', to: '/statements', icon: FileText },
-          { label: 'Message support', to: '/support?chat=1', icon: Headphones },
-          { label: 'Ask EVERMONT AI', to: '/support?chat=ai', icon: MessageCircle },
-        ].map(({label,to,icon:Icon}) => <Link key={to} to={to} className="private-surface flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA]"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Link>)}
+      <nav aria-labelledby="services-title">
+        <h2 id="services-title" className="private-heading">Banking services</h2>
+        <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[...GATED_FEATURES.filter(item=>item.key!=='digital-assets'),
+            {key:'profile',title:'Beneficiaries',path:ROUTES.BENEFICIARIES},
+          ].map(({key,title,path}) => {
+            const Icon = FEATURE_ICONS[key] || Landmark
+            return <li key={key} className="min-w-0"><Link to={path} className="private-surface flex h-full min-h-12 items-center gap-2 px-3 py-2 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA] focus-visible:ring-2 focus-visible:ring-[#0504AA]">
+              <Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{title}</span>
+            </Link></li>
+          })}
+        </ul>
       </nav>
+
+        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
+          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+        </Panel>
+
+      <nav aria-label="More member services" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#0504AA] underline">
+        <Link to="/statements">Statements</Link>
+        <Link to="/support?chat=1">Message support</Link>
+        <Link to="/support?chat=ai">Ask EVERMONT AI</Link>
+      </nav>
+
+      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6 lg:order-2">
@@ -160,7 +173,6 @@ export const MemberDashboardPage: React.FC = () => {
 
       </div>
 
-      <div className="grid gap-5">
         {!hidden && !activityError && posted.length > 0 && <figure className="private-surface p-5"><figcaption className="private-heading">Posted activity mix</figcaption>
           <p className="mb-4 text-sm text-slate-600">Counts of posted ledger entries among your latest {recent.length} records.</p>
           {(['credit', 'debit', 'unknown'] as const).map(direction => {
@@ -170,28 +182,10 @@ export const MemberDashboardPage: React.FC = () => {
               <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#0504AA]" style={{width: (100 * count / posted.length) + '%'}}/></span><strong>{count}</strong></div>
           })}
         </figure>}
-        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
-        </Panel>
-      </div>
+
 
       <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and keep a watchlist. Market quotes are separate from your account balances.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
-      <section aria-labelledby="services-title"><p className="private-overline">Explore your services</p><h2 id="services-title" className="private-heading">Transfers, deposits &amp; cards</h2><p className="mt-2 text-sm text-slate-600">Choose a service to review its access and availability.</p>
-        <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {GATED_FEATURES.filter(item => item.key !== "digital-assets").map((item) => {
-            const Icon = FEATURE_ICONS[item.key] || Landmark
-            return (
-              <li key={item.key}>
-                <Link to={item.path} className="flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#C9A227] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA]">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-[#0504AA] text-[#C9A227]"><Icon className="size-5" aria-hidden="true" /></span>
-                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
-                  <span className="text-xs leading-5 text-slate-500">{['transfer', 'bill-pay', 'virtual-card'].includes(item.key) ? 'View service availability.' : item.description}</span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+
 
       <section className="private-surface p-5"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="private-overline">Private correspondence</p><h2 className="private-heading">Member support</h2></div><button className="rounded-full bg-[#0504AA] px-5 py-3 text-sm font-semibold text-white" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}>{supportOpen ? 'Close inbox' : 'Open your inbox'}</button></div>{supportOpen && <div className="mt-5"><SupportPage embedded /></div>}</section>
     </div>
