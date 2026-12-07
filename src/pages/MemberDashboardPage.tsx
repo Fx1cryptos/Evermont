@@ -63,6 +63,7 @@ const FEATURE_ICONS: Record<string, React.FC<{ className?: string }>> = {
 
 export const MemberDashboardPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth()
+  const [profileFailed,setProfileFailed] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [rows, setRows] = useState<LedgerActivity[]>([])
@@ -83,7 +84,7 @@ export const MemberDashboardPage: React.FC = () => {
     let active = true
     setActivityError(false); setError(''); setLoading(true)
     void Promise.all([
-      profileService.getProfile(user.id).then(p=>{if(active) setProfile(p)}),
+      profileService.getProfile(user.id).then(p=>{if(active) { setProfile(p); setProfileFailed(!p) }}),
       accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
       transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
     ]).finally(()=>{if(active) setLoading(false)})
@@ -109,6 +110,7 @@ export const MemberDashboardPage: React.FC = () => {
 
   return <PortalShell title={`Hello, ${firstName}`} eyebrow="Account overview">
     <div className="space-y-5">
+      {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
       <section className="private-hero p-6 sm:p-9">
@@ -129,8 +131,8 @@ export const MemberDashboardPage: React.FC = () => {
       <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
       <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { label: 'Make a payment', to: '/services/ach', icon: Send },
-          { label: 'Check deposits', to: '/services/check-deposit', icon: Receipt },
+          { label: 'Request a payment', to: '/services/ach', icon: Send },
+          { label: 'Request a check deposit', to: '/services/check-deposit', icon: Receipt },
           { label: 'Beneficiaries', to: ROUTES.BENEFICIARIES, icon: UserRound },
           { label: 'Cards', to: '/services/virtual-card', icon: CreditCard },
           { label: 'Digital assets', to: '/digital-assets/overview', icon: WalletCards },

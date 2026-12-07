@@ -63,10 +63,10 @@ const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, 
 }
 
 function MemberDashboardEntry() {
-  const { adminRole, adminRoleUnavailable } = useAuth()
+  const { user, adminRole, adminRoleUnavailable } = useAuth()
   if (adminRole === 'SUPER_ADMIN') return <Navigate to={ROUTES.ADMIN_DASHBOARD} replace />
   if (adminRoleUnavailable) return <main className="p-8" role="alert">We could not verify your portal access. <button className="underline" type="button" onClick={() => window.location.reload()}>Retry</button></main>
-  return <MemberDashboardPage />
+  return <MemberDashboardPage key={user?.id} />
 }
 
 function AdminSection({section}:{section:string}) {

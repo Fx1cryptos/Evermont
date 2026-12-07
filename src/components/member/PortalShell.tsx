@@ -24,7 +24,8 @@ const groups = [
     { label: 'Notifications', to: '/alerts', icon: Bell },
     { label: 'Membership', to: '/membership', icon: WalletCards },
     { label: 'About Us', to: '/about', icon: Home },
-    { label: 'Profile & Security', to: ROUTES.PROFILE, icon: UserRound },
+    { label: 'Member profile', to: ROUTES.PROFILE, icon: UserRound },
+    { label: 'Security settings', to: ROUTES.SETTINGS, icon: UserRound },
   ] },
   { label: 'Support', items: [
     { label: 'Help & Support', to: ROUTES.SUPPORT, icon: Headphones },

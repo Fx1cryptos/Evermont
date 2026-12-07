@@ -59,12 +59,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       <Icon size={18} aria-hidden="true"/>{expanded && label}
     </NavLink>))
   return (
-    <div className="flex h-screen bg-evermont-light">
+    <div className="flex h-dvh bg-evermont-light">
       {/* Sidebar */}
       <aside
         className={`${
           sidebarOpen ? 'w-64' : 'w-20'
-        } bg-[#07142D] text-white transition-all duration-300 flex flex-col hidden md:flex`}
+        } bg-[#07143D] text-white transition-all duration-300 flex flex-col hidden md:flex`}
       >
         <div className="p-4 border-b border-blue-700">
           <div className="flex items-center gap-3">
@@ -89,7 +89,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </aside>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
         {/* Header */}
         <header className="bg-white border-b border-evermont-border px-3 sm:px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -139,7 +139,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {/* Mobile menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-black bg-opacity-50">
-          <aside className="w-64 h-full overflow-y-auto bg-[#07142D] text-white">
+          <aside className="w-64 h-full overflow-y-auto bg-[#07143D] text-white">
             <button autoFocus aria-label="Close navigation" onClick={()=>setMobileMenuOpen(false)} className="m-3 rounded p-2"><X/></button>
             <nav className="p-4 space-y-2">
               {links(true)}

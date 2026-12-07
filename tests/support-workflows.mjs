@@ -1223,6 +1223,16 @@ test('command center requires a fresh verified Super Admin role before any insti
   assert.equal(reads,0)
   assert.equal((await call(headers,query)).code,200)
   assert.equal(reads,1)
+  for(const [view,table,column] of [['members','profiles','id'],['accounts','accounts','user_id']]){
+    transport=async url=>{
+      if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+      if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+      assert.ok(url.pathname.endsWith('/'+table));assert.equal(url.searchParams.get(column),'eq.'+ticket)
+      return json([])
+    }
+    assert.equal((await call(headers,{view,member:ticket})).code,200)
+  }
+
 })
 
 test('institutional totals exclude illustrative data and compensating entries; unavailable aggregates stay null',async()=>{
