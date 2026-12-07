@@ -8,7 +8,7 @@ import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
 import { supabase } from '@/lib/supabase'
-import { memberAction, supportService } from '@/services/supportService'
+import { submissionFailure, memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
   const location = useLocation()
@@ -64,13 +64,14 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const result = await supportService.submit(attempt.current.key, id, null, draft)
-      if (result.error || result.data !== id) throw new Error('Message not confirmed')
+      if (result.error) throw result.error
+      if (result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
       setDraft('')
       setNotice('Message saved.')
       void mutate().catch(() => undefined)
-    } catch {
-      setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')
+    } catch (error) {
+      setNotice(submissionFailure(error))
     } finally {
       sending.current = false
       setBusy(false)

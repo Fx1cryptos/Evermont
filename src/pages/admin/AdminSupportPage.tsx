@@ -109,6 +109,7 @@ const InboxWorkspace: React.FC = () => {
   const unreadOnly = params.get('unread') === '1'
   const {mutate} = useSWRConfig()
   const [page,setPage] = useState(0)
+  const [receiptFailed,setReceiptFailed] = useState(false)
   const [messageSearch,setMessageSearch] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState(params.get('active')==='1'?'active':'all')
@@ -148,7 +149,7 @@ const InboxWorkspace: React.FC = () => {
     if (!canManageSupport || !id || detailError || detail?.conversation.id !== id) return
     const ids = detail.messages.filter(m => !m.is_internal && m.sender_role === 'member' && !m.read_by_support && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m => m.id)
     let active = true
-    if (!ids.length) return
+    if (!ids.length) { setReceiptFailed(false); return }
     let timer: ReturnType<typeof setTimeout> | undefined
     const acknowledge = async () => {
       for (let i = 0; active && i < ids.length; i += 100) {
@@ -156,9 +157,10 @@ const InboxWorkspace: React.FC = () => {
           action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
         })})
       }
+      if (active) setReceiptFailed(false)
       if (active && ids.length) await Promise.all([refreshInbox(), refreshDetail(), mutate(['admin-support-unread',user?.id]), mutate(['command-overview',user?.id])])
     }
-    const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
+    const send = () => { void acknowledge().catch(() => { if (active) { setReceiptFailed(true); timer = setTimeout(send, 15000) } }) }
     send()
     return () => { active = false; clearTimeout(timer) }
   }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox,refreshDetail,mutate,user?.id])
@@ -376,6 +378,7 @@ const InboxWorkspace: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-3 text-xs text-slate-500 sm:px-6"><div className="flex min-w-0 items-center gap-2"><Mail size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{[detail?.member.email, ...(detail?.member.accountRefs || [])].filter(Boolean).join(" · ") || "Member details unavailable"}</span></div><button type="button" onClick={() => void retryNotifications()} disabled={working || !canManageSupport} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium text-[#0504AA] hover:bg-blue-50 disabled:opacity-50"><RotateCw size={13} aria-hidden="true" /> Retry email</button></div>
+              {receiptFailed && <p role="status" className="px-5 py-2 text-sm">Read status could not be confirmed. We’ll retry automatically.</p>}
               <label className="grid gap-1 border-b bg-white px-5 py-3 text-xs font-semibold text-slate-600">Find in this conversation<input type="search" className="rounded-lg border px-3 py-2" value={messageSearch} onChange={e=>setMessageSearch(e.target.value)} placeholder="Search messages and staff notes" /></label>
               <div className="min-h-[220px] flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
                 {detail && messageSearch.trim() && !detail.messages.some(m=>m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())) && <p>No matching messages.</p>}

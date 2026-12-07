@@ -318,6 +318,7 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
       return json([{ id: ticket, human_requested: human, status: 'open' }])
     }
     if (url.pathname.endsWith('/support_messages')) {
+      assert.equal(url.searchParams.get('order'),'created_at.desc,id.desc')
       assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
       assert.equal(url.searchParams.get('is_internal'), 'eq.false')
       return json([{ id: notice, sender_role: 'member', body: 'Security question' }])
@@ -1130,16 +1131,19 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
   if(u.pathname.endsWith('/admin_roles'))return json([{role}])
   if(u.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
   if(u.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
-  assert.ok(u.pathname.endsWith('/support_messages'))
-  if(opt.method==='GET')return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
-  assert.equal(opt.method,'PATCH');writes++
-  for(const [key,v] of Object.entries({conversation_id:'eq.'+ticket,sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false',id:'in.('+notice+')'}))assert.equal(u.searchParams.get(key),v)
+  if(opt.method==='GET'){
+   assert.ok(u.pathname.endsWith('/support_messages'))
+   return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
+  }
+  assert.ok(u.pathname.endsWith('/rpc/mark_staff_support_read'))
+  assert.equal(opt.method,'POST');writes++
+  assert.deepEqual(JSON.parse(opt.body),{p_actor:member,p_ticket:ticket,p_messages:[notice]})
   return json(null)
  }
  const call=async(method,body)=>{const res={status(n){this.code=n;return this},json(){},setHeader(){}}
   await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
  assert.ok(await call('GET')>=400);assert.equal(writes,0)
- const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice]}
+ const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice],p_actor:ticket}
  role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
  role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
 })
@@ -1397,4 +1401,52 @@ test('staff role API rejects a non-owner before checking a requested target role
  const res={status(n){this.code=n;return this},json(){},setHeader(){}}
  await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{role:'SUPER_ADMIN'}},res)
  assert.equal(res.code,403)
+})
+
+
+test('AI fails closed on legacy handling schema; SQL rejections and lost acknowledgements have distinct notices', async () => {
+  const {assistMember}=await load('/api/_lib/assistant.ts')
+  const {submissionFailure}=await load('/src/services/supportService.ts')
+  let reads=0
+  transport=async url=>{
+    reads++;assert.ok(url.pathname.endsWith('/support_conversations'))
+    return json({code:'42703',message:'column missing'},400)
+  }
+  assert.equal(await assistMember(client,ticket,member),false)
+  assert.equal(reads,1)
+  assert.match(submissionFailure({code:'42501'}),/not saved.*this account/)
+  assert.match(submissionFailure({code:'23514'}),/not saved.*database/)
+  assert.match(submissionFailure(new Error('Timeout')),/could not be confirmed/)
+  assert.match(submissionFailure({code:'08007'}),/could not be confirmed/)
+})
+
+test('scheduled worker exposes partial delivery failure after saving the retry state',async()=>{
+ const handler=(await load('/api/support-worker.ts')).default
+ env('SUPABASE_URL',origin);env('VERCEL_ENV','test');env('VITE_SUPABASE_URL','')
+ delete process.env.STAGING_SUPABASE_PROJECT_REF
+ env('SUPABASE_SERVICE_ROLE_KEY','fixture');env('CRON_SECRET','fixture');env('SUPPORT_OVERDUE_HOURS','')
+ let claims=0,recorded=false
+ transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/claim_support_notifications'))return json(claims++?[]:[{id:notice,event_type:'support_message',attempt_count:1,locked_at:'2026-01-01T00:00:00Z'}])
+  assert.ok(url.pathname.endsWith('/support_notification_outbox'));const patch=JSON.parse(opt.body)
+  assert.equal(patch.status,'failed');assert.ok(Date.parse(patch.available_at)>Date.now())
+  assert.equal(url.searchParams.get('status'),'eq.processing');recorded=true;return json([{id:notice}])
+ }
+ const response={status(code){this.code=code;return this},setHeader(){},json(body){this.body=body}}
+ await handler({method:'GET',headers:{authorization:'Bearer fixture'}},response)
+ assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
+})
+
+test('outbox recovery uses its durable source ID even when another message sorts first',async()=>{
+ const {assistMember}=await load('/api/_lib/assistant.ts')
+ let claimed=[]
+ transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,human_requested:false,status:'open'}])
+  if(url.pathname.endsWith('/support_messages'))return json([{id:ticket,sender_role:'support',body:'Earlier reply'},
+   {id:notice,sender_role:'member',body:'Follow up'}])
+  assert.ok(url.pathname.endsWith('/claim_support_assistant'))
+  claimed.push(JSON.parse(opt.body).p_message);return json(false) // SQL lease is authoritative
+ }
+ assert.equal(await assistMember(client,ticket,member,notice),false)
+ assert.deepEqual(claimed,[notice])
 })

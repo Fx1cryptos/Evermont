@@ -40,6 +40,8 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     .eq('id', ticket)
     .eq('user_id', member)
     .maybeSingle()
+  // A legacy schema cannot fence AI against a human takeover. Leave the ticket with staff.
+  if (error?.code === '42703') return false
   if (error) throw new Error('Could not read support conversation')
   if (
     !conversation ||
@@ -54,14 +56,22 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     .select('id,body,sender_role')
     .eq('conversation_id', ticket)
     .eq('is_internal', false)
-    .order('turn_number', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(5)
   if (readError) throw new Error('Could not read support messages')
-  if (turns?.[0]?.sender_role !== 'member') return false
-  if (expectedMessage && turns[0].id !== expectedMessage) return false
-  const turn = {p_ticket:ticket,p_member:member,p_message:turns[0].id,p_lease:crypto.randomUUID()}
+  // A durable job names its source row. Timestamps can tie or arrive out of
+  // commit order; only the database lease can decide if that source is stale.
+  let source = expectedMessage ? turns?.find(row => row.id === expectedMessage) : turns?.[0]
+  if (expectedMessage && !source) {
+    const row = await client.from('support_messages').select('id,body,sender_role')
+      .eq('conversation_id',ticket).eq('id',expectedMessage).eq('is_internal',false).maybeSingle()
+    if (row.error) throw new Error('Could not read queued support message')
+    source = row.data ?? undefined
+  }
+  if (!source || source.sender_role !== 'member') return false
+  const context = [...(turns ?? []).filter(row => row.id !== source.id).slice(0,4).reverse(),source]
+  const turn = {p_ticket:ticket,p_member:member,p_message:source.id,p_lease:crypto.randomUUID()}
   const claim = await client.rpc('claim_support_assistant', turn)
   if (claim.error) throw new Error('Could not claim support turn')
   if (claim.data !== true) return false
@@ -86,9 +96,8 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
   // Other settings read errors fail closed to human support.
   const unavailable = config.error && !['PGRST205','42P01'].includes(config.error.code)
   const answer = articles.error || unavailable ? null : await approvedAnswer(
-    turns
+    context
       .filter((turn) => turn.sender_role === 'member')
-      .reverse()
       .map((turn) => String(turn.body)), refs, config.data ?? defaultRouting,
     async usage=>{ await client.from('support_ai_usage').insert(usage) },
   )
