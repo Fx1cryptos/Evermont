@@ -1,6 +1,8 @@
+import { watchSupport } from '@/lib/supportRealtime'
+import { supabase } from '@/lib/supabase'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import { MessageCircle, Headphones } from 'lucide-react'
@@ -39,6 +41,11 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     },
     { refreshInterval: 15000 },
   )
+  const owner = user?.id
+  const refresh = inbox.mutate
+  useEffect(() => {
+    if (owner) return watchSupport(supabase,{owner},() => { void refresh().catch(() => undefined) })
+  },[owner,refresh])
   const rows = inbox.data || []
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {

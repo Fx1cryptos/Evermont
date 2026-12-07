@@ -1,3 +1,4 @@
+import { StaffEvents } from './StaffEvents'
 import useSWR from 'swr'
 import { supportRequest } from '@/services/adminSupportRequest'
 import { LOGO_PATH } from '@/config/site'
@@ -25,7 +26,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const canViewSupport = role && ['SUPER_ADMIN','ADMIN','OPERATIONS','SUPPORT'].includes(role)
   const {data: counts, error: countError} = useSWR(
     canViewSupport && user ? ['admin-support-unread',user.id] : null,
-    () => supportRequest<{unread:number; waiting:number}>('/api/support?summary=unread'),
+    () => supportRequest<{unread:number; waiting:number | null}>('/api/support?summary=unread'),
     { refreshInterval: 10000 },
   )
   const unread = countError ? undefined : counts?.unread
@@ -48,9 +49,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       {label:'Administrative audit',path:'/admin/audit-logs',icon:Archive},
     ] : []),
     ...(canViewSupport ? [{label:'Support inbox',path:'/admin/support',icon:Headphones}] : []),
-    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'Automation health',path:'/admin/automation',icon:ShieldCheck}] : []),
+    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'AI training center',path:'/admin/ai-training',icon:BookOpen},{label:'Automation health',path:'/admin/automation',icon:ShieldCheck},{label:'Notification queue',path:'/admin/notification-queue',icon:ShieldCheck}] : []),
     {label:'Role & permissions',path:'/admin/roles',icon:BookOpen},
-    {label:'Access settings',path:'/admin/security',icon:KeyRound},
+    {label:'Staff settings',path:'/admin/settings',icon:KeyRound},
   ]
   const links = (expanded:boolean) => adminMenuItems.map(({label,path,icon:Icon})=>(
     <NavLink key={path} to={path} aria-label={label} onClick={()=>setMobileMenuOpen(false)}
@@ -103,8 +104,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-4">
-            {canViewSupport && <a href="/admin/support" className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
-              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting ?? 0} handoffs awaiting staff`}>
+            {canViewSupport && <a href={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
+              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
               <Bell size={20} className="text-gray-600" />
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}
@@ -132,7 +133,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6">{canViewSupport && user && <StaffEvents staff={user.id}/>} {children}</main>
       </div>
 
       {/* Mobile menu */}

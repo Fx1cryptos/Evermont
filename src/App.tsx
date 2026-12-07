@@ -11,7 +11,9 @@ import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
-import { AdminComingSoonPage } from '@/pages/admin/AdminComingSoonPage'
+import { ManagedRoleForm } from '@/components/admin/ManagedRoleForm'
+import { AITrainingPage } from '@/pages/admin/AITrainingPage'
+import { NotificationQueuePage } from '@/pages/admin/NotificationQueuePage'
 import { AdminAutomationPage } from '@/pages/admin/AdminAutomationPage'
 import { AdminSupportPage } from '@/pages/admin/AdminSupportPage'
 import { Login } from '@/pages/auth/Login'
@@ -71,14 +73,22 @@ function AdminSection({section}:{section:string}) {
   const { role } = useAdminAuth()
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
+    {section==='roles' && role==='SUPER_ADMIN' && <ManagedRoleForm/>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
   if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
 
-  return <AdminComingSoonPage section={section} />
+  if (section==='settings') return <AdminLayout><section className="private-surface p-6">
+    <p className="private-overline">Administration</p><h1 className="private-heading">Staff settings</h1>
+    <ul className="mt-4 space-y-3 text-[#0504AA] underline">
+      <li><Link to="/admin/roles">Your role and permissions</Link></li>
+      <li><Link to="/admin/security">Sign-in and profile settings</Link></li>
+      {(role==='SUPER_ADMIN' || role==='ADMIN') && <li><Link to="/admin/automation">Check integration and worker health</Link></li>}
+    </ul></section></AdminLayout>
+  return <AdminLayout><p role="alert">Your staff role does not have access to this report.</p></AdminLayout>
 }
 
-const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
+const ADMIN_SECTIONS = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
 
 /** Router-agnostic route table, shared by the browser app and the build-time prerenderer. */
 export const AppRoutes: React.FC = () => (
@@ -123,9 +133,11 @@ export const AppRoutes: React.FC = () => (
     {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
+    <Route path="/admin/ai-training" element={<Admin title="AI training center"><AITrainingPage /></Admin>} />
+    <Route path="/admin/notification-queue" element={<Admin title="Notification queue"><NotificationQueuePage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
     <Route path="/admin/support" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
-    {ADMIN_SOON.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
+    {ADMIN_SECTIONS.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
 
     <Route path="*" element={<NotFoundPage />} />
   </Routes>

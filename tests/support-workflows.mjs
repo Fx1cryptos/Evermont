@@ -306,6 +306,9 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
     calls = 0
   const replies = []
   transport = async (url, opt) => {
+    if(url.pathname.endsWith('/support_ai_settings')) return json([])
+    if(url.pathname.endsWith('/support_ai_usage')) return json(null,201)
+
     if (url.hostname === 'generativelanguage.googleapis.com') {
       calls++
       return healthy ? json({ candidates: [{ content: { parts: [{ text: 'security' }] } }] }) : json({}, 503)
@@ -458,7 +461,7 @@ test('member views read 18 authorized demo rows across pages and preserve proven
       assert.equal(url.searchParams.get('user_id'),'eq.'+member)
       return json([{id:'owned',user_id:member}])
     }
-    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'recorded'}])
+    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'flagged'}, {...rows[0],id:'recorded',is_demo:false,description:'Recorded deposit'}])
     if(!url.pathname.endsWith('/demo_ledger_entries')) return json([])
     if(secondaryStatus) return json({code:secondaryStatus===403?'42501':'unavailable'},secondaryStatus)
     assert.equal(url.searchParams.get('member_id'),'eq.'+member)
@@ -674,6 +677,9 @@ test('missing Gemini configuration requests human support for the owned active t
   env('GEMINI_MODEL','')
   let handoffs=0
   transport=async(url,opt)=>{
+    if(url.pathname.endsWith('/support_ai_settings')) return json([])
+    if(url.pathname.endsWith('/support_ai_usage')) return json(null,201)
+
     if(url.pathname.endsWith('/claim_support_assistant')) return json(true)
     if(url.pathname.endsWith('/complete_support_assistant')) {
       const args=JSON.parse(opt.body)
@@ -938,15 +944,27 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
    if(url.pathname.endsWith('/admin_roles'))return json([{role}])
    if(url.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
-   if(url.pathname.endsWith('/support_conversations'))return json([row])
+   if(url.pathname.endsWith('/support_conversations')){
+     if(url.searchParams.get('select')?.includes('latest:')){
+       assert.match(url.searchParams.get('select'), /matching:support_messages\(\)/)
+       assert.equal(url.searchParams.get('matching'),'not.is.null')
+       for(const key of ['sender_role','is_internal','read_by_support']) assert.equal(url.searchParams.get('matching.'+key),url.searchParams.get('unread.'+key))
+       for(const [field,value] of Object.entries({sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false'})) assert.equal(url.searchParams.get('unread.'+field),value)
+       assert.equal(url.searchParams.get('latest.order'),'created_at.desc,id.desc')
+       assert.equal(url.searchParams.get('subject'),'like.Cards: %')
+       assert.equal(url.searchParams.get('assigned_to'),'eq.'+member)
+     }
+     return json([row])
+   }
    if(url.pathname.endsWith('/support_messages')){
     assert.equal(opt.method,'GET')
+    assert.equal(url.searchParams.get('order'),'created_at.asc,id.asc')
     assert.equal(url.searchParams.get('is_internal'),role==='OPERATIONS'?'eq.false':null)
     return json(role==='OPERATIONS'?[{body:'Public'}]:[{body:'Public'},{body:'Private',is_internal:true}])
    }
    return json([])
   }
-  for(const query of [{},{id:ticket}]){
+  for(const query of [{category:'Cards',assignment:'mine',unread:'1'},{id:ticket}]){
    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
    assert.equal(res.code,200)
@@ -1142,7 +1160,7 @@ test('latest recorded window is applied after ledger precedence across both tabl
  const {transactionService}=await load('/src/services/transactionService.ts')
  const row=(id,day)=>({id,member_id:member,user_id:member,account_id:'a',created_at:'2026-01-0'+day+'T00:00:00Z',entry_type:'deposit',amount:'1'})
  transport=async u=>{
-  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1)]:[row('x',3),row('y',2)]
+  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1),{...row('sample',5),is_demo:true}]:[row('x',3),row('y',2)]
   return json(rows.slice(0,Number(u.searchParams.get('limit'))))
  }
  assert.deepEqual((await transactionService.getTransactions(member,{limit:1})).map(r=>r.id),['y'])
@@ -1280,4 +1298,103 @@ test('disabled aggregates use exact, single-response totals and reject incomplet
   assert.deepEqual(await readCurrencyTotals(client,'checking'),[{currency:'EUR',total:'3.25'},{currency:'USD',total:'10.06'}])
   total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
   code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
+})
+
+test('notification queue verifies administrators and fetches one bounded page without mailbox probes', async () => {
+  const {default:handler} = await load('/api/automation-health.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  let role='SUPPORT', reads=0
+  transport=async url=>{
+    if (url.pathname.endsWith('/auth/v1/user')) return json({id:member})
+    if (url.pathname.endsWith('/admin_roles')) return json([{role}])
+    assert.ok(url.pathname.endsWith('/support_notification_outbox'))
+    assert.equal(url.searchParams.get('status'),'eq.pending')
+    assert.equal(url.searchParams.get('offset'),'25')
+    assert.equal(url.searchParams.get('limit'),'26')
+    assert.ok(!url.searchParams.get('select').includes('payload'))
+    reads++
+    return json(Array.from({length:26},(_,i)=>({id:String(i),status:'pending'})))
+  }
+  async function run(page='1') {
+    const response={status(code){this.code=code;return this},json(body){this.body=body},setHeader(){}}
+    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'queue',status:'pending',page}},response)
+    return response
+  }
+  assert.equal((await run()).code,403)
+  role='ADMIN'
+  assert.equal((await run('-1')).code,400)
+  assert.equal(reads,0)
+  const result=await run()
+  assert.equal(result.code,200)
+  assert.equal(result.body.more,true)
+  assert.equal(result.body.jobs.length,25)
+  assert.equal(reads,1)
+})
+
+test('member reopens a saved thread on a schema without AI handoff columns', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  transport = async url => {
+    const p = url.searchParams
+    if (url.pathname.endsWith('/support_conversations')) {
+      assert.equal(p.get('id'), 'eq.'+ticket)
+      assert.equal(p.get('user_id'), 'eq.'+member)
+      if (p.get('select').includes('human_requested')) return json({code:'42703',message:'missing handoff column'},400)
+      return json([{id:ticket}])
+    }
+    assert.equal(p.get('conversation_id'),'eq.'+ticket)
+    assert.equal(p.get('is_internal'),'eq.false')
+    assert.equal(p.get('order'),'created_at.asc,id.asc')
+    return json([{id:notice,body:'Persisted staff reply'}])
+  }
+  const result = await supportService.listMessages(member,ticket)
+  assert.equal(result.error,null)
+  assert.equal(result.data[0].body,'Persisted staff reply')
+})
+
+test('provider outage tries one fallback with approved references only',async()=>{
+ const {approvedAnswer}=await load('/api/_lib/assistant.ts')
+ env('GEMINI_MODEL','gemini-fixture');env('GEMINI_API_KEY','fixture')
+ env('OPENAI_MODEL','fixture-model');env('OPENAI_API_KEY','fixture')
+ const calls=[],usage=[]
+ transport=async(url,opt)=>{
+  calls.push(url.hostname)
+  assert.ok(!opt.body.includes('private detail'))
+  return calls.length===1?json({},503):json({choices:[{message:{content:'statements'}}],usage:{total_tokens:12}})
+ }
+ const routing={primary_provider:'gemini',fallback_provider:'openai',instructions:'',min_matches:1,escalation_terms:'freeze'}
+ const refs=[{topic:'statements',keywords:'statements',answer:'Approved statement guidance.'}]
+ assert.equal(await approvedAnswer(['statements private detail'],refs,routing,async u=>usage.push(u)),refs[0].answer)
+ assert.deepEqual(calls,['generativelanguage.googleapis.com','api.openai.com'])
+ assert.deepEqual(usage.map(x=>x.result),['error','ok']);assert.equal(usage[1].tokens,12)
+ assert.match(await approvedAnswer(['freeze statements'],refs,routing),/agent/)
+ assert.equal(calls.length,2)
+})
+
+test('Anthropic and loopback Ollama accept only approved labels, configured source categories and model overrides',async()=>{
+ const {approvedAnswer}=await load('/api/_lib/assistant.ts')
+ env('ANTHROPIC_API_KEY','fixture')
+ for(const provider of ['anthropic','ollama']){
+  const routing={primary_provider:provider,fallback_provider:'off',models:{[provider]:'test:local'},instructions:'',min_matches:1,escalation_terms:'',enabled_categories:'guides',response_style:'courteous'}
+  const refs=[{topic:'navigation',category:'Guides',keywords:'navigate',answer:'Open your account menu.'}]
+  transport=async(url,opt)=>{
+   assert.equal(url.hostname,provider==='ollama'?'127.0.0.1':'api.anthropic.com')
+   const args=JSON.parse(opt.body);assert.equal(args.model,'test:local')
+   assert.ok(!opt.body.includes('private question'))
+   return json(provider==='ollama'?{message:{content:'navigation'}}:{content:[{text:'navigation'}]})
+  }
+  assert.match(await approvedAnswer(['navigate private question'],refs,routing),/^Thank you.*Open your account menu\.$/)
+  assert.match(await approvedAnswer(['navigate'],refs,{...routing,enabled_categories:'other'}),/agent/)
+ }
+})
+test('staff role API rejects a non-owner before checking a requested target role',async()=>{
+ const handler=(await load('/api/staff-role.ts')).default
+ env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ transport=async(url)=>{
+  if(url.pathname.endsWith('/user'))return json({id:member})
+  if(url.pathname.endsWith('/admin_roles'))return json([{role:'ADMIN'}])
+  throw Error('Unexpected privileged request')
+ }
+ const res={status(n){this.code=n;return this},json(){},setHeader(){}}
+ await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{role:'SUPER_ADMIN'}},res)
+ assert.equal(res.code,403)
 })

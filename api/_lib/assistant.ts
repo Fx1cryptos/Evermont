@@ -1,19 +1,22 @@
 import { isHumanComplaint } from '../../shared/supportCategories.js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type Article = { topic: string; keywords: string; answer: string }
+import { chooseTopic, defaultRouting, type Routing } from './supportProviders.js'
+
+export type Article = { topic: string; category?:string; keywords: string; answer: string }
 const human = 'A member support agent can review this question.'
-export async function approvedAnswer(messages: string[], articles: Article[]): Promise<string | null> {
-  const key = process.env.GEMINI_API_KEY
-  const model = process.env.GEMINI_MODEL
+export async function approvedAnswer(messages: string[], articles: Article[], settings: Routing = defaultRouting, record?: Parameters<typeof chooseTopic>[3]): Promise<string | null> {
   // Treat stored article data as input too; malformed rows never reach Gemini or a member.
+  const categories=settings.enabled_categories?.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)??[]
+  if(categories.length) articles=articles.filter(a=>categories.includes((a?.category??'FAQ').toLowerCase()))
   articles = articles.filter(a => a && typeof a.topic === 'string' && a.topic !== 'human' &&
     /^[a-z][a-z0-9_-]{0,39}$/.test(a.topic) && typeof a.keywords === 'string' && a.keywords.trim() &&
     a.keywords.length <= 500 && typeof a.answer === 'string' && a.answer.trim() && a.answer.length <= 2000)
   const latest = messages[messages.length-1]?.toLowerCase() ?? ''
-  if (/\b(fraud(?:ulent)?|disput(?:e|ed|ing)|stolen|lost|unauthori[sz]ed|compromised|scam(?:med)?|balance|urgent|overcharged|passwords?|passcodes?|private keys?|seed phrases?|authentication codes?|verification codes?|otp|pin|cvv|human|representative|charged|declined|disputed|refund|reversed|unrecognized|missing|unresolved|unsuccessful|failed)\b|\d{4,}/i.test(latest)) return human
+  if (settings.escalation_terms.split(',').some(t=>t.trim() && latest.includes(t.trim().toLowerCase()))) return human
+  if (/\b(fraud(?:ulent)?|disput(?:e|ed|ing)|stolen|lost|unauthori[sz]ed|compromised|scam(?:med)?|balance|urgent|overcharged|restricted|locked|payments? (?:stuck|problem)|transfers? (?:stuck|problem)|passwords?|passcodes?|private keys?|seed phrases?|authentication codes?|verification codes?|otp|pin|cvv|human|representative|charged|declined|disputed|refund|reversed|unrecognized|missing|unresolved|unsuccessful|failed)\b|\d{4,}/i.test(latest)) return human
   const signals = messages.map(message => articles.filter(article =>
-    article.keywords.split(',').some(word => word.trim() && message.toLowerCase().includes(word.trim().toLowerCase()))
+    new Set(article.keywords.toLowerCase().split(',').map(w=>w.trim()).filter(w=>w && message.toLowerCase().includes(w))).size >= settings.min_matches
   ).map(article => article.topic))
   const current = signals[signals.length - 1] ?? []
   const followup = /^(where (is|can i find) (it|that)|how do i find (it|that)|tell me more)[?.! ]*$/i.test(latest.trim())
@@ -25,41 +28,9 @@ export async function approvedAnswer(messages: string[], articles: Article[]): P
   const navigation = /^(?:where (?:is|are|can i (?:find|view|see|check))|how (?:do|can) i (?:find|view|see|check|open|access)) (?:my |the )?(?:statements?|activation|profile|cards?|beneficiaries|transactions?|transaction history|security settings|membership|membership information|crypto markets|watchlist|crypto simulator|digital assets)[?.! ]*$/i
   const fallback = candidates.length === 1 && (navigation.test(latest.trim()) ||
     (followup && navigation.test((messages[messages.length - 2] || '').trim()))) ? candidates[0].answer : null
-  if (!key || !model || !/^gemini-[a-z0-9.-]+$/.test(model)) return fallback
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text:
-                    'Select one help topic for the newest turn. Topics by turn (oldest first): ' +
-                    JSON.stringify(signals) + '. Approved references: ' + JSON.stringify(candidates.map(a => [a.topic,a.answer])) +
-                    '. If ambiguous or empty select human.',
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'text/x.enum',
-            responseSchema: { type: 'STRING', enum: [...candidates.map(a=>a.topic),'human'] },
-          },
-        }),
-        signal: AbortSignal.timeout(6000),
-      },
-    )
-    if (!response.ok) return fallback
-    const answer = (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim()
-    return candidates.find(a => a.topic === answer)?.answer ?? human
-  } catch {
-    return fallback
-  }
+  const choice=await chooseTopic(settings,signals,candidates,record)
+  const approved=choice === null ? fallback : candidates.find(a=>a.topic===choice)?.answer ?? human
+  return approved && approved!==human && settings.response_style==='courteous' ? 'Thank you for your question. '+approved : approved
 }
 
 export async function assistMember(client: SupabaseClient, ticket: string, member: string, expectedMessage?: string) {
@@ -99,18 +70,27 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     if (result.error) throw new Error('Could not persist support handling')
     return result.data === true && body !== null
   }
-  const articles = await client.from('support_knowledge_articles').select('topic,keywords,answer')
+  let articles: {data:Article[]|null;error:{code:string}|null} = await client.from('support_knowledge_articles').select('topic,keywords,answer,category')
     .eq('published',true).order('topic')
+  if(articles.error?.code==='42703'){
+    const original=await client.from('support_knowledge_articles').select('topic,keywords,answer').eq('published',true).order('topic')
+    articles={...original,data:original.data?.map(a=>({...a,category:'FAQ'}))??null}
+  }
   // This read-only support tool uses the conversation already verified against the JWT owner.
   // No financial records or member identifiers are sent to the model.
   const status = ({open:'Open',pending_support:'Awaiting human support',pending_member:'Waiting for member'} as Record<string,string>)[conversation.status]
   const refs = (articles.data ?? []).map(a => a?.topic === 'ticket_status' && status
     ? {...a,answer:a.answer + ' Current ticket status: ' + status + '.'} : a)
-  const answer = articles.error ? null : await approvedAnswer(
+  const config = await client.from('support_ai_settings').select('primary_provider,fallback_provider,instructions,escalation_terms,min_matches,models,response_style,enabled_categories').eq('singleton',true).maybeSingle()
+  // Before the optional settings migration, retain the original server configuration.
+  // Other settings read errors fail closed to human support.
+  const unavailable = config.error && !['PGRST205','42P01'].includes(config.error.code)
+  const answer = articles.error || unavailable ? null : await approvedAnswer(
     turns
       .filter((turn) => turn.sender_role === 'member')
       .reverse()
-      .map((turn) => String(turn.body)), refs,
+      .map((turn) => String(turn.body)), refs, config.data ?? defaultRouting,
+    async usage=>{ await client.from('support_ai_usage').insert(usage) },
   )
   return finish(!answer || answer === human ? null : answer)
 }
