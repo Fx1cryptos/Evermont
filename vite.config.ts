@@ -1,3 +1,4 @@
+import { supportStagingRef } from './shared/supportStaging.mjs'
 import { defineConfig, loadEnv, type UserConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
@@ -32,7 +33,7 @@ function decodeJwtPayload(segment: string): { role?: string; ref?: string } | nu
  * anon keys are rejected before any network call. Publishable keys carry no
  * project ref, so the caller must ask the intended project to accept them.
  */
-function classifyClientKey(key: string): { kind: KeyKind; detail: string } {
+function classifyClientKey(key: string, projectRef: string): { kind: KeyKind; detail: string } {
   if (key.startsWith('sb_secret_')) return { kind: 'rejected', detail: 'secret key' }
   if (key.startsWith('sb_publishable_')) return { kind: 'publishable', detail: 'publishable key' }
   const parts = key.split('.')
@@ -41,7 +42,7 @@ function classifyClientKey(key: string): { kind: KeyKind; detail: string } {
     if (!payload) return { kind: 'rejected', detail: 'unreadable JWT' }
     if (payload.role === 'service_role') return { kind: 'rejected', detail: 'service-role key' }
     if (payload.role !== 'anon') return { kind: 'rejected', detail: `JWT role ${payload.role || 'unknown'}` }
-    if (payload.ref !== INTENDED_SUPABASE_REF) {
+    if (payload.ref !== projectRef) {
       return { kind: 'rejected', detail: `anon key for project ${payload.ref || 'unknown'}` }
     }
     return { kind: 'anon', detail: 'anon key' }
@@ -92,6 +93,7 @@ async function resolveSupabaseAnonKey(env: Record<string, string>, supabaseUrl: 
   // Service-role, secret, JWT secret, and Postgres variables are never read.
   const candidates: Array<[string, string | undefined]> = [
     ['VITE_SUPABASE_ANON_KEY', env.VITE_SUPABASE_ANON_KEY],
+    ['VITE_SUPABASE_PUBLISHABLE_KEY', env.VITE_SUPABASE_PUBLISHABLE_KEY],
     ['NEXT_PUBLIC_SUPABASE_ANON_KEY', env.NEXT_PUBLIC_SUPABASE_ANON_KEY],
     ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY],
     ['SUPABASE_PUBLISHABLE_KEY', env.SUPABASE_PUBLISHABLE_KEY],
@@ -111,7 +113,7 @@ async function resolveSupabaseAnonKey(env: Record<string, string>, supabaseUrl: 
       continue
     }
     seen.add(key)
-    const classified = classifyClientKey(key)
+    const classified = classifyClientKey(key, projectRefFromUrl(supabaseUrl)!)
     if (classified.kind === 'rejected') {
       notes.push(`${name}: ${classified.detail}`)
       continue
@@ -139,10 +141,12 @@ async function resolveSupabaseAnonKey(env: Record<string, string>, supabaseUrl: 
 
 export default defineConfig(async ({ mode }): Promise<UserConfig> => {
   const env = loadEnv(mode, process.cwd(), '')
-  const supabaseUrl = resolveSupabaseUrl(env)
+  const staging = supportStagingRef(env)
+  const supabaseUrl = staging ? `https://${staging}.supabase.co` : resolveSupabaseUrl(env)
   const supabaseAnonKey = await resolveSupabaseAnonKey(env, supabaseUrl)
 
   return {
+    envPrefix: [],
     plugins: [react()],
     ssr: { noExternal: ['react-helmet-async'] },
     resolve: {
@@ -156,6 +160,7 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => {
       allowedHosts: true,
     },
     define: {
+      'import.meta.env.VITE_EXPECTED_PROJECT_REF': JSON.stringify(staging || INTENDED_SUPABASE_REF),
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
     },

@@ -1,3 +1,5 @@
+import { supportPages } from '../shared/supportPages.js'
+import { assistMember, AssistantUnavailable } from './_lib/assistant.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
 import { processConversationNotification } from './_lib/notifications.js'
@@ -15,7 +17,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
     return
   }
 
-  let client
+  let client: ReturnType<typeof getSupabaseAdmin>
   try {
     client = getSupabaseAdmin()
     const user = await authenticateSupportUser(client, request)
@@ -39,7 +41,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
           .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at')
           .eq('id', id)
           .maybeSingle()
-        if (error || !conversation) {
+        if (error) throw new Error('Unable to load ticket')
+        if (!conversation) {
           response.status(404).json({ error: 'Support ticket not found.' })
           return
         }
@@ -48,11 +51,11 @@ export default async function handler(request: RequestLike, response: ResponseLi
           { data: memberData },
           { data: failedNotifications, error: notificationError },
         ] = await Promise.all([
-          client.from('support_messages')
+          supportPages((start, end) => client.from('support_messages')
             .select('id,conversation_id,sender_id,sender_role,body,is_internal,read_by_member,read_by_support,delivery_status,delivery_error,created_at')
             .eq('conversation_id', id)
             .order('created_at', { ascending: true })
-            .limit(500),
+            .order('id').range(start, end)),
           client.auth.admin.getUserById(conversation.user_id),
           client.from('support_notification_outbox')
             .select('id,event_type,attempt_count,last_error,updated_at')
@@ -101,7 +104,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const query = getQueryString(request, 'q')?.toLocaleLowerCase() ?? ''
       let conversationsQuery = client.from('support_conversations')
         .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at')
-        .order('last_message_at', { ascending: false })
+        .order('last_message_at', { ascending: false, nullsFirst: false }).order('id')
         .limit(100)
       if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
       if (priority && priority !== 'all') conversationsQuery = conversationsQuery.eq('priority', priority)
@@ -112,12 +115,12 @@ export default async function handler(request: RequestLike, response: ResponseLi
         || item.id.toLocaleLowerCase().includes(query))
       const ids = filtered.map(item => item.id)
       const { data: messages, error: messagesError } = ids.length
-        ? await client.from('support_messages')
+        ? await supportPages((start, end) => client.from('support_messages')
           .select('conversation_id,body,sender_role,is_internal,read_by_support,created_at')
           .in('conversation_id', ids)
           .eq('is_internal', false)
           .order('created_at', { ascending: false })
-          .limit(1000)
+          .order('id').range(start, end))
         : { data: [], error: null }
       if (messagesError) throw new Error('Unable to load support previews')
       const { data: handoffEvents, error: handoffEventsError } = ids.length
@@ -151,7 +154,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const body = bodyRecord(request.body)
       const action = getString(body?.action, 20)
       const conversationId = getString(body?.conversationId, 36)
-      if (action !== 'notify' && action !== 'handoff' && action !== 'read' && !canManageSupport(user)) {
+      if (action !== 'assistant' && action !== 'notify' && action !== 'handoff' && action !== 'read' && !canManageSupport(user)) {
         response.status(403).json({ error: 'You do not have permission to respond to support tickets.' })
         return
       }
@@ -168,6 +171,20 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
 
+      if (action === 'assistant') {
+        if (conversation.user_id !== user.id) {
+          response.status(403).json({ error: 'Forbidden' })
+          return
+        }
+        try {
+          const answered = await assistMember(client, conversationId, user.id)
+          response.status(answered ? 200 : 409).json({ answered })
+        } catch (error) {
+          if (!(error instanceof AssistantUnavailable)) throw error
+          response.status(error.message === 'provider_failed' ? 502 : 503).json({ answered: false, reason: error.message })
+        }
+        return
+      }
       if (action === 'read') {
         if (conversation.user_id !== user.id) {
           response.status(403).json({ error: 'You cannot update receipts for another member.' })

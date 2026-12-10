@@ -6,7 +6,7 @@ import { authStorage } from '@/lib/authStorage'
 void authLink
 
 /** Intended Supabase project. Public client keys for any other project are ignored. */
-export const INTENDED_SUPABASE_REF = 'gdodqiwjcezdznzroupw'
+export const INTENDED_SUPABASE_REF = import.meta.env.VITE_EXPECTED_PROJECT_REF === 'buwormipuvioeqowwseq' ? 'buwormipuvioeqowwseq' : 'gdodqiwjcezdznzroupw'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined

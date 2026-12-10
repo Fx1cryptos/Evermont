@@ -50,10 +50,9 @@ test('handoff updates cannot reopen a closed conversation', () => {
 })
 
 test('member conversation and message retries reuse caller-provided UUIDs', () => {
-  assert.match(supportService, /insert\(\{ id: conversationId, user_id: userId/)
-  assert.match(supportService, /insert\(\{\s*id: messageId,[\s\S]*?sender_role: 'member'/)
-  assert.match(supportService, /\.eq\('id', conversationId\)[\s\S]*?\.eq\('user_id', userId\)/)
-  assert.match(supportService, /\.eq\('id', messageId\)[\s\S]*?\.eq\('sender_id', userId\)/)
+  assert.match(supportService, /rpc\('submit_member_support_message'/)
+  assert.match(supportService, /p_request: requestId, p_ticket: ticket/)
+  assert.doesNotMatch(supportService, /\.insert\(/)
 })
 
 test('staff reply endpoint binds idempotent IDs to the authenticated sender and ticket', () => {

@@ -1,3 +1,4 @@
+import { supportStagingRef } from '../../shared/supportStaging.mjs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 export type SupportRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATIONS' | 'SUPPORT' | 'COMPLIANCE' | 'READ_ONLY'
@@ -24,6 +25,7 @@ const viewRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'OPERATIONS', 'S
 const manageRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'SUPPORT'])
 
 export function getSupabaseAdmin(): SupabaseClient {
+  supportStagingRef(process.env)
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !serviceRoleKey) throw new Error('Support server configuration is incomplete')
