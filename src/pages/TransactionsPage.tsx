@@ -25,7 +25,11 @@ export const TransactionsPage: React.FC = () => {
   const [page, setPage] = useState(0)
   const [openId, setOpenId] = useState<string | null>(null)
   const [sort,setSort] = useState('newest')
+  const [showExamples,setShowExamples] = useState(false)
+  const [exampleId,setExampleId] = useState<string|null>(null)
   const owner = user?.id
+  const examples = useSWR(owner && showExamples ? ['history-examples',owner] : null,
+    ([,id])=>transactionService.getMemberActivityResult(id))
   const owned = useSWR(owner ? ['history-accounts',owner] : null, ([,id])=>accountService.getAccounts(id))
   const accounts = owned.data ?? []
   const history = useSWR(owner ? ['history-page',owner,accountFilter,query,status,activityType,startDate,endDate,sort,page] : null,
@@ -99,6 +103,17 @@ export const TransactionsPage: React.FC = () => {
         </div>
       </>}
     </section>
+    <details className="mt-5 rounded-xl border bg-white p-4" onToggle={event=>setShowExamples(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold text-[#0504AA]">Example activity · does not affect funds</summary>
+      {showExamples && <div className="mt-3">
+        {examples.isLoading ? <p role="status">Loading example activity…</p>
+        : examples.error || examples.data?.illustrativeUnavailable ? <p role="alert">Example activity is unavailable. <button className="underline" onClick={()=>void examples.mutate()}>Retry</button></p>
+        : !examples.data?.rows.some(row=>row.isSample) ? <p>No example entries are available for your accounts.</p>
+        : examples.data.rows.filter(row=>row.isSample).map(row=><TransactionHistoryRow key={row.id} row={row}
+            account={accounts.find(account=>account.id===row.accountId)} open={exampleId===row.id}
+            toggle={()=>setExampleId(exampleId===row.id?null:row.id)}/>)}
+      </div>}
+    </details>
   </PortalShell>
 }
 

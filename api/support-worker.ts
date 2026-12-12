@@ -28,7 +28,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
 
   try {
     const result = await processSupportNotificationBatch(getSupabaseAdmin(), 20)
-    response.status(200).json(result)
+    // Make partial failures visible to the scheduled caller; each job retains its own retry lease.
+    response.status(result.failed ? 503 : 200).json(result)
   } catch {
     response.status(503).json({ error: 'Support notification processing is temporarily unavailable.' })
   }

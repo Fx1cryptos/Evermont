@@ -9,7 +9,7 @@ import { MessageCircle, Headphones } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { supportService, type SupportStatus } from '@/services/supportService'
+import { submissionFailure, supportService, type SupportStatus } from '@/services/supportService'
 
 const labels: Record<SupportStatus, string> = {
   open: 'Open',
@@ -60,10 +60,11 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const key = attempt.current.key
       const result = await supportService.submit(key, null, title, body)
-      if (result.error || typeof result.data !== 'string') throw new Error()
+      if (result.error) throw result.error
+      if (typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
-    } catch {
-      setError('Delivery could not be confirmed. Your draft is here. Please try sending again.')
+    } catch (error) {
+      setError(submissionFailure(error))
     } finally {
       sending.current = false
       setCreating(false)

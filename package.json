@@ -20,13 +20,16 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.38.0",
+    "@tanstack/react-query": "^5.108.4",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.294.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-helmet-async": "^2.0.5",
     "react-router-dom": "7.18.7",
-    "swr": "^2.5.1"
+    "swr": "^2.5.1",
+    "viem": "^2.58.8",
+    "wagmi": "^3.7.12"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17",
@@ -42,8 +45,12 @@
     "eslint-plugin-react-hooks": "^4.6.2",
     "eslint-plugin-react-refresh": "^0.4.26",
     "postcss": "^8.4.31",
+    "react-test-renderer": "18.3.1",
     "tailwindcss": "^3.3.5",
     "typescript": "^5.2.2",
     "vite": "^5.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
   }
 }
