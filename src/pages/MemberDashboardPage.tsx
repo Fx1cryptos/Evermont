@@ -1,10 +1,8 @@
 import { recordedBalances } from '@/utils/accountSummary'
-import { IllustrativeFigure } from '@/components/member/IllustrativeFigure'
 import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, MessageCircle, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import useSWR from 'swr'
 import { SupportPage } from './SupportPage'
 import { DashboardSkeleton } from '@/components/member/MemberDesk'
 import { PortalShell } from '@/components/member/PortalShell'
@@ -35,59 +33,18 @@ const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (v
     return (
       <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
         <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownLeft className="size-4" aria-hidden="true" />}</span>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{row.isSample && 'Illustrative entry · '}{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
-        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>{row.isSample ? 'Illustrative balance' : 'Balance'} {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
+        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
       </li>
     )
   })}</ul> : (
     <div className="px-4 py-10 text-center">
       <Receipt className="mx-auto size-6 text-[#C9A227]" aria-hidden="true" />
-      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No activity returned</p>
+      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No recorded activity yet</p>
       <p className="mt-1 text-sm text-slate-500">{empty}</p>
     </div>
   )
 )
-
-function DemoAccounts({ memberId, accounts, hidden }: { memberId: string; accounts: Account[]; hidden: boolean }) {
-  const { data, error, isLoading, mutate } = useSWR(
-    ['dashboard-demo-accounts', memberId],
-    () => transactionService.getDemoAccountHistories(memberId),
-  )
-  if (error) return <p role="alert" className="private-surface p-4 text-sm">Illustrative activity could not be loaded.{' '}
-    <button type="button" className="font-semibold underline" onClick={() => void mutate()}>Retry activity</button>
-  </p>
-  if (isLoading) return <p role="status" className="text-sm text-slate-600">Checking for illustrative activity…</p>
-  return data?.map(({ accountId, balance, entries }) => {
-    const account = accounts.find(account => account.id === accountId)
-    if (!account || account.userId !== memberId) return null
-    const money = (value: string | null) => hidden ? '••••••' : activityMoney(value ?? '0', account.currency)
-    return (
-      <section key={accountId} className="private-surface p-4 sm:p-6">
-        <p className="private-overline">Illustrative ledger · {account.accountType}{account.accountNumber?.length > 4 ? ` · ••••${account.accountNumber.slice(-4)}` : null}</p>
-        <h2 className="private-heading">Illustrative balance</h2>
-        <p className="mt-2 break-words text-2xl font-semibold tabular-nums text-[#07142D]">{money(balance)}</p>
-        <p className="mt-1 text-sm text-slate-600">Sample entries only. This is not money in your account and cannot be spent or transferred.</p>
-        <h3 className="mt-5 font-semibold">Sample entries ({entries.length})</h3>
-        <p className="text-xs text-slate-600">Oldest first</p>
-        <ol className="mt-2 divide-y divide-slate-200">
-          {entries.map(entry => (
-            <li key={entry.id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_1.5fr] md:gap-4">
-              <div className="min-w-0">
-                <p className="break-words text-sm font-semibold">Illustrative entry · {activityDescription(entry)}</p>
-                <p className="text-xs text-slate-600">{entry.category || entry.entryType || 'Uncategorized'} · {activityDate(entry.createdAt)}</p>
-              </div>
-              <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums sm:grid-cols-3">
-                <div><dt className="text-slate-600">Debit</dt><dd className="break-words">{money(entry.debit)}</dd></div>
-                <div><dt className="text-slate-600">Credit</dt><dd className="break-words">{money(entry.credit)}</dd></div>
-                <div><dt className="text-slate-600">Running illustrative balance</dt><dd className="break-words font-semibold">{money(entry.runningBalance)}</dd></div>
-              </dl>
-            </li>
-          ))}
-        </ol>
-      </section>
-    )
-  }) ?? null
-}
 
 const FEATURE_ICONS: Record<string, React.FC<{ className?: string }>> = {
   transfer: Send,
@@ -106,6 +63,7 @@ const FEATURE_ICONS: Record<string, React.FC<{ className?: string }>> = {
 
 export const MemberDashboardPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth()
+  const [profileFailed,setProfileFailed] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [rows, setRows] = useState<LedgerActivity[]>([])
@@ -126,7 +84,7 @@ export const MemberDashboardPage: React.FC = () => {
     let active = true
     setActivityError(false); setError(''); setLoading(true)
     void Promise.all([
-      profileService.getProfile(user.id).then(p=>{if(active) setProfile(p)}),
+      profileService.getProfile(user.id).then(p=>{if(active) { setProfile(p); setProfileFailed(!p) }}),
       accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
       transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
     ]).finally(()=>{if(active) setLoading(false)})
@@ -152,6 +110,7 @@ export const MemberDashboardPage: React.FC = () => {
 
   return <PortalShell title={`Hello, ${firstName}`} eyebrow="Account overview">
     <div className="space-y-5">
+      {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
       <section className="private-hero p-6 sm:p-9">
@@ -169,15 +128,32 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
-      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          { label: 'Make a payment', to: '/services/ach', icon: Send },
-          { label: 'View statements', to: '/statements', icon: FileText },
-          { label: 'Message support', to: '/support?chat=1', icon: Headphones },
-          { label: 'Ask EVERMONT AI', to: '/support?chat=ai', icon: MessageCircle },
-        ].map(({label,to,icon:Icon}) => <Link key={to} to={to} className="private-surface flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA]"><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</Link>)}
+      <nav aria-labelledby="services-title">
+        <h2 id="services-title" className="private-heading">Banking services</h2>
+        <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[...GATED_FEATURES.filter(item=>item.key!=='digital-assets'),
+            {key:'profile',title:'Beneficiaries',path:ROUTES.BENEFICIARIES},
+          ].map(({key,title,path}) => {
+            const Icon = FEATURE_ICONS[key] || Landmark
+            return <li key={key} className="min-w-0"><Link to={path} className="private-surface flex h-full min-h-12 items-center gap-2 px-3 py-2 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA] focus-visible:ring-2 focus-visible:ring-[#0504AA]">
+              <Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{title}</span>
+            </Link></li>
+          })}
+        </ul>
       </nav>
+
+        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
+          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+        </Panel>
+
+      <nav aria-label="More member services" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#0504AA] underline">
+        <Link to="/statements">Statements</Link>
+        <Link to="/support?chat=1">Message support</Link>
+        <Link to="/support?chat=ai">Ask EVERMONT AI</Link>
+      </nav>
+
+      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6 lg:order-2">
@@ -190,15 +166,13 @@ export const MemberDashboardPage: React.FC = () => {
           <li key={account.id} className="account-tile rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold capitalize text-[#0504AA]">{account.accountType}</p>
             <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
-            <IllustrativeFigure memberId={user.id} account={account} hidden={hidden} /><p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
+            <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
           </li>
         ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
       </section>
 
       </div>
-      {accounts.length > 0 && <DemoAccounts memberId={user.id} accounts={accounts} hidden={hidden} />}
 
-      <div className="grid gap-5">
         {!hidden && !activityError && posted.length > 0 && <figure className="private-surface p-5"><figcaption className="private-heading">Posted activity mix</figcaption>
           <p className="mb-4 text-sm text-slate-600">Counts of posted ledger entries among your latest {recent.length} records.</p>
           {(['credit', 'debit', 'unknown'] as const).map(direction => {
@@ -208,28 +182,10 @@ export const MemberDashboardPage: React.FC = () => {
               <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#0504AA]" style={{width: (100 * count / posted.length) + '%'}}/></span><strong>{count}</strong></div>
           })}
         </figure>}
-        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
-        </Panel>
-      </div>
 
-      <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and explore a virtual portfolio, separate from your banking accounts.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
-      <section aria-labelledby="services-title"><p className="private-overline">Explore your services</p><h2 id="services-title" className="private-heading">Transfers, deposits &amp; cards</h2><p className="mt-2 text-sm text-slate-600">Choose a service to review its access and availability.</p>
-        <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {GATED_FEATURES.filter(item => item.key !== "digital-assets").map((item) => {
-            const Icon = FEATURE_ICONS[item.key] || Landmark
-            return (
-              <li key={item.key}>
-                <Link to={item.path} className="flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#C9A227] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA]">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-[#0504AA] text-[#C9A227]"><Icon className="size-5" aria-hidden="true" /></span>
-                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
-                  <span className="text-xs leading-5 text-slate-500">{['transfer', 'bill-pay', 'virtual-card'].includes(item.key) ? 'View service availability.' : item.description}</span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+
+      <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and keep a watchlist. Market quotes are separate from your account balances.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
+
 
       <section className="private-surface p-5"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="private-overline">Private correspondence</p><h2 className="private-heading">Member support</h2></div><button className="rounded-full bg-[#0504AA] px-5 py-3 text-sm font-semibold text-white" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}>{supportOpen ? 'Close inbox' : 'Open your inbox'}</button></div>{supportOpen && <div className="mt-5"><SupportPage embedded /></div>}</section>
     </div>

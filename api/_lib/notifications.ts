@@ -88,6 +88,14 @@ export async function handoffCopy(client: SupabaseClient): Promise<string | unde
   return user.email.toLowerCase()
 }
 
+function ticketReadFailure(error: {code?: string} | null) {
+  // Only persist a known diagnostic; database error messages can include private values.
+  const reason = error?.code === '42501' ? 'permission denied' :
+    ['42703','PGRST204'].includes(error?.code ?? '') ? 'required column unavailable' :
+    error?.code === 'PGRST116' || !error ? 'no unique visible ticket' : 'database read failed'
+  return new Error('Support ticket could not be loaded: ' + reason)
+}
+
 export async function deliverSupportNotification(client: SupabaseClient, job: OutboxRow): Promise<boolean> {
   try {
     if (job.event_type === 'support_staff_alert' && job.conversation_id) {
@@ -97,7 +105,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
       }
       const { data: ticket, error } = await client.from('support_conversations')
         .select('subject,priority,status').eq('id', job.conversation_id).single()
-      if (error || !ticket) throw new Error('Support ticket could not be loaded')
+      if (error || !ticket) throw ticketReadFailure(error)
       await sendSupportEmail({
         alert,
         ticketId: job.conversation_id,
@@ -122,7 +130,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
         .eq('id', job.message_id).eq('conversation_id',job.conversation_id)
         .single(),
     ])
-    if (conversationError || !conversation) throw new Error('Support ticket could not be loaded')
+    if (conversationError || !conversation) throw ticketReadFailure(conversationError)
     if (messageError || !message) throw new Error('Support message could not be loaded')
 
     const typedConversation = conversation as SupportConversation
@@ -144,7 +152,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
         .eq('conversation_id', job.conversation_id)
         .eq('source', 'gmail')
         .not('gmail_rfc_message_id', 'is', null)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (inboundError) throw new Error('Gmail reply headers could not be loaded')
@@ -181,7 +189,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
     if (job.event_type === 'support_message' && typedMessage.sender_role.toLowerCase() === 'member') {
       // A saved outbox job survives navigation away from the member page.
       // The DB claim deduplicates this recovery with the immediate chat request.
-      await assistMember(client, job.conversation_id, typedConversation.user_id).catch(()=>false)
+      await assistMember(client, job.conversation_id, typedConversation.user_id, job.message_id).catch(()=>false)
       const { data: userData, error: userError } = await client.auth.admin.getUserById(typedConversation.user_id)
       if (userError) throw new Error('Member contact information could not be loaded')
       const metadata = userData.user?.user_metadata ?? {}

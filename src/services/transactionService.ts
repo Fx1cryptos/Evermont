@@ -176,6 +176,21 @@ function calculateDemoHistory(accountId: string, rows: LedgerActivity[]): DemoAc
 }
 
 export const transactionService = {
+  async getHistoryPage(owner: string, filters: {
+    page:number; account:string|null; search:string; status:string|null; side:string|null;
+    from:string|null; until:string|null; sort:string
+  }) {
+    const {data,error} = await supabase.rpc('member_activity_page',{
+      p_page:filters.page,p_account:filters.account,p_search:filters.search,p_status:filters.status,
+      p_side:filters.side,p_from:filters.from,p_until:filters.until,p_sort:filters.sort,
+    })
+    if (error || !Array.isArray(data) || data.length > 11 || data.some(r=>r.member_id !== owner ||
+      !['ledger_entries','transactions'].includes(r.source))) throw Error('History unavailable')
+    return { more:data.length > 10, rows:data.slice(0,10).map(row=>({
+      ...toActivity(mapLedgerRow(row)),source:row.source as 'ledger_entries'|'transactions',
+    })) }
+  },
+
   /**
    * Member activity comes from public.ledger_entries and public.transactions.
    * Where an id exists in both, the ledger row is kept. An empty result stays empty.
@@ -208,7 +223,11 @@ export const transactionService = {
             throw new Error('Unable to load transaction history.')
           }
           if (!data?.length) break
-          for (const row of data) entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          for (const row of data) {
+            // Historical schemas may also flag a row inside the recorded sources.
+            if (row.is_demo != null && row.is_demo !== false) continue
+            entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          }
           offset += data.length
           if (count == null ? data.length < size : offset >= count) break
         }

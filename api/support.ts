@@ -1,3 +1,4 @@
+import { complaintCategories } from '../shared/supportCategories.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
 import { processConversationNotification } from './_lib/notifications.js'
@@ -41,8 +42,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         if (error || count === null) throw new Error('Unread count unavailable')
         const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
           .eq('human_requested',true).eq('status','pending_support').is('assigned_to',null)
-        if (handoffs.error || handoffs.count === null) throw new Error('Handoff count unavailable')
-        response.status(200).json({ unread: count, waiting: handoffs.count })
+        response.status(200).json({ unread: count, waiting: handoffs.error ? null : handoffs.count })
         return
       }
       const id = getQueryString(request, 'id')
@@ -55,7 +55,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
           .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at')
           .eq('id', id)
           .maybeSingle()
-        if (error || !conversation) {
+        if (error) throw new Error('Unable to load ticket')
+        if (!conversation) {
           response.status(404).json({ error: 'Support ticket not found.' })
           return
         }
@@ -64,7 +65,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         for (let offset = 0; ; offset += 200) {
           let query = client.from('support_messages')
             .select('id,conversation_id,sender_id,sender_role,body,is_internal,read_by_member,read_by_support,created_at')
-            .eq('conversation_id', id).order('turn_number',{ascending:true,nullsFirst:true}).order('created_at').order('id').range(offset, offset + 199)
+            .eq('conversation_id', id).order('created_at').order('id').range(offset, offset + 199)
           if (!canManageSupport(user)) query = query.eq('is_internal',false)
           const {data:page,error:loadError} = await query
           if (loadError) throw new Error('Unable to load ticket messages')
@@ -93,15 +94,29 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const query = getQueryString(request, 'q')?.toLocaleLowerCase() ?? ''
       const page = Math.max(0, Math.min(100000, Number.parseInt(getQueryString(request,'page') || '0',10) || 0))
       const pageSize = 40
+      const unreadOnly = getQueryString(request, 'unread') === '1'
+      const fields = 'id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count),matching:support_messages()' as const
       let conversationsQuery = client.from('support_conversations')
-        .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count)')
-        .eq('latest.is_internal',false).order('turn_number',{referencedTable:'latest',ascending:false,nullsFirst:false}).order('created_at',{referencedTable:'latest',ascending:false})
+        .select(fields)
+        .eq('latest.is_internal',false).order('created_at',{referencedTable:'latest',ascending:false})
         .order('id',{referencedTable:'latest',ascending:false}).limit(1,{referencedTable:'latest'})
         .eq('unread.is_internal',false).eq('unread.sender_role','member').eq('unread.read_by_support',false)
         .order('last_message_at', { ascending: false })
         .order('id').range(page*pageSize,(page+1)*pageSize)
-      if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
+      if (unreadOnly) conversationsQuery = conversationsQuery.not('matching','is',null).eq('matching.sender_role','member').eq('matching.is_internal',false).eq('matching.read_by_support',false)
+      if (status==='active') conversationsQuery=conversationsQuery.in('status',['open','pending_support','pending_member'])
+      else if (status==='escalated') conversationsQuery=conversationsQuery.eq('human_requested',true).eq('status','pending_support')
+      else if (status && status !== 'all') conversationsQuery = conversationsQuery.eq('status', status)
       if (priority && priority !== 'all') conversationsQuery = conversationsQuery.eq('priority', priority)
+      const category = getQueryString(request,'category')
+      const assignment = getQueryString(request,'assignment')
+      if (category && category !== 'all') {
+        if (!complaintCategories.some(c=>c===category)) { response.status(400).json({error:'Invalid case category.'}); return }
+        conversationsQuery = conversationsQuery.like('subject',category+': %')
+      }
+      if (assignment === 'mine') conversationsQuery = conversationsQuery.eq('assigned_to',user.id)
+      else if (assignment === 'unassigned') conversationsQuery = conversationsQuery.is('assigned_to',null)
+      else if (assignment && assignment !== 'all') { response.status(400).json({error:'Invalid assignment.'}); return }
       if (query) {
         const text = query.replace(/[^\p{L}\p{N} -]/gu,' ').trim().slice(0,120)
         if (UUID_PATTERN.test(text)) conversationsQuery = conversationsQuery.eq('id',text)
@@ -109,6 +124,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
         else { response.status(200).json({conversations:[],hasMore:false}); return }
       }
       const { data: conversations, error } = await conversationsQuery
+      if (status === 'escalated' && error?.code === '42703') {
+        response.status(503).json({error:'Escalation tracking is unavailable. Open All conversations to view the inbox.'}); return
+      }
       if (error) throw new Error('Unable to load support tickets')
       const filtered = (conversations || []).slice(0,pageSize)
       const owners = [...new Set(filtered.map(row=>row.user_id))]
@@ -139,7 +157,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
         .select('id,user_id')
         .eq('id', conversationId)
         .maybeSingle()
-      if (ticketError || !conversation) {
+      if (ticketError) throw new Error('Unable to load ticket')
+      if (!conversation) {
         response.status(404).json({ error: 'Support ticket not found.' })
         return
       }
@@ -149,9 +168,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
         if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(id => typeof id === 'string' && UUID_PATTERN.test(id))) {
           response.status(400).json({error:'Invalid message receipt.'}); return
         }
-        const receipt = await client.from('support_messages').update({read_by_support:true})
-          .eq('conversation_id',conversationId).eq('sender_role','member').eq('is_internal',false)
-          .eq('read_by_support',false).in('id',ids)
+        const receipt = await client.rpc('mark_staff_support_read', {
+          p_actor: user.id, p_ticket: conversationId, p_messages: ids,
+        })
         if (receipt.error) throw Error('Message receipt unavailable')
         response.status(200).json({ok:true}); return
       }

@@ -44,6 +44,18 @@ export async function memberAction(
   }
 }
 
+// Report known rejections only. A lost connection or unknown completion status
+// can arrive after commit; preserve the request key in either case.
+export function submissionFailure(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error &&
+      typeof error.code === 'string' && /^(?:22...|23...|42501|P0001)$/.test(error.code)) {
+    return error.code === '42501'
+      ? 'Your message was not saved. Support rejected the write for this account. Your draft is here.'
+      : 'Your message was not saved. The database rejected the submission. Your draft is here.'
+  }
+  return 'Delivery could not be confirmed. Your draft is here. Please try sending again.'
+}
+
 export const supportService = {
   async listConversations(userId: string) {
     const { data, error } = await supabase
@@ -57,20 +69,21 @@ export const supportService = {
       .neq('unread.sender_role', 'member')
       .limit(1, { referencedTable: 'unread' })
       .eq('support_messages.is_internal', false)
-      .order('turn_number',{referencedTable:'support_messages',ascending:false,nullsFirst:false})
       .order('created_at', { referencedTable: 'support_messages', ascending: false })
+      .order('id', { referencedTable: 'support_messages', ascending: false })
       .limit(1, { referencedTable: 'support_messages' })
       .order('updated_at', { ascending: false })
     return { data: (data || []) as SupportConversation[], error }
   },
   async getConversation(userId: string, id: string) {
-    const { data, error } = await supabase
-      .from('support_conversations')
-      .select('id,subject,status,human_requested,assistant_resumed,assigned_to ,created_at,updated_at')
-      .eq('id', id)
-      .eq('user_id', userId)
-      .maybeSingle()
-    return { data: data as SupportConversation | null, error }
+    const baseFields = 'id,subject,status,assigned_to,created_at,updated_at'
+    const read = (fields: string) => supabase.from('support_conversations')
+      .select(fields).eq('id', id).eq('user_id', userId).maybeSingle()
+    let result = await read(baseFields + ',human_requested,assistant_resumed')
+    // Older installations support staff messaging without the AI handoff columns.
+    if (result.error?.code === '42703') result = await read(baseFields)
+    const { data, error } = result
+    return { data: data as unknown as SupportConversation | null, error }
   },
   async listMessages(userId: string, conversationId: string) {
     const conversation = await this.getConversation(userId, conversationId)
@@ -87,7 +100,7 @@ export const supportService = {
         .select('id,conversation_id,sender_role,body,created_at,read_by_member,read_by_support')
         .eq('conversation_id', conversationId)
         .eq('is_internal', false)
-        .order('turn_number',{ascending:true,nullsFirst:true}).order('created_at')
+        .order('created_at')
         .order('id')
         .range(start, start + size - 1)
       if (error) return { data: [], error }

@@ -45,8 +45,65 @@ test('migration replaces broad staff policy with separate read and reply policie
 test('realtime inserts coalesce into a fresh authorized read and unsubscribe drops pending refreshes',async()=>{
  const {subscribeToInbox}=await import('../src/lib/supportRealtime.ts')
  let onInsert,reads=0,removed=false
- const channel={on(_kind,filter,callback){assert.equal(filter.table,'support_messages');onInsert=callback;return this},subscribe(){return this}}
+ const channel={on(_kind,filter,callback){if(filter.table==='support_messages' && filter.event==='INSERT')onInsert=callback;return this},subscribe(){return this}}
  const stop=subscribeToInbox({channel:()=>channel,removeChannel:c=>{assert.equal(c,channel);removed=true}},'staff',()=>reads++)
  onInsert();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1)
  onInsert();stop();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1);assert.ok(removed)
+})
+
+test('member realtime subscriptions scope events and recover persisted changes after reconnect', async () => {
+  const {watchSupport} = await import('../src/lib/supportRealtime.ts')
+  for (const ticket of [undefined, 'ticket-a']) {
+    const filters = []
+    let joined, reads = 0
+    const channel = {
+      on(_, filter) { filters.push(filter); return this },
+      subscribe(cb) { joined = cb; return this },
+    }
+    const stop = watchSupport({ channel: () => channel, removeChannel() {} },
+      { owner: 'member-a', ticket }, () => ++reads)
+    assert.equal(filters.length, ticket ? 4 : 2)
+    for (const f of filters) {
+      assert.ok(['INSERT','UPDATE'].includes(f.event))
+      assert.equal(f.filter, !ticket ? 'user_id=eq.member-a' :
+        f.table === 'support_messages' ? 'conversation_id=eq.ticket-a' : 'id=eq.ticket-a')
+    }
+    for (let n = 1; n <= 2; n++) {
+      joined('SUBSCRIBED')
+      await new Promise(r => setTimeout(r, 180))
+      assert.equal(reads,n)
+    }
+    stop()
+  }
+})
+
+test('opening another staff thread while the old channel is leaving keeps the new subscription', async () => {
+  const {subscribeToInbox} = await import('../src/lib/supportRealtime.ts')
+  const topics = new Map()
+  let finishLeaving, oldReads = 0, newReads = 0
+  const client = {
+    channel(topic) {
+      if (!topics.has(topic)) topics.set(topic, {
+        topic, on(_,filter,cb) { if (filter.table==='support_messages') this.changed=cb; return this },
+        subscribe() {},
+      })
+      return topics.get(topic)
+    },
+    removeChannel(channel) { return new Promise(resolve => {
+      finishLeaving = () => { topics.delete(channel.topic); resolve('ok') }
+    }) },
+  }
+  const stopOld = subscribeToInbox(client,'staff',()=>oldReads++)
+  const [old] = topics.values()
+  stopOld()
+  const stopNew = subscribeToInbox(client,'staff',()=>newReads++)
+  finishLeaving()
+  assert.equal(topics.size,1)
+  old.changed()
+  const [current] = topics.values()
+  current.changed(); current.changed()
+  await new Promise(r=>setTimeout(r,200))
+  assert.deepEqual([oldReads,newReads],[0,1])
+  stopNew(); finishLeaving()
+  assert.equal(topics.size,0)
 })

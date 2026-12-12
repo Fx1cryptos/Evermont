@@ -1,13 +1,15 @@
+import { watchSupport } from '@/lib/supportRealtime'
+import { supabase } from '@/lib/supabase'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import { MessageCircle, Headphones } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { supportService, type SupportStatus } from '@/services/supportService'
+import { submissionFailure, supportService, type SupportStatus } from '@/services/supportService'
 
 const labels: Record<SupportStatus, string> = {
   open: 'Open',
@@ -39,6 +41,11 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     },
     { refreshInterval: 15000 },
   )
+  const owner = user?.id
+  const refresh = inbox.mutate
+  useEffect(() => {
+    if (owner) return watchSupport(supabase,{owner},() => { void refresh().catch(() => undefined) })
+  },[owner,refresh])
   const rows = inbox.data || []
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {
@@ -53,10 +60,11 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const key = attempt.current.key
       const result = await supportService.submit(key, null, title, body)
-      if (result.error || typeof result.data !== 'string') throw new Error()
+      if (result.error) throw result.error
+      if (typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
-    } catch {
-      setError('Delivery could not be confirmed. Your draft is here. Please try sending again.')
+    } catch (error) {
+      setError(submissionFailure(error))
     } finally {
       sending.current = false
       setCreating(false)

@@ -52,15 +52,18 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
       switch (view) {
         case 'members': {
           const q = db.from('profiles').select(memberFields).is('admin_roles',null)
+          if (member) return q.eq('id',member).order('id')
           if (uuid.test(search)) return q.eq('id',search).order('id')
           const term = search.replace(/[^\p{L}\p{N}@+. -]/gu,' ').trim()
           if (search && !term) return null
           if (term) q.or(['email','first_name','last_name'].map(k=>k+'.ilike."*'+term+'*"').join(','))
           return q.order('created_at',{ascending:false}).order('id')
         }
-        case 'accounts':
-          return db.from('accounts').select('id,account_type,currency,balance::text,status,created_at')
+        case 'accounts': {
+          const q = db.from('accounts').select('id,account_type,currency,balance::text,status,created_at')
             .in('account_type',['checking','savings','money_market']).order('created_at',{ascending:false}).order('id')
+          return member ? q.eq('user_id',member) : q
+        }
         case 'register':
         case 'transactions': {
           const register = view === 'register'

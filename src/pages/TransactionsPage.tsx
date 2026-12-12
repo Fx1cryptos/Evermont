@@ -1,22 +1,20 @@
 import { TransactionHistoryRow } from '@/components/member/TransactionHistoryRow'
-import { activityDescription } from '@/utils/activityPresentation'
+import useSWR from 'swr'
 import { useSearchParams } from 'react-router-dom'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Search } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { accountService } from '@/services/accountService'
-import { LedgerActivity, transactionService } from '@/services/transactionService'
+import { transactionService } from '@/services/transactionService'
 import { maskAccount } from '@/lib/bankingServices'
-import type { Account } from '@/types'
+
 
 type ActivityType = 'all' | 'deposits' | 'withdrawals'
 const PAGE_SIZE = 10
 
 export const TransactionsPage: React.FC = () => {
   const { user } = useAuth()
-  const [rows, setRows] = useState<LedgerActivity[]>([])
-  const [accounts, setAccounts] = useState<Account[]>([])
   const [params] = useSearchParams()
   const [accountFilter,setAccountFilter] = useState(params.get('account') || 'all')
   const [query, setQuery] = useState('')
@@ -26,56 +24,27 @@ export const TransactionsPage: React.FC = () => {
   const [endDate, setEndDate] = useState('')
   const [page, setPage] = useState(0)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [attempt,retry] = useState(0)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (!user) return
-    let active = true
-    void (async () => {
-      setLoading(true)
-      setError('')
-      try {
-        const [owned, recorded] = await Promise.all([
-          accountService.getAccounts(user.id).catch(() => [] as Account[]),
-          transactionService.getTransactions(user.id),
-        ])
-        if (!active) return
-        setAccounts(owned)
-        setRows(recorded)
-      } catch {
-        if (active) {
-          setRows([])
-          setError('We could not load your transactions. Please try again.')
-        }
-      } finally {
-        if (active) setLoading(false)
-      }
-    })()
-    return () => { active = false }
-  }, [user,attempt])
-
-  useEffect(() => {
-    setPage(0)
-    setOpenId(null)
-  }, [query, status, activityType, startDate, endDate, accountFilter])
-
-  const filtered = useMemo(() => rows.filter(row => {
-    const matchesStatus = status === 'all' || row.status === status
-    const haystack = `${activityDescription(row)} ${row.category} ${row.entryType} ${row.referenceId}`.toLowerCase()
-    const matchesQuery = haystack.includes(query.trim().toLowerCase())
-    const created = row.createdAt ? new Date(row.createdAt).getTime() : 0
-    const matchesStart = !startDate || created >= new Date(`${startDate}T00:00:00`).getTime()
-    const matchesEnd = !endDate || created <= new Date(`${endDate}T23:59:59.999`).getTime()
-    const matchesType = activityType === 'all' || (activityType === 'deposits' ? row.direction === 'credit' : row.direction === 'debit')
-    return (accountFilter === "all" || row.accountId === accountFilter) && matchesStatus && matchesQuery && matchesType && matchesStart && matchesEnd
-  }), [rows, query, status, activityType, startDate, endDate, accountFilter])
-
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const safePage = Math.min(page, pageCount - 1)
-  const visible = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE)
+  const [sort,setSort] = useState('newest')
+  const [showExamples,setShowExamples] = useState(false)
+  const [exampleId,setExampleId] = useState<string|null>(null)
+  const owner = user?.id
+  const examples = useSWR(owner && showExamples ? ['history-examples',owner] : null,
+    ([,id])=>transactionService.getMemberActivityResult(id))
+  const owned = useSWR(owner ? ['history-accounts',owner] : null, ([,id])=>accountService.getAccounts(id))
+  const accounts = owned.data ?? []
+  const history = useSWR(owner ? ['history-page',owner,accountFilter,query,status,activityType,startDate,endDate,sort,page] : null,
+    async () => {
+      const until = endDate ? new Date(endDate+'T00:00:00') : null
+      if (until) until.setDate(until.getDate()+1)
+      return transactionService.getHistoryPage(owner!,{
+        page,account:accountFilter==='all'?null:accountFilter,search:query.trim(),status:status==='all'?null:status,
+        side:activityType==='all'?null:activityType==='deposits'?'credit':'debit',
+        from:startDate?new Date(startDate+'T00:00:00').toISOString():null,until:until?.toISOString()??null,sort,
+      })
+    })
+  const rows = history.data?.rows ?? []
+  const loading = history.isLoading || owned.isLoading
+  const error = history.error || owned.error || (!loading && rows.some(row=>!accounts.some(a=>a.id===row.accountId)))
   const filtersActive = accountFilter !== 'all' || Boolean(query.trim()) || status !== 'all' || activityType !== 'all' || Boolean(startDate || endDate)
   const emptyMessage = !rows.length && !filtersActive
     ? 'No transactions yet. Posted ledger activity will appear here.'
@@ -89,10 +58,10 @@ export const TransactionsPage: React.FC = () => {
 
   return <PortalShell title="Transaction history" eyebrow="Account activity">
     <header className="private-hero px-6 py-7"><p className="private-overline text-white">Member ledger</p><h2 className="mt-2 font-serif text-3xl">Account activity</h2><p className="mt-2 text-sm text-blue-100">Review posted amounts, references and the balance after each entry.</p></header>
-    <div className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_220px]">
+    <div onChange={()=>{setPage(0);setOpenId(null)}} className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_220px]">
       <label className="relative">
         <Search className="absolute left-3 top-3 size-4 text-slate-400" />
-        <input aria-label="Search transactions" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search description, category or reference" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3" />
+        <input maxLength={200} aria-label="Search transactions" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search description, category or reference" className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3" />
       </label>
       <select aria-label="Filter by status" value={status} onChange={event => setStatus(event.target.value)} className="rounded-xl border border-slate-200 px-3">
         <option value="all">All statuses</option>
@@ -109,27 +78,42 @@ export const TransactionsPage: React.FC = () => {
       <select aria-label="Filter by account" value={accountFilter} className="rounded-xl border p-2" onChange={e=>setAccountFilter(e.target.value)}><option value="all">All accounts</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.accountType} {maskAccount(a.accountNumber || "")}</option>)}</select>
       <label className="grid gap-1 text-xs font-semibold text-slate-500">From<input type="date" aria-label="Filter from date" value={startDate} onChange={event => setStartDate(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" /></label>
       <label className="grid gap-1 text-xs font-semibold text-slate-500">To<input type="date" aria-label="Filter to date" value={endDate} onChange={event => setEndDate(event.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700" /></label>
+      <label>Order<select className="block w-full rounded-xl border p-2" value={sort} onChange={e=>setSort(e.target.value)}>
+        <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+        <option value="highest">Highest amount</option><option value="lowest">Lowest amount</option></select></label>
+      <button onClick={()=>{setAccountFilter('all');setQuery('');setStatus('all');setActivityType('all');setStartDate('');setEndDate('');setPage(0);setOpenId(null);setSort('newest')}}>Clear filters</button>
     </div>
-    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error} <button onClick={()=>retry(n=>n+1)} className="font-semibold underline">Retry history</button></p>}
+    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">Transaction history is unavailable. <button onClick={()=>void Promise.all([owned.mutate(),history.mutate()]).catch(()=>undefined)} className="font-semibold underline">Retry history</button></p>}
     <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {loading ? <p className="p-8 text-slate-500">Loading your activity...</p> : error ? null : !filtered.length ? <p className="p-8 text-slate-500">{emptyMessage}</p> : <>
+      {loading ? <p className="p-8 text-slate-500">Loading your activity...</p> : error ? null : !rows.length ? <p className="p-8 text-slate-500">{emptyMessage} {page>0 && <button onClick={()=>setPage(0)}>Return to first page</button>}</p> : <>
         <div className="hidden grid-cols-[140px_1.4fr_.8fr_.8fr_.7fr_140px] gap-3 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">
           <span>Date</span><span>Description</span><span>Category</span><span>Account</span><span>Status</span><span className="text-right">Amount</span>
         </div>
         <div className="divide-y divide-slate-100">
-          {visible.map(row => <TransactionHistoryRow key={row.id} row={row}
+          {rows.map(row => <TransactionHistoryRow key={row.id} row={row}
             account={accounts.find(account => account.id === row.accountId)} open={openId === row.id}
             toggle={() => setOpenId(openId === row.id ? null : row.id)} />)}
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
-          <p>Showing {safePage * PAGE_SIZE + 1}–{safePage * PAGE_SIZE + visible.length} of {filtered.length}</p>
+          <p>Showing {page * PAGE_SIZE + 1}–{page * PAGE_SIZE + rows.length}</p>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setPage(current => Math.max(0, current - 1))} disabled={safePage === 0} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-[#0504AA] disabled:opacity-40">Previous</button>
-            <button type="button" onClick={() => setPage(current => Math.min(pageCount - 1, current + 1))} disabled={safePage >= pageCount - 1} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-[#0504AA] disabled:opacity-40">Next</button>
+            <button type="button" onClick={() => setPage(current => Math.max(0, current - 1))} disabled={page === 0} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-[#0504AA] disabled:opacity-40">Previous</button>
+            <button type="button" onClick={() => setPage(current => current + 1)} disabled={!history.data?.more} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-[#0504AA] disabled:opacity-40">Next</button>
           </div>
         </div>
       </>}
     </section>
+    <details className="mt-5 rounded-xl border bg-white p-4" onToggle={event=>setShowExamples(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold text-[#0504AA]">Example activity · does not affect funds</summary>
+      {showExamples && <div className="mt-3">
+        {examples.isLoading ? <p role="status">Loading example activity…</p>
+        : examples.error || examples.data?.illustrativeUnavailable ? <p role="alert">Example activity is unavailable. <button className="underline" onClick={()=>void examples.mutate()}>Retry</button></p>
+        : !examples.data?.rows.some(row=>row.isSample) ? <p>No example entries are available for your accounts.</p>
+        : examples.data.rows.filter(row=>row.isSample).map(row=><TransactionHistoryRow key={row.id} row={row}
+            account={accounts.find(account=>account.id===row.accountId)} open={exampleId===row.id}
+            toggle={()=>setExampleId(exampleId===row.id?null:row.id)}/>)}
+      </div>}
+    </details>
   </PortalShell>
 }
 
