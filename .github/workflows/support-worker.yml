@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   process-notifications:
+    if: vars.ENABLE_SCHEDULED_SUPPORT_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 

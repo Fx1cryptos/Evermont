@@ -1,7 +1,10 @@
+import { readAdminRole } from '@/services/adminRole'
+import { changeSettingsPassword } from '@/lib/settingsPassword'
+import { invalidateAuthAttempts, captureAttempt, guardedInstall } from '@/lib/authAttempt'
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { AuthContextType, User } from '@/types'
 import { mapSignInError, SIGN_IN_EMAIL_REQUIRED } from '@/lib/authErrors'
-import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import { getRecoveryAuth, privatePasswordAuth, isSupabaseConfigured, supabase } from '@/lib/supabase'
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
@@ -11,11 +14,6 @@ type SessionUser = {
   created_at?: string
   updated_at?: string
   user_metadata?: Record<string, unknown>
-}
-
-function textMeta(meta: Record<string, unknown> | undefined, key: string) {
-  const value = meta?.[key]
-  return typeof value === 'string' ? value.trim() : ''
 }
 
 function memberFromRow(profile: {
@@ -36,46 +34,17 @@ function memberFromRow(profile: {
   }
 }
 
-/**
- * Reads the member profile. If the auth user has no profile yet, associates
- * one using only existing profiles columns. Never writes admin roles, accounts,
- * or balances.
- */
 async function resolveMember(sessionUser: SessionUser): Promise<User> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, email, first_name, last_name, created_at, updated_at')
-    .eq('id', sessionUser.id)
-    .maybeSingle()
-
-  if (profile) return memberFromRow(profile)
-
-  const phone = textMeta(sessionUser.user_metadata, 'phone')
-  const row: { id: string; email: string; first_name: string; last_name: string; phone?: string } = {
-    id: sessionUser.id,
-    email: sessionUser.email || '',
-    first_name: textMeta(sessionUser.user_metadata, 'first_name'),
-    last_name: textMeta(sessionUser.user_metadata, 'last_name'),
+  const read = () => supabase.from('profiles')
+    .select('id, email, first_name, last_name, created_at, updated_at').eq('id', sessionUser.id).maybeSingle()
+  let result = await read()
+  if (!result.error && !result.data) {
+    const provision = await supabase.rpc('ensure_confirmed_email_profile')
+    if (provision.error) throw Error('Member profile unavailable')
+    result = await read()
   }
-  if (phone) row.phone = phone
-
-  const { data: saved } = await supabase
-    .from('profiles')
-    .upsert(row, { onConflict: 'id' })
-    .select('id, email, first_name, last_name, created_at, updated_at')
-    .maybeSingle()
-
-  if (saved) return memberFromRow(saved)
-
-  const createdAt = sessionUser.created_at || new Date().toISOString()
-  return {
-    id: sessionUser.id,
-    email: sessionUser.email || '',
-    firstName: row.first_name,
-    lastName: row.last_name,
-    createdAt,
-    updatedAt: sessionUser.updated_at || createdAt,
-  }
+  if (result.error || result.data?.id !== sessionUser.id) throw Error('Member profile unavailable')
+  return memberFromRow(result.data)
 }
 
 function authRedirect(path: string) {
@@ -83,42 +52,58 @@ function authRedirect(path: string) {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null)
+  const [identity, setIdentity] = useState<{ user: User; adminRole: AuthContextType['adminRole']; adminRoleUnavailable: boolean } | null>(null)
+  const user = identity?.user ?? null
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const initializeAuth = async () => {
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
-
-        if (session?.user) setUser(await resolveMember(session.user))
-      } catch (err) {
-        console.error('Auth initialization error:', err)
-      } finally {
+    let generation = 0
+    let initialized = false
+    let memberId: string | undefined
+    // INITIAL_SESSION covers restoration. Leave the auth callback before making SDK requests.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (_event === 'SIGNED_OUT' || (initialized && memberId !== session?.user.id)) invalidateAuthAttempts()
+      initialized = true
+      const current = ++generation
+      if (!session || !isSupabaseConfigured) {
+        memberId = undefined
+        setIdentity(null)
         setLoading(false)
+        return
       }
-    }
-
-    initializeAuth()
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) setUser(await resolveMember(session.user))
-      else setUser(null)
+      if (memberId !== session.user.id) {
+        setIdentity(null)
+        setLoading(true)
+      }
+      memberId = session.user.id
+      void Promise.resolve().then(async () => {
+        const { data, error } = await supabase.auth.getUser(session.access_token)
+        if (error || !data.user || data.user.id !== session.user.id) throw new Error('Session unavailable')
+        const authUser = data.user
+        const verifiedRole = await readAdminRole(authUser.id).catch(() => undefined)
+        if (current !== generation) return
+        const portalUser = verifiedRole === 'SUPER_ADMIN'
+          ? memberFromRow({ id: authUser.id, email: authUser.email ?? '', created_at: authUser.created_at, updated_at: authUser.updated_at ?? authUser.created_at })
+          : await resolveMember(authUser)
+        if (current === generation) setIdentity({ user: portalUser, adminRole: verifiedRole ?? null, adminRoleUnavailable: verifiedRole === undefined })
+      }).catch(() => {
+        if (current === generation) { setIdentity(null); setError('We could not verify your member profile. Please retry or contact support.') }
+      }).finally(() => {
+        if (current === generation) setLoading(false)
+      })
     })
-
-    return () => subscription.unsubscribe()
+    return () => { ++generation; subscription.unsubscribe() }
   }, [])
 
   const signUp = async (email: string, password: string, firstName: string, lastName: string, phone?: string) => {
     setError(null)
     if (!isSupabaseConfigured) throw new Error('Member registration is temporarily unavailable. Please try again later.')
 
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
+      invalidateAuthAttempts()
+      const attempt = captureAttempt()
       const metadata: { first_name: string; last_name: string; phone?: string; terms_accepted_at: string } = {
         first_name: firstName,
         last_name: lastName,
@@ -126,7 +111,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (phone) metadata.phone = phone
 
-      const { data, error: signUpError } = await supabase.auth.signUp({
+      verifier = privatePasswordAuth()
+      const { data, error: signUpError } = await verifier.signUp({
         email,
         password,
         options: {
@@ -151,15 +137,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (data.user && data.session) {
-        const row: { id: string; email: string; first_name: string; last_name: string; phone?: string } = {
-          id: data.user.id,
-          email,
-          first_name: firstName,
-          last_name: lastName,
-        }
-        if (phone) row.phone = phone
-        const { error: profileError } = await supabase.from('profiles').upsert(row, { onConflict: 'id' })
-        if (profileError) throw new Error('Your account was created, but we could not finish your member profile. Sign in after you verify your email.')
+        const installed = await guardedInstall(data.session.access_token, attempt.current, () => supabase.auth.setSession(data.session!))
+        if (installed.error) throw installed.error
       }
 
       return { user: data.user, session: data.session }
@@ -167,11 +146,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const message = err instanceof Error ? err.message : 'Registration failed'
       setError(message)
       throw err
-    }
+    } finally { await verifier?.dispose() }
   }
 
   const signIn = async (identifier: string, password: string) => {
     setError(null)
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
       const email = identifier.trim()
       if (!email.includes('@')) throw new Error(SIGN_IN_EMAIL_REQUIRED)
@@ -179,21 +159,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Sign-in is temporarily unavailable. Please try again later.')
       }
 
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) throw error
+      invalidateAuthAttempts()
+      const attempt = captureAttempt()
+      verifier = privatePasswordAuth()
+      const { data, error } = await verifier.signInWithPassword({ email, password })
+      if (error || !data.session) throw error || Error('Sign-in failed.')
+      const installed = await guardedInstall(data.session.access_token, attempt.current, () => supabase.auth.setSession(data.session))
+      if (installed.error) throw installed.error
     } catch (err) {
       const mapped = mapSignInError(err)
       setError(mapped.message)
       throw mapped
-    }
+    } finally { await verifier?.dispose() }
   }
 
   const signOut = async () => {
+    invalidateAuthAttempts()
     setError(null)
     try {
       const { error } = await supabase.auth.signOut()
       if (error) throw error
-      setUser(null)
+      setIdentity(null)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Logout failed'
       setError(message)
@@ -205,7 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null)
     if (!isSupabaseConfigured) throw new Error('Password reset is temporarily unavailable. Please try again later.')
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: authRedirect('/reset-password') })
+      const { error } = await getRecoveryAuth().resetPasswordForEmail(email, { redirectTo: authRedirect('/reset-password') })
       if (!error) return
       const code = error.code || ''
       if (code === 'over_request_rate_limit' || error.status === 429) {
@@ -225,23 +211,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
-  const updatePassword = async (_token: string, password: string) => {
+  const updatePassword = async (currentPassword: string, password: string) => {
     setError(null)
+    let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
-      const { error } = await supabase.auth.updateUser({
-        password,
-      })
-      if (error) throw error
+      verifier = privatePasswordAuth()
+      await changeSettingsPassword(supabase.auth,verifier,user?.id,captureAttempt().current,currentPassword,password)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Password update failed'
       setError(message)
       throw err
-    }
+    } finally { await verifier?.dispose() }
   }
 
   return (
     <AuthContext.Provider
       value={{
+        adminRole: identity?.adminRole ?? null,
+        adminRoleUnavailable: identity?.adminRoleUnavailable ?? false,
         user,
         loading,
         error,

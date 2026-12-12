@@ -50,7 +50,7 @@ export const CheckDepositForm: React.FC<{ mode: 'mobile' | 'check'; onDone: () =
   if (done) return (
     <div className="space-y-4 text-center">
       <CheckCircle2 className="mx-auto size-10 text-[#C9A227]" />
-      <h3 className="text-base font-semibold text-[#101533]">Deposit pending review (simulated)</h3>
+      <h3 className="text-base font-semibold text-[#101533]">Deposit preview · no funds credited</h3>
       <p className="text-sm text-slate-600">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(done.amount)} · reference {done.ref}</p>
       <PrototypeNote>This is a prototype. The check images were not uploaded, nothing was credited, and your balance is unchanged.</PrototypeNote>
       <button type="button" onClick={onDone} className={primaryBtn}>Done</button>
@@ -68,8 +68,8 @@ export const CheckDepositForm: React.FC<{ mode: 'mobile' | 'check'; onDone: () =
         <input id="check-amount" type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} aria-invalid={!!errors.amount} className={fieldClass} />
         {errors.amount && <p className="mt-1 text-xs text-red-700">{errors.amount}</p>}
       </div>
-      <PrototypeNote>Prototype: images stay on this device and the deposit is simulated. No balance is credited.</PrototypeNote>
-      <button type="submit" className={primaryBtn}>Submit deposit</button>
+      <PrototypeNote>Images stay on this device. This preview does not submit a deposit or credit your balance.</PrototypeNote>
+      <button type="submit" className={primaryBtn}>Preview deposit</button>
     </form>
   )
 }

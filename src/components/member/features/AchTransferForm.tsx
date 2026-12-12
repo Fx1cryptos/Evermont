@@ -36,7 +36,7 @@ export const AchTransferForm: React.FC<{ onDone: () => void }> = ({ onDone }) =>
   if (confirmation) return (
     <div className="space-y-4 text-center">
       <CheckCircle2 className="mx-auto size-10 text-[#C9A227]" />
-      <h3 className="text-base font-semibold text-[#101533]">ACH transfer simulated</h3>
+      <h3 className="text-base font-semibold text-[#101533]">Transfer preview · no money sent</h3>
       <p className="text-sm text-slate-600">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(confirmation.amount)} to {confirmation.recipient} (account ••••{confirmation.last4})</p>
       <p className="text-xs text-slate-500">Prototype reference {confirmation.ref}</p>
       <PrototypeNote>This is a prototype. No funds were moved, no ACH entry was submitted, and your balance is unchanged.</PrototypeNote>
@@ -61,8 +61,8 @@ export const AchTransferForm: React.FC<{ onDone: () => void }> = ({ onDone }) =>
       </div>
       {field('amount', 'Amount (USD)', { inputMode: 'decimal', type: 'number', min: '0.01', step: '0.01' })}
       {field('memo', 'Memo (optional)', { maxLength: 80 })}
-      <PrototypeNote>Prototype: submitting shows a simulated confirmation only. No real money movement occurs.</PrototypeNote>
-      <button type="submit" className={primaryBtn}>Review &amp; queue transfer</button>
+      <PrototypeNote>Submitting previews the transfer details. No money will be sent.</PrototypeNote>
+      <button type="submit" className={primaryBtn}>Preview transfer</button>
     </form>
   )
 }

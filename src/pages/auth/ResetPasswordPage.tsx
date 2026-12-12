@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
-import { authLinkMessage, clearPasswordRecovery, hasPasswordRecovery, useAuthLink } from '@/lib/authCallback'
+import { captureAttempt } from '@/lib/authAttempt'
+import { getRecoveryAuth, supabase } from '@/lib/supabase'
+import { authLinkMessage, passwordLink, useAuthLink } from '@/lib/authCallback'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { ROUTES } from '@/constants/routes'
@@ -21,44 +22,44 @@ export const ResetPasswordPage: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const fromRecoveryLink = authLink.type === 'recovery' || authLink.hasCode || authLink.hasAccessToken || authLink.hasError || hasPasswordRecovery()
-    if (!fromRecoveryLink) {
-      setStatus('missing')
-      return
-    }
-    if (authLink.hasError && !authLink.hasCode && !authLink.hasAccessToken && !hasPasswordRecovery()) {
-      setError(authLinkMessage(authLink))
-      setStatus('error')
-      return
-    }
+  const [recipient, setRecipient] = useState<string | null>(null)
 
-    let active = true
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!active) return
-      if (event === 'PASSWORD_RECOVERY' && session) setStatus('ready')
-    })
-    void supabase.auth.initialize().then(async (result) => {
-      if (!active) return
-      if (result.error && !hasPasswordRecovery()) {
-        setError(authLinkMessage(authLink))
-        setStatus('error')
-        return
-      }
-      const { data: sessionData } = await supabase.auth.getSession()
-      if (!active) return
-      if (!sessionData.session) {
-        setError(authLinkMessage(authLink))
-        setStatus('error')
-        return
-      }
-      setStatus('ready')
-    }).catch(() => {
-      if (!active) return
-      setError('Connection failed. Check your internet connection and open the link again.')
+  const mounted = useRef(false)
+  const guard = useRef<ReturnType<typeof captureAttempt> | null>(null)
+  useEffect(() => {
+    if (!passwordLink) { setStatus('missing'); return }
+    const link = passwordLink
+    const attempt = captureAttempt()
+    guard.current = attempt
+    mounted.current = true
+    const fail = () => {
+      attempt.cancel()
+      link.finish()
+      setError('Your recovery session changed. Request a fresh link.')
       setStatus('error')
+    }
+    let initial: string | null | undefined
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      const id = session?.user.id ?? null
+      if (event === 'SIGNED_OUT' || (initial !== undefined && id !== initial) || !attempt.current()) fail()
+      initial = id
     })
-    return () => { active = false; data.subscription.unsubscribe() }
+    void (async () => {
+      const recovery = getRecoveryAuth()
+      const id = await link.verify(recovery)
+      const current = await recovery.getSession()
+      const portal = await supabase.auth.getSession()
+      if (portal.error || (portal.data.session && portal.data.session.user.id !== id) || !attempt.current() || current.error || !link.matchesSession(current.data.session?.access_token) ||
+          current.data.session?.user.id !== id || (initial && initial !== id)) throw Error('Recovery session changed')
+      setRecipient(id); setStatus('ready')
+    })().catch(() => {
+      if (mounted.current && guard.current === attempt) { setError(authLinkMessage(authLink)); setStatus('error') }
+    })
+    return () => {
+      mounted.current = false; attempt.cancel(); subscription.unsubscribe()
+      // React StrictMode immediately reattaches the same link; real navigation consumes it.
+      queueMicrotask(() => { if (!mounted.current) link.finish() })
+    }
   }, [authLink])
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -69,7 +70,15 @@ export const ResetPasswordPage: React.FC = () => {
     if (password !== confirm) { setError('Passwords do not match.'); return }
     try {
       setLoading(true)
-      const { error: updateError } = await supabase.auth.updateUser({ password })
+      const recovery = getRecoveryAuth()
+      const { data, error: identityError } = await recovery.getUser()
+      const portal = await supabase.auth.getSession()
+      if (status !== 'ready' || !passwordLink || identityError || !recipient || data.user?.id !== recipient ||
+          portal.error || (portal.data.session && portal.data.session.user.id !== recipient)) throw Error('Your session changed. Request a fresh link.')
+      const bound = await recovery.getSession()
+      if (!guard.current?.current() || bound.error || !passwordLink.matchesSession(bound.data.session?.access_token) ||
+          bound.data.session?.user.id !== recipient) throw Error('Your recovery session changed. Request a fresh link.')
+      const { error: updateError } = await recovery.updateUser({ password })
       if (updateError) {
         const code = updateError.code || ''
         if (code === 'over_request_rate_limit') throw new Error('Too many attempts. Please wait a moment and try again.')
@@ -78,7 +87,7 @@ export const ResetPasswordPage: React.FC = () => {
         if ((updateError.message || '').toLowerCase().includes('password')) throw new Error('Please choose a stronger password and try again.')
         throw new Error('We could not update your password. Request a new reset link and try again.')
       }
-      clearPasswordRecovery()
+      passwordLink?.finish()
       setStatus('done')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'We could not update your password.')
@@ -86,12 +95,12 @@ export const ResetPasswordPage: React.FC = () => {
   }
 
   return (
-    <AuthCard eyebrow="Account recovery" title="Choose a new password" subtitle="Use at least 8 characters, with an uppercase letter, a lowercase letter, and a number.">
+    <AuthCard eyebrow={passwordLink?.type === 'invite' ? 'Account invitation' : 'Account recovery'} title="Choose a new password" subtitle="Use at least 8 characters, with an uppercase letter, a lowercase letter, and a number.">
       {status === 'working' && <p className="text-sm text-slate-600">Checking your reset link…</p>}
       {status === 'done' && (
         <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
           <p>Your password has been updated.</p>
-          <Link to={ROUTES.DASHBOARD} className="mt-3 inline-block font-semibold text-[#0504AA] hover:text-[#C9A227]">Continue to your account</Link>
+          <Link to={ROUTES.LOGIN} className="mt-3 inline-block font-semibold text-[#0504AA] hover:text-[#C9A227]">Sign in with your new password</Link>
         </div>
       )}
       {status === 'missing' && (
