@@ -1,17 +1,36 @@
 import React, { useState } from 'react'
+import { supabase, privatePasswordAuth } from '@/lib/supabase'
+import { requestEmailChange } from '@/lib/settingsEmail'
+import { captureAttempt } from '@/lib/authAttempt'
 import { LockKeyhole, ShieldCheck } from 'lucide-react'
 import { PortalShell, SupportCard } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { strongPasswordIssue } from '@/utils/validation'
 
 export const SettingsPage: React.FC = () => {
-  const { updatePassword } = useAuth()
+  const { updatePassword, user, signOut, adminRole, adminRoleUnavailable } = useAuth()
   const [currentPassword, setCurrentPassword] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
   const [saving, setSaving] = useState(false)
+
+  const [email,setEmail] = useState('')
+  const [emailPassword,setEmailPassword] = useState('')
+  const [pending,setPending] = useState(false)
+  const [feedback,setFeedback] = useState('')
+  async function changeEmail(event:React.FormEvent) {
+    event.preventDefault()
+    if (!user || pending) return
+    setPending(true); setFeedback('')
+    try {
+      const verifier = privatePasswordAuth()
+      try { await requestEmailChange(supabase.auth,verifier,user.id,email,emailPassword,captureAttempt().current) } finally { await verifier.dispose(); setEmailPassword('') }
+      setEmail(''); setFeedback('Request accepted. Follow the confirmation instructions sent by email. Check both your current and new inboxes.')
+    } catch (e) { setFeedback(e instanceof Error ? e.message : 'Email change request failed.') }
+    finally { setPending(false) }
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -79,8 +98,22 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 size-5 text-[#080A9F]" aria-hidden="true" />
               <div>
-                <h2 className="font-semibold">Account security</h2>
-                <p className="mt-1 text-sm leading-6 text-slate-500">Your session and member records are managed through the existing Supabase Auth integration.</p>
+                <h2 className="font-semibold">Sign-in email</h2>
+                <form onSubmit={changeEmail} className="my-4 grid gap-3">
+                  <label>New email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 block w-full rounded-xl border p-3"/></label>
+                  <label>Current password<input type="password" autoComplete="current-password" required value={emailPassword} onChange={e=>setEmailPassword(e.target.value)} className="mt-2 block w-full rounded-xl border p-3"/></label>
+                  <button disabled={pending} className="rounded-xl bg-[#080A9F] p-3 text-white">{pending?'Requesting…':'Request email change'}</button>
+                </form>
+                {!adminRole && !adminRoleUnavailable && import.meta.env.VITE_MEMBER_USERNAME_SYNC === 'true' && <button disabled={pending} className="underline" onClick={async()=>{
+                  setPending(true)
+                  try {
+                    const {error,data} = await supabase.rpc('sync_confirmed_member_username')
+                    setFeedback(error ? 'Username synchronization unavailable.' : data ? 'Username synchronized to your confirmed sign-in email.' : 'No approved username change is pending.')
+                  } catch {setFeedback('Username synchronization unavailable.')} finally {setPending(false)}
+                }}>Sync approved profile username</button>}
+                <p role="status">{feedback}</p>
+                <button type="button" className="my-2 underline" onClick={()=>void signOut().catch(()=>setFeedback('Sign out failed. Please retry.'))}>Sign out of Evermont</button>
+                <p className="mt-1 text-sm leading-6 text-slate-500">Use a unique password and sign out when using a shared device.</p>
               </div>
             </div>
           </section>

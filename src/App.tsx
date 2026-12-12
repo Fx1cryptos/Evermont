@@ -1,23 +1,35 @@
+import { Link } from 'react-router-dom'
+import { useAdminAuth } from '@/contexts/AdminAuthContext'
+import { adminAuthService } from '@/services/adminAuthService'
+import { AdminLayout } from '@/components/admin/AdminLayout'
 import React from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
+import { invalidateRouteAttempts } from '@/lib/authAttempt'
 import { useAuth } from '@/contexts/AuthContext'
+import { BalanceManagementPage } from '@/pages/admin/BalanceManagementPage'
+import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
-import { AdminComingSoonPage } from '@/pages/admin/AdminComingSoonPage'
+import { ManagedRoleForm } from '@/components/admin/ManagedRoleForm'
+import { AITrainingPage } from '@/pages/admin/AITrainingPage'
+import { NotificationQueuePage } from '@/pages/admin/NotificationQueuePage'
+import { AdminAutomationPage } from '@/pages/admin/AdminAutomationPage'
 import { AdminSupportPage } from '@/pages/admin/AdminSupportPage'
 import { Login } from '@/pages/auth/Login'
 import { Register } from '@/pages/auth/Register'
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { EmailConfirmedPage } from '@/pages/auth/EmailConfirmedPage'
+import { DigitalAssets } from '@/pages/DigitalAssets'
 import { MemberDashboardPage } from '@/pages/MemberDashboardPage'
 import { HomePage } from '@/pages/HomePage'
 import { TransactionsPage } from '@/pages/TransactionsPage'
 import { FinancialInsightsPage } from '@/pages/FinancialInsightsPage'
 import { ProfilePage } from '@/pages/ProfilePage'
+import { StatementsPage } from '@/pages/StatementsPage'
 import { AccountsPage } from '@/pages/AccountsPage'
-import { BeneficiariesPage } from '@/pages/BeneficiariesPage'
+import { BeneficiariesPage } from '@/pages/member/MemberBeneficiariesPage'
 import { ActivationPage } from '@/pages/ActivationPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SupportPage } from '@/pages/SupportPage'
@@ -36,15 +48,47 @@ import { ROUTES } from '@/constants/routes'
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth()
   if (loading) return <main className="flex min-h-screen items-center justify-center text-sm text-slate-600">Loading member portal...</main>
-  return user ? <>{children}</> : <Navigate to={ROUTES.LOGIN} replace />
+  return user ? <React.Fragment key={user.id}>{children}</React.Fragment> : <Navigate to={ROUTES.LOGIN} replace />
 }
 
 /** Private screens: protected + noindex. */
-const Private: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <><NoIndex title={title} /><ProtectedRoute>{children}</ProtectedRoute></>
+const Private: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const { user } = useAuth()
+  return <><NoIndex title={title} /><ProtectedRoute key={user?.id}>{children}</ProtectedRoute></>
+}
 const Auth: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <><NoIndex title={title} />{children}</>
-const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <><NoIndex title={title} /><AdminRoute>{children}</AdminRoute></>
+const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const { user } = useAuth()
+  return <><NoIndex title={title} /><AdminRoute key={user?.id}>{children}</AdminRoute></>
+}
 
-const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'security', 'settings']
+function MemberDashboardEntry() {
+  const { user, adminRole, adminRoleUnavailable } = useAuth()
+  if (adminRole === 'SUPER_ADMIN') return <Navigate to={ROUTES.ADMIN_DASHBOARD} replace />
+  if (adminRoleUnavailable) return <main className="p-8" role="alert">We could not verify your portal access. <button className="underline" type="button" onClick={() => window.location.reload()}>Retry</button></main>
+  return <MemberDashboardPage key={user?.id} />
+}
+
+function AdminSection({section}:{section:string}) {
+  const { role } = useAdminAuth()
+  if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
+    {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
+    {section==='roles' && role==='SUPER_ADMIN' && <ManagedRoleForm/>}
+    {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
+  const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
+  if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
+
+  if (section==='settings') return <AdminLayout><section className="private-surface p-6">
+    <p className="private-overline">Administration</p><h1 className="private-heading">Staff settings</h1>
+    <ul className="mt-4 space-y-3 text-[#0504AA] underline">
+      <li><Link to="/admin/roles">Your role and permissions</Link></li>
+      <li><Link to="/admin/security">Sign-in and profile settings</Link></li>
+      {(role==='SUPER_ADMIN' || role==='ADMIN') && <li><Link to="/admin/automation">Check integration and worker health</Link></li>}
+    </ul></section></AdminLayout>
+  return <AdminLayout><p role="alert">Your staff role does not have access to this report.</p></AdminLayout>
+}
+
+const ADMIN_SECTIONS = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
 
 /** Router-agnostic route table, shared by the browser app and the build-time prerenderer. */
 export const AppRoutes: React.FC = () => (
@@ -59,7 +103,7 @@ export const AppRoutes: React.FC = () => (
     <Route path="/services/bill-pay" element={<Private title="Bill Pay"><IntegrationEntryPage title="Bill Pay" path="/services/bill-pay" /></Private>} />
     <Route path="/services/virtual-card" element={<Private title="Virtual Card"><IntegrationEntryPage title="Virtual Card" path="/services/virtual-card" /></Private>} />
     <Route path="/services/digital-assets-trade" element={<Private title="Digital Assets"><IntegrationEntryPage title="Buy & Sell Digital Assets" path="/services/digital-assets-trade" /></Private>} />
-    <Route path="/statements" element={<Private title="Statements"><IntegrationEntryPage title="Statements" path="/statements" gated={false} /></Private>} />
+    <Route path="/statements" element={<Private title="Statements"><StatementsPage /></Private>} />
     <Route path="/alerts" element={<Private title="Alerts"><AlertsPage /></Private>} />
     <Route path="/services/:service" element={<ServicePage />} />
 
@@ -69,9 +113,10 @@ export const AppRoutes: React.FC = () => (
     <Route path={ROUTES.REGISTER} element={<Auth title="Open an Account"><Register /></Auth>} />
     <Route path={ROUTES.FORGOT_PASSWORD} element={<Auth title="Forgot Password"><ForgotPasswordPage /></Auth>} />
     <Route path={ROUTES.RESET_PASSWORD} element={<Auth title="Reset Password"><ResetPasswordPage /></Auth>} />
-    <Route path="/auth/callback" element={<Auth title="Email confirmed"><EmailConfirmedPage /></Auth>} />
+    <Route path="/auth/callback" element={<Auth title="Member authentication"><EmailConfirmedPage /></Auth>} />
 
-    <Route path={ROUTES.DASHBOARD} element={<Private title="Dashboard"><MemberDashboardPage /></Private>} />
+    <Route path="/digital-assets/:section?" element={<Private title="Digital Assets"><DigitalAssets /></Private>} />
+    <Route path={ROUTES.DASHBOARD} element={<Private title="Dashboard"><MemberDashboardEntry /></Private>} />
     <Route path={ROUTES.ACCOUNTS} element={<Private title="My Accounts"><AccountsPage /></Private>} />
  <Route path={ROUTES.BENEFICIARIES} element={<Private title="Beneficiaries"><BeneficiariesPage /></Private>} />
     <Route path={ROUTES.ACTIVATION} element={<Private title="Activation"><ActivationPage /></Private>} />
@@ -82,19 +127,37 @@ export const AppRoutes: React.FC = () => (
     <Route path={`${ROUTES.SUPPORT}/:id`} element={<Private title="Support"><SupportThreadPage /></Private>} />
     <Route path={ROUTES.SUPPORT} element={<Private title="Help & Support"><SupportPage /></Private>} />
 
-    <Route path="/admin" element={<Admin title="Admin"><AdminDashboardPage /></Admin>} />
+    <Route path="/admin" element={<Navigate to={ROUTES.ADMIN_DASHBOARD} replace />} />
+    <Route path={ROUTES.ADMIN_DASHBOARD} element={<Admin title="Admin Dashboard"><AdminDashboardPage /></Admin>} />
     <Route path="/admin/members/:id" element={<Admin title="Member Detail"><MemberDetailPage /></Admin>} />
+    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
+    <Route path="/admin/ai-training" element={<Admin title="AI training center"><AITrainingPage /></Admin>} />
+    <Route path="/admin/notification-queue" element={<Admin title="Notification queue"><NotificationQueuePage /></Admin>} />
+    <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
     <Route path="/admin/support" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
-    {ADMIN_SOON.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminComingSoonPage section={s} /></Admin>} />)}
+    {ADMIN_SECTIONS.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
 
     <Route path="*" element={<NotFoundPage />} />
   </Routes>
 )
 
+function AuthNavigationBoundary() {
+  const { key } = useLocation()
+  const previous = React.useRef(key)
+  React.useLayoutEffect(() => {
+    if (previous.current !== key) invalidateRouteAttempts()
+    previous.current = key
+    window.addEventListener('pagehide', invalidateRouteAttempts)
+    return () => window.removeEventListener('pagehide', invalidateRouteAttempts)
+  }, [key])
+  return null
+}
+
 export const App: React.FC = () => (
   <BrowserRouter>
+    <AuthNavigationBoundary />
     <AppRoutes />
   </BrowserRouter>
 )

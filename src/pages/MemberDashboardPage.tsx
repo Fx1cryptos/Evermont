@@ -1,48 +1,46 @@
+import { recordedBalances } from '@/utils/accountSummary'
+import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Bell, Building2, CreditCard, Eye, EyeOff, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, ShieldCheck, FileText, Headphones, Landmark, Receipt, Send, Smartphone, UserRound, WalletCards } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { SupportPage } from './SupportPage'
+import { DashboardSkeleton } from '@/components/member/MemberDesk'
 import { PortalShell } from '@/components/member/PortalShell'
-import { ActivationRequiredModal } from '@/components/member/ActivationRequiredModal'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { GATED_FEATURES, LINK_FEATURES, maskAccount } from '@/lib/bankingServices'
+import { GATED_FEATURES, maskAccount } from '@/lib/bankingServices'
 import { accountService } from '@/services/accountService'
 import { profileService } from '@/services/profileService'
-import { isDepositActivity, isTransferActivity, transactionService, type LedgerActivity } from '@/services/transactionService'
-import { useActivationGate } from '@/hooks/useActivationGate'
+import { transactionService, type LedgerActivity } from '@/services/transactionService'
+import { useActivationGate, type GateResult } from '@/hooks/useActivationGate'
 import type { Account, Profile } from '@/types'
 
-const money = (value: unknown) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value) || 0)
+const formatActivityDate = (value: string | null) => value ? activityDate(value) : 'Date not returned'
 
 const Panel: React.FC<{ title: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, action, children }) => (
-  <section className="rounded-xl border border-slate-200 bg-white">
+  <section className="rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-      <h2 className="text-sm font-semibold text-[#101533]">{title}</h2>
+      <h2 className="text-sm font-semibold text-[#07142D]">{title}</h2>
       {action}
     </div>
     {children}
   </section>
 )
 
-const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string }> = ({ rows, empty }) => (
+const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (value: string, account: string) => string }> = ({ rows, empty, format }) => (
   rows.length ? <ul className="divide-y divide-slate-100">{rows.map(row => {
     const credit = row.direction === 'credit'
     return (
-      <li key={row.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-[#101533]">{row.description || 'Ledger entry'}</p>
-          <p className="mt-1 text-xs text-slate-500">{row.createdAt ? new Date(row.createdAt).toLocaleString() : 'Date not returned'} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p>
-        </div>
-        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-          <p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{credit ? '+' : '−'}{money(row.displayAmount)}</p>
-          <p className="text-xs capitalize text-slate-500">{row.status || 'Status not returned'}</p>
-        </div>
+      <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+        <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownLeft className="size-4" aria-hidden="true" />}</span>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
+        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
       </li>
     )
   })}</ul> : (
     <div className="px-4 py-10 text-center">
       <Receipt className="mx-auto size-6 text-[#C9A227]" aria-hidden="true" />
-      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No activity returned</p>
+      <p className="mt-3 text-sm font-semibold text-[#0504AA]">No recorded activity yet</p>
       <p className="mt-1 text-sm text-slate-500">{empty}</p>
     </div>
   )
@@ -65,154 +63,131 @@ const FEATURE_ICONS: Record<string, React.FC<{ className?: string }>> = {
 
 export const MemberDashboardPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth()
+  const [profileFailed,setProfileFailed] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [rows, setRows] = useState<LedgerActivity[]>([])
   const [loading, setLoading] = useState(true)
+  const [historyAttempt,retryHistory] = useState(0)
+  const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
-  const total = useMemo(() => accounts.reduce((sum, account) => sum + Number(account.balance), 0), [accounts])
-  const { check: checkActivation, checking } = useActivationGate(user?.id)
-  const navigate = useNavigate()
-  const [pendingService, setPendingService] = useState<string | null>(null)
-  const [gatePath, setGatePath] = useState<string | null>(null)
-  const [serviceError, setServiceError] = useState('')
+  const balances = useMemo(() => recordedBalances(accounts), [accounts])
+  const { check: checkActivation } = useActivationGate(user?.id)
+  const [membership, setMembership] = useState<GateResult | null>(null)
+  const [verificationError, setVerificationError] = useState('')
+  const [attempt, retry] = useState(0)
+  const [supportOpen,setSupportOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
 
   useEffect(() => {
     if (!user) return
     let active = true
-    void Promise.all([profileService.getProfile(user.id), accountService.getAccounts(user.id)]).then(async ([nextProfile, nextAccounts]) => {
-      if (!active) return
-      setProfile(nextProfile)
-      setAccounts(nextAccounts)
-      try {
-        const activity = await transactionService.getTransactions(user.id, { limit: 40 })
-        if (active) setRows(activity)
-      } catch {
-        if (active) setError('We could not load transactions from the ledger.')
-      }
-    }).catch(() => { if (active) setError('We could not load your accounts.') }).finally(() => { if (active) setLoading(false) })
+    setActivityError(false); setError(''); setLoading(true)
+    void Promise.all([
+      profileService.getProfile(user.id).then(p=>{if(active) { setProfile(p); setProfileFailed(!p) }}),
+      accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
+      transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
+    ]).finally(()=>{if(active) setLoading(false)})
     return () => { active = false }
-  }, [user])
+  }, [user,historyAttempt])
 
   useEffect(() => {
-    if (!user || loading || error) return
-    void checkActivation().then(() => {
-    }).catch(() => setServiceError('We could not verify activation.'))
-  }, [user, loading, error, checkActivation])
+    let mounted = true
+    setMembership(null); setVerificationError('')
+    if (user) void checkActivation().then(result => { if (mounted) setMembership(result) })
+      .catch(e => { if (mounted) setVerificationError(e instanceof Error ? e.message : 'Please retry verification.') })
+    return () => { mounted = false }
+  }, [user, attempt, checkActivation])
 
   const recent = rows.slice(0, 8)
-  const transfers = rows.filter((row) => isTransferActivity(row)).slice(0, 8)
-  const deposits = rows.filter((row) => isDepositActivity(row)).slice(0, 8)
-  const depositTotal = rows.filter((row) => isDepositActivity(row)).reduce((sum, row) => sum + Number(row.displayAmount || 0), 0)
-  const withdrawalTotal = rows.filter((row) => row.direction === 'debit' && !isTransferActivity(row)).reduce((sum, row) => sum + Number(row.displayAmount || 0), 0)
-  const memberName = [profile?.firstName || user?.firstName, profile?.lastName || user?.lastName].filter(Boolean).join(' ')
-  const shown = (value: unknown) => hidden ? '••••••' : money(value)
+  const shown = (value: unknown, currency: string) => hidden ? '••••••' : activityMoney(value, currency)
+  const posted = recent.filter(row => !row.isSample && row.source === 'ledger_entries' && ['completed', 'posted'].includes(row.status))
 
-  const openService = async (path: string, key: string) => {
-    setServiceError('')
-    setPendingService(key)
-    try {
-      const result = await checkActivation()
-      if (!result.activated) {
-        setGatePath(path)
-        return
-      }
-      navigate(path)
-    } catch {
-      setServiceError('We could not verify activation. The service was not opened.')
-    } finally {
-      setPendingService(null)
-    }
-  }
-
-  if (authLoading || (user && loading)) return <main className="flex min-h-screen items-center justify-center bg-[#f6f7fb] text-sm text-slate-500">Loading your member portal...</main>
+  if (authLoading || (user && loading)) return <DashboardSkeleton />
   if (!user) return <main className="p-8"><Link to={ROUTES.LOGIN}>Sign in</Link></main>
 
-  return <PortalShell title="Account overview" eyebrow={memberName || 'Member'}>
-    <div className="space-y-5">
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+  const firstName = profile?.firstName || user.firstName || 'Member'
 
-      <section className="rounded-2xl bg-[#0504AA] p-5 text-white sm:p-6">
+  return <PortalShell title={`Hello, ${firstName}`} eyebrow="Account overview">
+    <div className="space-y-5">
+      {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
+      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
+
+      <section className="private-hero p-6 sm:p-9">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">Available balance</p>
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
-        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : accounts.length ? <p className="mt-3 text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(total)}</p> : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
-        <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Sum of ${accounts.length === 1 ? 'the balance' : 'the balances'} returned for your account${accounts.length === 1 ? '' : 's'}. This page does not move money.` : 'A balance appears only when the database returns an account.'}</p>
-      </section>
-
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Account summary">
-        {[{ label: 'Total balance', value: shown(total), detail: `${accounts.length} account${accounts.length === 1 ? '' : 's'}`, accent: true }, { label: 'Account status', value: accounts[0]?.status || 'Not returned', detail: 'Verified from account record' }, { label: 'Total deposits', value: shown(depositTotal), detail: `${rows.filter((row) => isDepositActivity(row)).length} posted entries` }, { label: 'Total withdrawals', value: shown(withdrawalTotal), detail: 'Posted debit activity' }].map(card => <article key={card.label} className={`rounded-2xl border p-4 shadow-sm ${card.accent ? 'border-[#0504AA] bg-[#0504AA] text-white' : 'border-slate-200 bg-white'}`}><p className={`text-xs font-semibold uppercase tracking-[.14em] ${card.accent ? 'text-blue-100' : 'text-slate-500'}`}>{card.label}</p><p className={`mt-3 truncate text-2xl font-semibold tabular-nums ${card.accent ? 'text-white' : 'text-[#101533]'}`}>{card.value}</p><p className={`mt-2 text-xs ${card.accent ? 'text-blue-100' : 'text-slate-500'}`}>{card.detail}</p></article>)}
-      </section>
-
-      <section aria-labelledby="account-summary-title">
-        <h2 id="account-summary-title" className="text-sm font-semibold text-[#101533]">Accounts</h2>
-        {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
-          <li key={account.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-sm font-semibold capitalize text-[#0504AA]">{account.accountType}</p>
-            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
-            <p className="mt-3 text-xl font-semibold tabular-nums text-[#101533]">{shown(account.balance)}</p>
-          </li>
-        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">No account details were returned.</p>}
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="banking-services-title">
-        <h2 id="banking-services-title" className="text-sm font-semibold text-[#101533]">Features</h2>
-        <p className="mt-1 text-sm text-slate-500">Money-movement features stay closed until the database says this account is activated.</p>
-        {serviceError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{serviceError}</p>}
-        <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {GATED_FEATURES.map((item) => {
-            const Icon = FEATURE_ICONS[item.key] || Landmark
-            const busy = checking && pendingService === item.key
-            return (
-              <li key={item.key}>
-                <button type="button" onClick={() => void openService(item.path, item.key)} disabled={checking} aria-busy={busy} className="flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:border-[#C9A227] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA] disabled:opacity-60 sm:p-4">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-[#0504AA] text-[#C9A227]"><Icon className="size-5" aria-hidden="true" /></span>
-                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
-                  <span className="text-xs leading-5 text-slate-500">{busy ? 'Checking activation…' : item.description}</span>
-                </button>
-              </li>
-            )
-          })}
-          {LINK_FEATURES.map((item) => {
-            const Icon = FEATURE_ICONS[item.key] || Landmark
-            return (
-              <li key={item.key}>
-                <Link to={item.path} className="flex h-full flex-col items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 hover:border-[#C9A227] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0504AA] sm:p-4">
-                  <span className="flex size-10 items-center justify-center rounded-xl border border-[#C9A227] text-[#0504AA]"><Icon className="size-5" aria-hidden="true" /></span>
-                  <span className="text-sm font-semibold text-[#0504AA]">{item.title}</span>
-                  <span className="text-xs leading-5 text-slate-500">{item.description}</span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">Full history</Link>}>
-        {error ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded.</p> : <ActivityList rows={recent} empty="Posted ledger entries and transactions will appear here." />}
-      </Panel>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Transfer history">
-          {error ? <p className="px-4 py-6 text-sm text-slate-500">Transfer history was not loaded.</p> : <ActivityList rows={transfers} empty="No transfer entries were returned." />}
-        </Panel>
-        <Panel title="Deposit history">
-          {error ? <p className="px-4 py-6 text-sm text-slate-500">Deposit history was not loaded.</p> : <ActivityList rows={deposits} empty="No deposit entries were returned." />}
-        </Panel>
-      </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-semibold text-[#101533]">Profile and support</h2>
-        <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
-          <Link to={ROUTES.PROFILE} className="rounded-lg border border-slate-200 px-3 py-2 text-[#0504AA] hover:border-[#C9A227]">Profile</Link>
-          <Link to={ROUTES.SETTINGS} className="rounded-lg border border-slate-200 px-3 py-2 text-[#0504AA] hover:border-[#C9A227]">Security and password</Link>
-          <Link to={ROUTES.SUPPORT} className="rounded-lg border border-slate-200 px-3 py-2 text-[#0504AA] hover:border-[#C9A227]">Support</Link>
-          <a href="mailto:support@evermontcredit.online" className="rounded-lg border border-slate-200 px-3 py-2 text-[#0504AA] hover:border-[#C9A227]">Contact support</a>
+        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Private wealth overview</h2>
+        <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
+        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load.</p> : balances.length ? balances.map(({currency,balance}) => <p key={currency} className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(balance, currency)} <small className="text-sm font-medium">{currency}</small></p>) : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
+        <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
+        <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">
+          <Link to="/alerts" className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><Bell size={15} /> Notifications</Link>
+          <Link to={ROUTES.SETTINGS} className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><ShieldCheck size={15} /> Security settings</Link>
         </div>
       </section>
-      <ActivationRequiredModal open={gatePath != null} nextPath={gatePath || undefined} onClose={() => setGatePath(null)} />
+
+      <nav aria-labelledby="services-title">
+        <h2 id="services-title" className="private-heading">Banking services</h2>
+        <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[...GATED_FEATURES.filter(item=>item.key!=='digital-assets'),
+            {key:'profile',title:'Beneficiaries',path:ROUTES.BENEFICIARIES},
+          ].map(({key,title,path}) => {
+            const Icon = FEATURE_ICONS[key] || Landmark
+            return <li key={key} className="min-w-0"><Link to={path} className="private-surface flex h-full min-h-12 items-center gap-2 px-3 py-2 text-sm font-semibold text-[#0504AA] hover:border-[#0504AA] focus-visible:ring-2 focus-visible:ring-[#0504AA]">
+              <Icon className="size-4 shrink-0" aria-hidden="true"/><span className="min-w-0 break-words">{title}</span>
+            </Link></li>
+          })}
+        </ul>
+      </nav>
+
+        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
+          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+        </Panel>
+
+      <nav aria-label="More member services" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#0504AA] underline">
+        <Link to="/statements">Statements</Link>
+        <Link to="/support?chat=1">Message support</Link>
+        <Link to="/support?chat=ai">Ask EVERMONT AI</Link>
+      </nav>
+
+      <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6 lg:order-2">
+        <div><p className="private-overline">Membership</p><h2 className="mt-1 font-semibold">{membership?.label || (verificationError ? 'Unable to verify activation' : 'Checking activation…')}</h2><p className="text-sm text-slate-600">{membership?.detail || verificationError}</p></div>
+        {verificationError ? <button className="font-semibold text-[#0504AA]" onClick={() => retry(n => n + 1)}>Retry verification</button> : <Link className="font-semibold text-[#0504AA]" to={ROUTES.ACTIVATION}>Activation details →</Link>}
+      </section>
+      <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
+        <h2 id="account-summary-title" className="private-heading">Accounts</h2>
+        {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
+          <li key={account.id} className="account-tile rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-sm font-semibold capitalize text-[#0504AA]">{account.accountType}</p>
+            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
+            <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
+          </li>
+        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
+      </section>
+
+      </div>
+
+        {!hidden && !activityError && posted.length > 0 && <figure className="private-surface p-5"><figcaption className="private-heading">Posted activity mix</figcaption>
+          <p className="mb-4 text-sm text-slate-600">Counts of posted ledger entries among your latest {recent.length} records.</p>
+          {(['credit', 'debit', 'unknown'] as const).map(direction => {
+            const count = posted.filter(row => row.direction === direction).length
+            return count > 0 && <div key={direction} className="mb-2 grid grid-cols-[6rem_minmax(0,1fr)_2rem] items-center gap-3 text-sm">
+              <span>{direction === 'unknown' ? 'Unclassified' : direction === 'credit' ? 'Credits' : 'Debits'}</span>
+              <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#0504AA]" style={{width: (100 * count / posted.length) + '%'}}/></span><strong>{count}</strong></div>
+          })}
+        </figure>}
+
+
+      <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and keep a watchlist. Market quotes are separate from your account balances.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
+
+
+      <section className="private-surface p-5"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="private-overline">Private correspondence</p><h2 className="private-heading">Member support</h2></div><button className="rounded-full bg-[#0504AA] px-5 py-3 text-sm font-semibold text-white" aria-expanded={supportOpen} onClick={()=>setSupportOpen(!supportOpen)}>{supportOpen ? 'Close inbox' : 'Open your inbox'}</button></div>{supportOpen && <div className="mt-5"><SupportPage embedded /></div>}</section>
     </div>
   </PortalShell>
 }
