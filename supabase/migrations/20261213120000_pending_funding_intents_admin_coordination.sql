@@ -203,7 +203,7 @@ end $$;
 
 
 -- Require three distinct actors for maker, settlement verifier, and final approver.
-do $
+do $$
 declare definition text; changed text;
 begin
   select pg_get_functiondef('public.balance_decision(uuid,text,text,uuid,text,numeric,text)'::regprocedure) into definition;
@@ -215,10 +215,10 @@ begin
   changed := replace(definition,'v.verified_by<>r.created_by','v.verified_by<>r.created_by and v.verified_by<>r.decided_by');
   if changed=definition then raise exception 'Could not enforce separate ledger funding verifier and approver'; end if;
   execute changed;
-end $;
+end $$;
 
 create or replace function public.reopen_rejected_pending_funding_intent(p_intent uuid,p_reason text)
-returns uuid language plpgsql security definer set search_path='' as $
+returns uuid language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); p public.pending_funding_intents%rowtype;
 begin
   if actor is null or not exists(
