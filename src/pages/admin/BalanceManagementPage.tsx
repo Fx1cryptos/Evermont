@@ -23,6 +23,17 @@ interface Request {
   verified: boolean
   verified_by: string | null
 }
+interface PendingIntent {
+  id: string
+  amount: number
+  currency: string
+  reason: string
+  status: string
+  created_by: string
+  created_at: string
+  submitted_reference: string | null
+  submitted_evidence: string | null
+}
 interface Detail {
   account: string
   currency: string
@@ -75,9 +86,14 @@ export function BalanceManagementPage() {
     [amount, setAmount] = useState(''),
     [evidence, setEvidence] = useState(''),
     [verificationNote, setVerificationNote] = useState('')
+  const [pendingAmount, setPendingAmount] = useState('')
+  const [pendingReason, setPendingReason] = useState('')
+  const [pendingReference, setPendingReference] = useState('')
+  const [pendingEvidence, setPendingEvidence] = useState('')
+  const [selectedPending, setSelectedPending] = useState('')
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
-  const enabled = role === 'SUPER_ADMIN' && !!user
+  const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && !!user
   const [queuePage, setQueuePage] = useState(0)
   const queue = useSWR(
     enabled && path.includes('reconciliation')
@@ -102,6 +118,10 @@ export function BalanceManagementPage() {
     enabled && id ? ['balance-detail', user?.id, id, page] : null,
     () => read<Detail>('balance_detail', { p_account: id, p_page: page }),
   )
+  const pendingIntents = useSWR(
+    enabled && id ? ['pending-funding-intents', user?.id, id] : null,
+    () => read<PendingIntent[]>('admin_pending_funding_intents', { p_account: id }),
+  )
   const d = detail.error ? null : detail.data
   function clear() {
     setReason('')
@@ -110,6 +130,39 @@ export function BalanceManagementPage() {
     setAmount('')
     setVerificationNote('')
     setNotice('')
+  }
+  async function recordPendingIntent() {
+    if (busy || !enabled || !id || !pendingAmount || !pendingReason.trim()) return
+    if (!window.confirm('Record this amount as PENDING only? It will not change the member available balance, create a posted ledger credit, or confirm that funds were received.')) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await read<string>('record_pending_funding_intent', {
+        p_account: id, p_amount: pendingAmount, p_reason: pendingReason.trim(),
+      })
+      if (!result) throw new Error('Pending intent receipt unavailable')
+      setPendingAmount(''); setPendingReason('')
+      setNotice('Pending funding intent recorded. Available balance remains unchanged.')
+      await pendingIntents.mutate()
+    } catch {
+      setNotice('Pending intent was not confirmed. Refresh the account and audit history before retrying.')
+    } finally { setBusy(false) }
+  }
+  async function submitPendingForVerification(intent: PendingIntent) {
+    if (busy || !enabled || !pendingReference.trim() || !pendingEvidence.trim() || !reason.trim()) return
+    if (!window.confirm('Submit this pending intent for independent settlement verification? This does not post funds.')) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await read<string>('submit_pending_funding_for_verification', {
+        p_intent: intent.id, p_reference: pendingReference.trim(),
+        p_evidence: pendingEvidence.trim(), p_reason: reason.trim(),
+      })
+      if (!result) throw new Error('Reconciliation request unavailable')
+      setPendingReference(''); setPendingEvidence(''); setSelectedPending('')
+      setNotice('Submitted for independent settlement verification. No funds have been posted.')
+      await Promise.all([pendingIntents.mutate(), detail.mutate(), queue.mutate()])
+    } catch {
+      setNotice('Submission was not confirmed. Check the pending intent and reconciliation history before retrying.')
+    } finally { setBusy(false) }
   }
   async function verifyReceipt(request: Request) {
     if (busy || !enabled || !d || request.created_by === user?.id || verificationNote.trim().length < 10) return
@@ -146,7 +199,7 @@ export function BalanceManagementPage() {
       await Promise.all([detail.mutate(), queue.mutate()])
     } catch {
       setNotice(
-        'Decision was not confirmed. Refresh the account and check its audit history before retrying. Approval requires another Super Admin and a matching verified receipt.',
+        'Decision was not confirmed. Refresh the account and check its audit history before retrying. Approval requires a different authorized staff member and a matching independently verified receipt.',
       )
     } finally {
       setBusy(false)
@@ -166,7 +219,7 @@ export function BalanceManagementPage() {
           </h1>
         </header>
         {!enabled ? (
-          <p>Super Admin access required.</p>
+          <p>ADMIN or Super Admin access required.</p>
         ) : (
           <>
             {path.includes('reconciliation') && (
@@ -369,6 +422,35 @@ export function BalanceManagementPage() {
                       Next
                     </button>
                   </div>
+                  <section className="space-y-3 rounded-xl border border-amber-500/60 bg-slate-900 p-4">
+                    <h2 className="text-lg font-semibold">Record pending funding intent</h2>
+                    <p className="text-sm text-slate-300">For expected or instructed funding that has not yet been independently verified. This records an informational pending amount only; it does not confirm receipt, change available balance, or create a ledger credit.</p>
+                    <form className="grid gap-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void recordPendingIntent()}}>
+                      <label>Pending amount ({d.currency})
+                        <input className={input+' block w-full'} type="number" min="0.01" step=".01" required value={pendingAmount} onChange={e=>setPendingAmount(e.target.value)} />
+                      </label>
+                      <label>Reason / source of instruction
+                        <input className={input+' block w-full'} minLength={3} maxLength={500} required value={pendingReason} onChange={e=>setPendingReason(e.target.value)} placeholder="Expected incoming funding" />
+                      </label>
+                      <button className="rounded bg-[#C9A227] px-4 py-2 font-semibold text-slate-950 sm:col-span-2" disabled={busy || !pendingAmount || !pendingReason.trim()}>Record as PENDING — do not post</button>
+                    </form>
+                    <h3 className="font-semibold">Pending funding intents</h3>
+                    {pendingIntents.error ? <p role="alert">Pending intents unavailable.</p> : pendingIntents.isLoading ? <p>Loading pending intents…</p> : pendingIntents.data?.length ? pendingIntents.data.map(intent=><article key={intent.id} className="rounded border border-slate-600 p-3">
+                      <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replaceAll('_',' ')}</p>
+                      <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
+                      {intent.status==='pending' && <div className="mt-3 space-y-2">
+                        <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button>
+                        {selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
+                          <label>External settlement reference<input className={input+' block w-full'} required maxLength={180} value={pendingReference} onChange={e=>setPendingReference(e.target.value)}/></label>
+                          <label>Evidence document identifier<input className={input+' block w-full'} required maxLength={500} value={pendingEvidence} onChange={e=>setPendingEvidence(e.target.value)}/></label>
+                          <p className="text-xs text-slate-300 sm:col-span-2">Also enter a reason in the Funding reconciliation section below. A different staff member must independently verify the settlement, and a separate staff member must approve it.</p>
+                          <button className="rounded bg-[#0504AA] p-2 sm:col-span-2" disabled={busy || !pendingReference.trim() || !pendingEvidence.trim() || !reason.trim()}>Submit for independent verification</button>
+                        </form>}
+                      </div>}
+                      {intent.status==='verification_pending' && <p className="mt-2 text-amber-300">Settlement verification pending. This amount remains unavailable.</p>}
+                      {intent.status==='settled' && <p className="mt-2 text-emerald-300">Settlement approved and posted to the account ledger.</p>}
+                    </article>) : <p className="text-sm text-slate-300">No pending funding intents for this account.</p>}
+                  </section>
                   <h2>Funding reconciliation</h2>
                   <label className="block">
                     Reason for this action
@@ -440,7 +522,7 @@ export function BalanceManagementPage() {
                         </div>
                       )}
                       {r.verified && <p className="text-emerald-300">Settlement independently verified. Verifier: {r.verified_by}</p>}
-                      {r.status === 'pending' && r.created_by === user?.id && <p className="text-amber-300">You submitted this request. Another Super Admin must verify and decide it.</p>}
+                      {r.status === 'pending' && r.created_by === user?.id && <p className="text-amber-300">You submitted this request. Another authorized staff member must verify and decide it.</p>}
                       {r.status === 'pending' && (
                         <div className="flex gap-4">
                           {['approve', 'reject'].map((a) => (
