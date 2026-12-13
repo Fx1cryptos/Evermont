@@ -74,7 +74,7 @@ function AdminSection({section}:{section:string}) {
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
-  if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
+  if ((role==='SUPER_ADMIN' || role==='ADMIN') && reports[section]) return <OperationsReport view={reports[section]} />
 
   return <AdminComingSoonPage section={section} />
 }
