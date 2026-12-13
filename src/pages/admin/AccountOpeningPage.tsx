@@ -17,7 +17,7 @@ export function AccountOpeningPage() {
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [created,setCreated] = useState<CreatedAccount | null>(null)
-  const enabled = role === 'SUPER_ADMIN' && Boolean(user)
+  const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && Boolean(user)
 
   async function searchMembers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -55,9 +55,9 @@ export function AccountOpeningPage() {
       <header>
         <p className="text-xs uppercase tracking-widest text-[#C9A227]">EVERMONT Credit Union</p>
         <h1 className="text-2xl font-bold">Open a member account</h1>
-        <p className="mt-2 text-sm text-slate-300">Super Admin only. New accounts are created with a system-generated unique account number and a zero opening balance.</p>
+        <p className="mt-2 text-sm text-slate-300">ADMIN / Super Admin operational access. New accounts are created with a system-generated unique account number and a zero opening balance.</p>
       </header>
-      {!enabled ? <p role="alert">Verified Super Admin access required.</p> : <>
+      {!enabled ? <p role="alert">Verified ADMIN or Super Admin access required.</p> : <>
         <form onSubmit={searchMembers} className="space-y-3">
           <label className="block text-sm">Find member by name, email, or profile ID
             <input className="mt-1 w-full rounded border border-slate-500 bg-slate-950 px-3 py-3 text-white" minLength={2} maxLength={180} required value={term} onChange={e=>setTerm(e.target.value)} placeholder="Member name or email"/>
