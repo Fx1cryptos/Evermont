@@ -26,7 +26,7 @@ create table if not exists public.verified_funding_receipts (
   amount numeric(12,2) not null check(amount>0 and amount<>'NaN'::numeric),
   evidence text not null,
   verified_by uuid not null references public.profiles(id),
-  verification_note text not null check(length(btrim(verification_note)) between 10 and 1000),
+  verification_note text not null,
   verified_at timestamptz not null default now()
 );
 
@@ -35,9 +35,15 @@ alter table public.verified_funding_receipts
   add column if not exists verified_by uuid references public.profiles(id);
 alter table public.verified_funding_receipts
   add column if not exists verification_note text;
-alter table public.verified_funding_receipts
-  add constraint verified_receipt_note_length
-  check (verification_note is null or length(btrim(verification_note)) between 10 and 1000);
+do $
+begin
+  if not exists(select 1 from pg_constraint where conname='verified_receipt_note_length'
+    and conrelid='public.verified_funding_receipts'::regclass) then
+    alter table public.verified_funding_receipts
+      add constraint verified_receipt_note_length
+      check (verification_note is null or length(btrim(verification_note)) between 10 and 1000);
+  end if;
+end $;
 
 alter table public.funding_reconciliations enable row level security;
 alter table public.verified_funding_receipts enable row level security;
