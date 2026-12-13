@@ -1,6 +1,25 @@
 -- Requires the existing unique constraint on ledger_entries(reference_id).
 begin;
 
+-- The ledger posting RPC records an audit event in the same transaction.
+-- Keep this prerequisite here so fresh migration runs do not depend on a
+-- later application migration to create the audit table.
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references public.profiles(id),
+  action text not null,
+  resource_type text not null,
+  resource_id text not null,
+  details jsonb not null default '{}'::jsonb,
+  status text not null default 'success' check (status in ('success','failure')),
+  timestamp timestamptz not null default now(),
+  metadata jsonb not null default '{}'::jsonb
+);
+alter table public.audit_logs enable row level security;
+revoke all on public.audit_logs from public, anon, authenticated;
+grant select on public.audit_logs to authenticated;
+
+
 -- A duplicate must fail atomically even if two different accounts post the same
 -- reference concurrently. Refuse installation on a divergent schema.
 do $$
