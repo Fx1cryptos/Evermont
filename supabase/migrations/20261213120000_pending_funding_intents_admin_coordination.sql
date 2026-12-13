@@ -95,14 +95,15 @@ end; $$;
 
 create or replace function public.admin_pending_funding_intents(p_account uuid)
 returns table(id uuid,amount numeric,currency text,reason text,status text,created_by uuid,created_at timestamptz,
-  submitted_reference text,submitted_evidence text)
+  submitted_reference text,submitted_evidence text,has_rejected_reconciliation boolean)
 language plpgsql security definer set search_path='' as $$
 begin
   if auth.uid() is null or not exists(
     select from public.admin_roles where user_id=auth.uid() and role in ('SUPER_ADMIN','ADMIN')
   ) then raise insufficient_privilege; end if;
   return query select p.id,p.amount,p.currency,p.reason,p.status,p.created_by,p.created_at,
-    p.submitted_reference,p.submitted_evidence
+    p.submitted_reference,p.submitted_evidence,
+    exists(select from public.funding_reconciliations r where r.pending_intent_id=p.id and r.status='rejected')
   from public.pending_funding_intents p
   where p.account_id=p_account order by p.created_at desc,p.id desc;
 end; $$;
