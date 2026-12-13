@@ -7,6 +7,7 @@ import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { accountService } from '@/services/accountService'
 import { LedgerActivity, transactionService } from '@/services/transactionService'
+import { pendingFundingService, type MemberPendingFundingRow } from '@/services/pendingFundingService'
 import { maskAccount } from '@/lib/bankingServices'
 import type { Account } from '@/types'
 
