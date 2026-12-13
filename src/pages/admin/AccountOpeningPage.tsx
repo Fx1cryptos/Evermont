@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -19,7 +19,7 @@ export function AccountOpeningPage() {
   const [created,setCreated] = useState<CreatedAccount | null>(null)
   const enabled = role === 'SUPER_ADMIN' && Boolean(user)
 
-  async function searchMembers(event: React.FormEvent<HTMLFormElement>) {
+  async function searchMembers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!enabled || term.trim().length < 2 || busy) return
     setBusy(true); setError(''); setCreated(null); setSelected(null)
