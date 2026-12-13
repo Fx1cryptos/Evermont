@@ -114,15 +114,20 @@ returns table(account_id uuid,account_number text,currency text,available_balanc
   intent_id uuid,intent_amount numeric,intent_reason text,intent_created_at timestamptz,intent_status text)
 language sql stable security definer set search_path='' as $$
   select a.id,a.account_number::text,a.currency,a.balance,
-    coalesce(sum(p.amount) filter(where p.status in ('pending','verification_pending')),0)::numeric,
-    (a.balance + coalesce(sum(p.amount) filter(where p.status in ('pending','verification_pending')),0))::numeric,
-    count(p.id) filter(where p.status in ('pending','verification_pending')),
+    coalesce((select sum(p2.amount) from public.pending_funding_intents p2
+      where p2.account_id=a.id and p2.member_id=auth.uid()
+        and p2.status in ('pending','verification_pending')),0)::numeric,
+    (a.balance + coalesce((select sum(p2.amount) from public.pending_funding_intents p2
+      where p2.account_id=a.id and p2.member_id=auth.uid()
+        and p2.status in ('pending','verification_pending')),0))::numeric,
+    (select count(*) from public.pending_funding_intents p2
+      where p2.account_id=a.id and p2.member_id=auth.uid()
+        and p2.status in ('pending','verification_pending')),
     p.id,p.amount,p.reason,p.created_at,p.status
   from public.accounts a
   left join public.pending_funding_intents p on p.account_id=a.id
     and p.member_id=auth.uid() and p.status in ('pending','verification_pending')
   where a.user_id=auth.uid()
-  group by a.id,p.id
   order by a.created_at,p.created_at desc;
 $$;
 
@@ -188,6 +193,9 @@ begin
   changed := replace(definition,
     'perform public.create_ledger_entry(a.id,a.user_id,r.reference,''deposit'',r.amount,p_reason,''external_settlement'',''completed'');',
     'perform public.create_ledger_entry(a.id,a.user_id,r.reference,''deposit'',r.amount,p_reason,''external_settlement'',''completed'');' || E'\n      update public.pending_funding_intents set status=''settled'',settled_at=now() where id=r.pending_intent_id;');
+  changed := replace(changed,
+    'update public.funding_reconciliations' || E'\n        set status=''rejected'',decided_by=actor,decided_at=now() where id=r.id returning * into r;',
+    'update public.funding_reconciliations' || E'\n        set status=''rejected'',decided_by=actor,decided_at=now() where id=r.id returning * into r;' || E'\n      if r.pending_intent_id is not null then update public.pending_funding_intents set status=''pending'',submitted_reference=null,submitted_evidence=null,submitted_by=null,submitted_at=null where id=r.pending_intent_id; end if;');
   if changed=definition then raise exception 'Could not attach pending intent settlement update to balance_decision'; end if;
   execute changed;
 end $$;
