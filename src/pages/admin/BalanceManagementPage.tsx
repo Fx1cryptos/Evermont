@@ -33,6 +33,7 @@ interface PendingIntent {
   created_at: string
   submitted_reference: string | null
   submitted_evidence: string | null
+  has_rejected_reconciliation: boolean
 }
 interface Detail {
   account: string
@@ -145,6 +146,22 @@ export function BalanceManagementPage() {
       await pendingIntents.mutate()
     } catch {
       setNotice('Pending intent was not confirmed. Refresh the account and audit history before retrying.')
+    } finally { setBusy(false) }
+  }
+  async function reopenPendingIntent(intent: PendingIntent) {
+    if (busy || !enabled || !pendingReason.trim()) return
+    if (!window.confirm('Reopen this pending intent after its previous reconciliation was rejected? No funds will be posted.')) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await read<string>('reopen_rejected_pending_funding_intent', {
+        p_intent: intent.id, p_reason: pendingReason.trim(),
+      })
+      if (!result) throw new Error('Reopen receipt unavailable')
+      setPendingReason('')
+      setNotice('Pending intent reopened. It remains unavailable until new settlement evidence is independently verified and approved.')
+      await pendingIntents.mutate()
+    } catch {
+      setNotice('The intent could not be reopened. Confirm that its linked reconciliation was rejected and review the audit history.')
     } finally { setBusy(false) }
   }
   async function submitPendingForVerification(intent: PendingIntent) {
@@ -447,7 +464,7 @@ export function BalanceManagementPage() {
                           <button className="rounded bg-[#0504AA] p-2 sm:col-span-2" disabled={busy || !pendingReference.trim() || !pendingEvidence.trim() || !reason.trim()}>Submit for independent verification</button>
                         </form>}
                       </div>}
-                      {intent.status==='verification_pending' && <p className="mt-2 text-amber-300">Settlement verification pending. This amount remains unavailable.</p>}
+                      {intent.status==='verification_pending' && (intent.has_rejected_reconciliation ? <div className="mt-2 space-y-2"><p className="text-amber-300">The linked settlement request was rejected. The pending amount has not been posted.</p><button type="button" className="underline" disabled={busy || !pendingReason.trim()} onClick={()=>void reopenPendingIntent(intent)}>Reopen pending intent using the reason above</button></div> : <p className="mt-2 text-amber-300">Settlement verification pending. This amount remains unavailable.</p>)}
                       {intent.status==='settled' && <p className="mt-2 text-emerald-300">Settlement approved and posted to the account ledger.</p>}
                     </article>) : <p className="text-sm text-slate-300">No pending funding intents for this account.</p>}
                   </section>
