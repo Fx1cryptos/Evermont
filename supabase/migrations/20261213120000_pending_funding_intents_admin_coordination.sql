@@ -237,7 +237,7 @@ begin
     jsonb_build_object('account_id',p.account_id,'amount',p.amount,'currency',p.currency,'reason',btrim(p_reason)),
     'success',now());
   return p.id;
-end; $;
+end; $$;
 
 revoke all on function public.record_pending_funding_intent(uuid,numeric,text),
   public.admin_pending_funding_intents(uuid),public.member_pending_funding_summary(),
