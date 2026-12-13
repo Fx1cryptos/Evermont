@@ -16,7 +16,8 @@ const PAGE_SIZE = 10
 
 export const TransactionsPage: React.FC = () => {
   const { user } = useAuth()
-  const [rows, setRows] = useState<LedgerActivity[]>([])\n  const [pendingRows, setPendingRows] = useState<MemberPendingFundingRow[]>([])
+  const [rows, setRows] = useState<LedgerActivity[]>([])
+  const [pendingRows, setPendingRows] = useState<MemberPendingFundingRow[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [params] = useSearchParams()
   const [accountFilter,setAccountFilter] = useState(params.get('account') || 'all')
@@ -44,7 +45,8 @@ export const TransactionsPage: React.FC = () => {
         ])
         if (!active) return
         setAccounts(owned)
-        setRows(recorded)\n        void pendingFundingService.getMemberSummary().then(data => { if (active) setPendingRows(data.filter(row => row.intent_id)) }).catch(() => { if (active) setPendingRows([]) })
+        setRows(recorded)
+        void pendingFundingService.getMemberSummary().then(data => { if (active) setPendingRows(data.filter(row => row.intent_id)) }).catch(() => { if (active) setPendingRows([]) })
       } catch {
         if (active) {
           setRows([])
