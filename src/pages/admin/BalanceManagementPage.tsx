@@ -108,6 +108,7 @@ export function BalanceManagementPage() {
     setRef('')
     setEvidence('')
     setAmount('')
+    setVerificationNote('')
     setNotice('')
   }
   async function verifyReceipt(request: Request) {
