@@ -439,12 +439,13 @@ export function BalanceManagementPage() {
                         </div>
                       )}
                       {r.verified && <p className="text-emerald-300">Settlement independently verified. Verifier: {r.verified_by}</p>}
+                      {r.status === 'pending' && r.created_by === user?.id && <p className="text-amber-300">You submitted this request. Another Super Admin must verify and decide it.</p>}
                       {r.status === 'pending' && (
                         <div className="flex gap-4">
                           {['approve', 'reject'].map((a) => (
                             <button
                               key={a}
-                              disabled={busy || !reason.trim() || (a === 'approve' && !r.verified)}
+                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && !r.verified)}
                               className="underline"
                               onClick={() => void act(a, r.id)}
                             >
