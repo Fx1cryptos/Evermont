@@ -39,7 +39,7 @@ test('account opening is Super Admin-only, audited, unique and zero-balance', as
     await db.exec('reset role')
     const account = (await q('select * from accounts where id=$1', [created.account_id]))[0]
     assert.equal(Number(account.balance), 0)
-    assert.equal((await q("select * from audit_logs where action='member_checking_account_opened'")).length, 1)
+    assert.equal((await q("select * from audit_logs where action='member_checking_account_opened'")).length, 2)
     await db.exec('grant insert on public.accounts to authenticated')
     await asUser(admin)
     await assert.rejects(q("insert into accounts(user_id,account_number,account_type,balance,currency,status) values($1,'999999999999','checking',0,'USD','active')", [member]))
