@@ -200,13 +200,51 @@ begin
   execute changed;
 end $$;
 
+
+-- Require three distinct actors for maker, settlement verifier, and final approver.
+do $
+declare definition text; changed text;
+begin
+  select pg_get_functiondef('public.balance_decision(uuid,text,text,uuid,text,numeric,text)'::regprocedure) into definition;
+  changed := replace(definition,'v.verified_by<>r.created_by','v.verified_by<>r.created_by and v.verified_by<>actor');
+  if changed=definition then raise exception 'Could not enforce separate funding verifier and approver'; end if;
+  execute changed;
+
+  select pg_get_functiondef('public.guard_verified_funding()'::regprocedure) into definition;
+  changed := replace(definition,'v.verified_by<>r.created_by','v.verified_by<>r.created_by and v.verified_by<>r.decided_by');
+  if changed=definition then raise exception 'Could not enforce separate ledger funding verifier and approver'; end if;
+  execute changed;
+end $;
+
+create or replace function public.reopen_rejected_pending_funding_intent(p_intent uuid,p_reason text)
+returns uuid language plpgsql security definer set search_path='' as $
+declare actor uuid:=auth.uid(); p public.pending_funding_intents%rowtype;
+begin
+  if actor is null or not exists(
+    select from public.admin_roles where user_id=actor and role in ('SUPER_ADMIN','ADMIN')
+  ) then raise insufficient_privilege; end if;
+  if length(btrim(coalesce(p_reason,''))) not between 1 and 500 then raise exception 'Reason required'; end if;
+  select * into strict p from public.pending_funding_intents
+    where id=p_intent and status='verification_pending' for update;
+  if not exists(select from public.funding_reconciliations r where r.pending_intent_id=p.id and r.status='rejected') then
+    raise exception 'Only an intent with a rejected reconciliation can be reopened';
+  end if;
+  update public.pending_funding_intents set status='pending',submitted_reference=null,
+    submitted_evidence=null,submitted_by=null,submitted_at=null where id=p.id;
+  insert into public.audit_logs(staff_id,action,resource_type,resource_id,details,status,timestamp)
+  values(actor,'pending_funding_intent_reopened','pending_funding_intents',p.id::text,
+    jsonb_build_object('account_id',p.account_id,'amount',p.amount,'currency',p.currency,'reason',btrim(p_reason)),
+    'success',now());
+  return p.id;
+end; $;
+
 revoke all on function public.record_pending_funding_intent(uuid,numeric,text),
   public.admin_pending_funding_intents(uuid),public.member_pending_funding_summary(),
   public.submit_pending_funding_for_verification(uuid,text,text,text),
-  public.cancel_pending_funding_intent(uuid,text) from public,anon,authenticated;
+  public.cancel_pending_funding_intent(uuid,text),public.reopen_rejected_pending_funding_intent(uuid,text) from public,anon,authenticated;
 grant execute on function public.record_pending_funding_intent(uuid,numeric,text),
   public.admin_pending_funding_intents(uuid),public.member_pending_funding_summary(),
   public.submit_pending_funding_for_verification(uuid,text,text,text),
-  public.cancel_pending_funding_intent(uuid,text) to authenticated;
+  public.cancel_pending_funding_intent(uuid,text),public.reopen_rejected_pending_funding_intent(uuid,text) to authenticated;
 
 commit;
