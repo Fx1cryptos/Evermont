@@ -92,7 +92,7 @@ begin
     'ledger',(select balance_after::text from public.ledger_entries where account_id=a.id and member_id=a.user_id and status='completed' order by created_at desc,id desc limit 1),
     'illustrative',(select running::text from movements where classification='Illustrative' order by created_at desc,id desc limit 1),
     'rows',coalesce((select jsonb_agg(to_jsonb(x) order by x.created_at desc,x.classification,x.id) from page x),'[]'),
-    'requests',coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc) from public.funding_reconciliations r where account_id=a.id),'[]'),
+    'requests',coalesce((select jsonb_agg(to_jsonb(r) || jsonb_build_object('verified',exists(select from public.verified_funding_receipts v where v.reference=r.reference and v.account_id=r.account_id),'verified_by',(select v.verified_by::text from public.verified_funding_receipts v where v.reference=r.reference and v.account_id=r.account_id)) order by r.created_at desc) from public.funding_reconciliations r where account_id=a.id),'[]'),
     'audit',coalesce((select jsonb_agg(to_jsonb(j) order by j.timestamp desc) from public.audit_logs j where j.resource_id=a.id::text or j.details->>'account_id'=a.id::text),'[]')
   ) into result;
   return result;
