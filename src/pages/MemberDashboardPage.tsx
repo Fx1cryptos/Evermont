@@ -14,6 +14,7 @@ import { GATED_FEATURES, maskAccount } from '@/lib/bankingServices'
 import { accountService } from '@/services/accountService'
 import { profileService } from '@/services/profileService'
 import { transactionService, type LedgerActivity } from '@/services/transactionService'
+import { pendingFundingService } from '@/services/pendingFundingService'
 import { useActivationGate, type GateResult } from '@/hooks/useActivationGate'
 import type { Account, Profile } from '@/types'
 
@@ -114,6 +115,20 @@ export const MemberDashboardPage: React.FC = () => {
   const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
   const balances = useMemo(() => recordedBalances(accounts), [accounts])
+  const pendingFunding = useSWR(user ? ['member-pending-funding', user.id, historyAttempt] : null, () => pendingFundingService.getMemberSummary())
+  const pendingAccountTotals = useMemo(() => {
+    const unique = [...new Map((pendingFunding.data ?? []).map(row => [row.account_id, row])).values()]
+    const totals = new Map<string, { available: number; pending: number; total: number }>()
+    for (const row of unique) {
+      const current = totals.get(row.currency) ?? { available: 0, pending: 0, total: 0 }
+      current.available += Number(row.available_balance)
+      current.pending += Number(row.pending_balance)
+      current.total += Number(row.total_display_balance)
+      totals.set(row.currency, current)
+    }
+    return [...totals.entries()]
+  }, [pendingFunding.data])
+  const pendingIntents = (pendingFunding.data ?? []).filter(row => row.intent_id)
   const { check: checkActivation } = useActivationGate(user?.id)
   const [membership, setMembership] = useState<GateResult | null>(null)
   const [verificationError, setVerificationError] = useState('')
@@ -169,6 +184,19 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
+      {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable. The available balance shown above remains based only on recorded account balances.</p>}
+      {pendingFunding.data && <section className="private-surface space-y-3 p-5">
+        <div><p className="private-overline">Balance breakdown</p><h2 className="private-heading">Available and pending funds</h2><p className="text-sm text-slate-600">Pending amounts are informational only and are not available to withdraw, transfer, or use toward activation fees.</p></div>
+        {pendingAccountTotals.map(([currency, totals])=><div key={currency} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-3">
+          <div><p className="text-xs text-slate-500">Available · settled</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(totals.available),currency)}</p></div>
+          <div><p className="text-xs text-slate-500">Pending · not spendable</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(totals.pending),currency)}</p></div>
+          <div><p className="text-xs text-slate-500">Total displayed · includes pending</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(totals.total),currency)}</p></div>
+        </div>)}
+        {pendingIntents.length>0 && <div><h3 className="font-semibold text-[#07142D]">Pending funding history</h3><ul className="divide-y divide-slate-100">{pendingIntents.map(row=><li key={row.intent_id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <div><p className="text-sm font-semibold">{row.intent_reason || "Pending funding"}</p><p className="text-xs text-slate-500">{row.account_number} · {row.intent_created_at ? activityDate(row.intent_created_at) : "Date unavailable"}</p></div>
+          <div className="text-right"><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(row.intent_amount ?? 0),row.currency)}</p><span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-semibold uppercase text-amber-900">PENDING</span></div>
+        </li>)}</ul></div>}
+      </section>}
       <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
       <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[

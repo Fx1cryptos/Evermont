@@ -1,7 +1,6 @@
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { adminAuthService } from '@/services/adminAuthService'
 import { AdminLayout } from '@/components/admin/AdminLayout'
-import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { Link } from 'react-router-dom'
 import React from 'react'
 import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
@@ -64,7 +63,7 @@ const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, 
 
 function MemberDashboardEntry() {
   const { adminRole, adminRoleUnavailable } = useAuth()
-  if (adminRole === 'SUPER_ADMIN') return <Navigate to={ROUTES.ADMIN_DASHBOARD} replace />
+  if (adminRole === 'SUPER_ADMIN' || adminRole === 'ADMIN') return <Navigate to={ROUTES.ADMIN_DASHBOARD} replace />
   if (adminRoleUnavailable) return <main className="p-8" role="alert">We could not verify your portal access. <button className="underline" type="button" onClick={() => window.location.reload()}>Retry</button></main>
   return <MemberDashboardPage />
 }
@@ -75,7 +74,7 @@ function AdminSection({section}:{section:string}) {
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
-  if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
+  if ((role==='SUPER_ADMIN' || role==='ADMIN') && reports[section]) return <OperationsReport view={reports[section]} />
 
   return <AdminComingSoonPage section={section} />
 }

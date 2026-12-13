@@ -38,7 +38,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   const adminMenuItems = [
     {label:'Admin overview',path:'/admin/dashboard',icon:Gauge},
-    ...(role==='SUPER_ADMIN' ? [
+    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [
       {label:'Member directory',path:'/admin/members',icon:UserRound},
       {label:'Institution accounts',path:'/admin/accounts',icon:Wallet},
       {label:'Open member account',path:'/admin/accounts/open',icon:UserRound},

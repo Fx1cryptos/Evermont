@@ -35,7 +35,7 @@ alter table public.verified_funding_receipts
   add column if not exists verified_by uuid references public.profiles(id);
 alter table public.verified_funding_receipts
   add column if not exists verification_note text;
-do $
+do $$
 begin
   if not exists(select 1 from pg_constraint where conname='verified_receipt_note_length'
     and conrelid='public.verified_funding_receipts'::regclass) then
@@ -43,7 +43,7 @@ begin
       add constraint verified_receipt_note_length
       check (verification_note is null or length(btrim(verification_note)) between 10 and 1000);
   end if;
-end $;
+end $$;
 
 alter table public.funding_reconciliations enable row level security;
 alter table public.verified_funding_receipts enable row level security;
@@ -150,7 +150,7 @@ create or replace function public.create_ledger_entry(
   p_amount numeric,p_description text,p_category text default 'general',
   p_status text default 'completed'
 ) returns jsonb
-language plpgsql security definer set search_path=pg_catalog as $
+language plpgsql security definer set search_path=pg_catalog as $$
 declare
   v_current_balance numeric(12,2);
   v_next_balance numeric(12,2);
@@ -191,7 +191,7 @@ begin
 
   return jsonb_build_object('account_id',p_account_id,'member_id',p_member_id,
     'reference_id',p_reference_id,'entry_type',p_entry_type,'amount',p_amount,'balance_after',v_next_balance);
-end; $;
+end; $$;
 
 revoke all on function public.create_ledger_entry(uuid,uuid,text,text,numeric,text,text,text) from public,anon,authenticated;
 grant execute on function public.create_ledger_entry(uuid,uuid,text,text,numeric,text,text,text) to authenticated;

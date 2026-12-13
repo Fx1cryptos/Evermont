@@ -7,6 +7,7 @@ import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { accountService } from '@/services/accountService'
 import { LedgerActivity, transactionService } from '@/services/transactionService'
+import { pendingFundingService, type MemberPendingFundingRow } from '@/services/pendingFundingService'
 import { maskAccount } from '@/lib/bankingServices'
 import type { Account } from '@/types'
 
@@ -15,7 +16,7 @@ const PAGE_SIZE = 10
 
 export const TransactionsPage: React.FC = () => {
   const { user } = useAuth()
-  const [rows, setRows] = useState<LedgerActivity[]>([])
+  const [rows, setRows] = useState<LedgerActivity[]>([])\n  const [pendingRows, setPendingRows] = useState<MemberPendingFundingRow[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
   const [params] = useSearchParams()
   const [accountFilter,setAccountFilter] = useState(params.get('account') || 'all')
@@ -43,7 +44,7 @@ export const TransactionsPage: React.FC = () => {
         ])
         if (!active) return
         setAccounts(owned)
-        setRows(recorded)
+        setRows(recorded)\n        void pendingFundingService.getMemberSummary().then(data => { if (active) setPendingRows(data.filter(row => row.intent_id)) }).catch(() => { if (active) setPendingRows([]) })
       } catch {
         if (active) {
           setRows([])
@@ -89,6 +90,13 @@ export const TransactionsPage: React.FC = () => {
 
   return <PortalShell title="Transaction history" eyebrow="Account activity">
     <header className="private-hero px-6 py-7"><p className="private-overline text-white">Member ledger</p><h2 className="mt-2 font-serif text-3xl">Account activity</h2><p className="mt-2 text-sm text-blue-100">Review posted amounts, references and the balance after each entry.</p></header>
+    {pendingRows.length>0 && <section className="mt-5 overflow-hidden rounded-2xl border border-amber-200 bg-white">
+      <div className="border-b border-amber-100 px-5 py-3"><h2 className="font-semibold text-[#07142D]">Pending funding activity</h2><p className="text-sm text-slate-600">These are pending intents, not settled deposits. They do not increase available funds.</p></div>
+      <ul className="divide-y divide-slate-100">{pendingRows.filter(row=>accountFilter==="all" || row.account_id===accountFilter).map(row=><li key={row.intent_id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div><p className="font-semibold text-[#07142D]">{row.intent_reason || "Pending funding"}</p><p className="text-xs text-slate-500">{row.account_number} · {row.intent_created_at ? new Date(row.intent_created_at).toLocaleString() : "Date unavailable"}</p></div>
+        <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end"><strong className="tabular-nums">{row.intent_amount?.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})} {row.currency}</strong><span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold uppercase text-amber-900">PENDING</span></div>
+      </li>)}</ul>
+    </section>}
     <div className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-[1fr_180px_220px]">
       <label className="relative">
         <Search className="absolute left-3 top-3 size-4 text-slate-400" />
