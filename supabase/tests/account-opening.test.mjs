@@ -34,7 +34,8 @@ test('account opening is Super Admin-only, audited, unique and zero-balance', as
     assert.equal(created.account_type, 'checking')
     assert.equal(created.currency, 'USD')
     assert.equal(Number(created.balance), 0)
-    await assert.rejects(q("select * from create_member_checking_account($1,'USD')", [member]).then(async rows => rows))
+    const second = (await q("select * from create_member_checking_account($1,'USD')", [member]))[0]
+    assert.notEqual(second.account_number, created.account_number)
     await db.exec('reset role')
     const account = (await q('select * from accounts where id=$1', [created.account_id]))[0]
     assert.equal(Number(account.balance), 0)
