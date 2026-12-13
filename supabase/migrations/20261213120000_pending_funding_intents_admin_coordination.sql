@@ -138,7 +138,8 @@ create or replace function public.submit_pending_funding_for_verification(
   p_intent uuid,p_reference text,p_evidence text,p_reason text
 ) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare actor uuid:=auth.uid(); p public.pending_funding_intents%rowtype; request_id uuid;
+declare actor uuid:=auth.uid(); p public.pending_funding_intents%rowtype;
+  prior public.funding_reconciliations%rowtype; request_id uuid;
 begin
   if actor is null or not exists(
     select from public.admin_roles where user_id=actor and role in ('SUPER_ADMIN','ADMIN')
@@ -149,12 +150,21 @@ begin
     raise exception 'Settlement reference, evidence identifier, and reason are required at verification time';
   end if;
   select * into strict p from public.pending_funding_intents where id=p_intent and status='pending' for update;
-  if exists(select from public.funding_reconciliations where pending_intent_id=p.id) then
-    raise exception 'This pending intent already has a reconciliation request';
+  select * into prior from public.funding_reconciliations
+    where pending_intent_id=p.id and status='rejected' for update;
+  if prior.id is not null then
+    update public.funding_reconciliations set reference=upper(btrim(p_reference)),
+      amount=p.amount,currency=p.currency,evidence=btrim(p_evidence),reason=btrim(p_reason),
+      created_by=actor,created_at=now(),status='pending',decided_by=null,decided_at=null
+    where id=prior.id returning id into request_id;
+  else
+    if exists(select from public.funding_reconciliations where pending_intent_id=p.id) then
+      raise exception 'This pending intent already has an active or approved reconciliation request';
+    end if;
+    insert into public.funding_reconciliations(account_id,reference,amount,currency,evidence,reason,created_by,pending_intent_id)
+    values(p.account_id,upper(btrim(p_reference)),p.amount,p.currency,btrim(p_evidence),btrim(p_reason),actor,p.id)
+    returning id into request_id;
   end if;
-  insert into public.funding_reconciliations(account_id,reference,amount,currency,evidence,reason,created_by,pending_intent_id)
-  values(p.account_id,upper(btrim(p_reference)),p.amount,p.currency,btrim(p_evidence),btrim(p_reason),actor,p.id)
-  returning id into request_id;
   update public.pending_funding_intents set status='verification_pending',
     submitted_reference=upper(btrim(p_reference)),submitted_evidence=btrim(p_evidence),
     submitted_by=actor,submitted_at=now() where id=p.id;
