@@ -148,6 +148,22 @@ export function BalanceManagementPage() {
       setNotice('Pending intent was not confirmed. Refresh the account and audit history before retrying.')
     } finally { setBusy(false) }
   }
+  async function cancelPendingIntent(intent: PendingIntent) {
+    if (busy || !enabled || !pendingReason.trim()) return
+    if (!window.confirm('Cancel this pending funding intent? This removes it from the pending display and does not change the available balance.')) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await read<string>('cancel_pending_funding_intent', {
+        p_intent: intent.id, p_reason: pendingReason.trim(),
+      })
+      if (!result) throw new Error('Cancellation receipt unavailable')
+      setPendingReason('')
+      setNotice('Pending intent cancelled. No ledger credit was created.')
+      await pendingIntents.mutate()
+    } catch {
+      setNotice('The pending intent was not cancelled. Refresh the account and review its current status.')
+    } finally { setBusy(false) }
+  }
   async function reopenPendingIntent(intent: PendingIntent) {
     if (busy || !enabled || !pendingReason.trim()) return
     if (!window.confirm('Reopen this pending intent after its previous reconciliation was rejected? No funds will be posted.')) return
@@ -457,6 +473,7 @@ export function BalanceManagementPage() {
                       <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
                       {intent.status==='pending' && <div className="mt-3 space-y-2">
                         <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button>
+                        <button type="button" className="text-rose-300 underline" disabled={busy || !pendingReason.trim()} onClick={()=>void cancelPendingIntent(intent)}>Cancel pending intent using the reason above</button>
                         {selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
                           <label>External settlement reference<input className={input+' block w-full'} required maxLength={180} value={pendingReference} onChange={e=>setPendingReference(e.target.value)}/></label>
                           <label>Evidence document identifier<input className={input+' block w-full'} required maxLength={500} value={pendingEvidence} onChange={e=>setPendingEvidence(e.target.value)}/></label>
