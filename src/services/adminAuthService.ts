@@ -5,7 +5,6 @@ const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
   ADMIN: [
     'members:view',
     'members:update',
-    'members:update',
     'accounts:view',
     'accounts:update_status',
     'accounts:open',
@@ -16,7 +15,6 @@ const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
     'audit_logs:view',
     'support:view',
     'support:manage',
-    'audit_logs:view',
   ],
   OPERATIONS: [
     'members:view',
