@@ -19,6 +19,9 @@ interface Request {
   reason: string
   status: string
   evidence: string
+  created_by: string
+  verified: boolean
+  verified_by: string | null
 }
 interface Detail {
   account: string
@@ -70,7 +73,8 @@ export function BalanceManagementPage() {
   const [reason, setReason] = useState(''),
     [ref, setRef] = useState(''),
     [amount, setAmount] = useState(''),
-    [evidence, setEvidence] = useState('')
+    [evidence, setEvidence] = useState(''),
+    [verificationNote, setVerificationNote] = useState('')
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
   const enabled = role === 'SUPER_ADMIN' && !!user
@@ -104,7 +108,22 @@ export function BalanceManagementPage() {
     setRef('')
     setEvidence('')
     setAmount('')
+    setVerificationNote('')
     setNotice('')
+  }
+  async function verifyReceipt(request: Request) {
+    if (busy || !enabled || !d || request.created_by === user?.id || verificationNote.trim().length < 10) return
+    if (!window.confirm('Confirm that you independently checked the external bank or settlement source and matched this receipt to the request?')) return
+    setBusy(true); setNotice('')
+    try {
+      const receipt = await read<string>('verify_funding_receipt', { p_account: id, p_request: request.id, p_verification_note: verificationNote.trim() })
+      if (!receipt) throw new Error('Verification receipt unavailable')
+      setVerificationNote('')
+      setNotice('Independent settlement verification recorded. The request still requires a separate approval decision.')
+      await Promise.all([detail.mutate(), queue.mutate()])
+    } catch {
+      setNotice('Settlement verification was not confirmed. Check the evidence against the external source and review the audit history before retrying.')
+    } finally { setBusy(false) }
   }
   async function act(action: string, request?: string) {
     if (busy || !enabled || !d || !reason.trim()) return
@@ -412,17 +431,27 @@ export function BalanceManagementPage() {
                       <p>
                         Evidence: {r.evidence} · {r.reason}
                       </p>
+                      {r.status === 'pending' && !r.verified && r.created_by !== user?.id && (
+                        <div className="my-3 space-y-2">
+                          <label className="block text-sm">Independent verification note — identify the external bank/settlement source checked
+                            <input className={input + ' block w-full'} minLength={10} maxLength={1000} value={verificationNote} onChange={e=>setVerificationNote(e.target.value)} placeholder="Source checked and matching details"/>
+                          </label>
+                          <button disabled={busy || verificationNote.trim().length < 10} className="underline" onClick={()=>void verifyReceipt(r)}>Record independent settlement verification</button>
+                        </div>
+                      )}
+                      {r.verified && <p className="text-emerald-300">Settlement independently verified. Verifier: {r.verified_by}</p>}
+                      {r.status === 'pending' && r.created_by === user?.id && <p className="text-amber-300">You submitted this request. Another Super Admin must verify and decide it.</p>}
                       {r.status === 'pending' && (
                         <div className="flex gap-4">
                           {['approve', 'reject'].map((a) => (
                             <button
                               key={a}
-                              disabled={busy || !reason.trim()}
+                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && !r.verified)}
                               className="underline"
                               onClick={() => void act(a, r.id)}
                             >
                               {a === 'approve'
-                                ? 'Approve verified credit'
+                                ? (r.verified ? 'Approve verified credit' : 'Awaiting independent verification')
                                 : 'Reject request'}
                             </button>
                           ))}

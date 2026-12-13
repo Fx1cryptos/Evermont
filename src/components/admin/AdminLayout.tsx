@@ -41,8 +41,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     ...(role==='SUPER_ADMIN' ? [
       {label:'Member directory',path:'/admin/members',icon:UserRound},
       {label:'Institution accounts',path:'/admin/accounts',icon:Wallet},
-      ...(import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? [{label:'Balance management',path:'/admin/balance-management',icon:Wallet},
-      {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign}] : []),
+      {label:'Open member account',path:'/admin/accounts/open',icon:UserRound},
+      {label:'Balance management',path:'/admin/balance-management',icon:Wallet},
+      {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign},
       {label:'Financial operations',path:'/admin/transactions',icon:Activity},
       {label:'Service requests',path:'/admin/requests',icon:ClipboardList},
       {label:'Administrative audit',path:'/admin/audit-logs',icon:Archive},

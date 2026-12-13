@@ -1,12 +1,14 @@
-import { Link } from 'react-router-dom'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { adminAuthService } from '@/services/adminAuthService'
 import { AdminLayout } from '@/components/admin/AdminLayout'
+import { useAdminAuth } from '@/contexts/AdminAuthContext'
+import { Link } from 'react-router-dom'
 import React from 'react'
 import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
 import { invalidateRouteAttempts } from '@/lib/authAttempt'
 import { useAuth } from '@/contexts/AuthContext'
 import { BalanceManagementPage } from '@/pages/admin/BalanceManagementPage'
+import { AccountOpeningPage } from '@/pages/admin/AccountOpeningPage'
 import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
@@ -120,7 +122,8 @@ export const AppRoutes: React.FC = () => (
     <Route path="/admin" element={<Navigate to={ROUTES.ADMIN_DASHBOARD} replace />} />
     <Route path={ROUTES.ADMIN_DASHBOARD} element={<Admin title="Admin Dashboard"><AdminDashboardPage /></Admin>} />
     <Route path="/admin/members/:id" element={<Admin title="Member Detail"><MemberDetailPage /></Admin>} />
-    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
+    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management"><BalanceManagementPage /></Admin>} />)}
+    <Route path="/admin/accounts/open" element={<Admin title="Open Member Account"><AccountOpeningPage /></Admin>} />
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
