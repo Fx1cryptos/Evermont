@@ -16,14 +16,12 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react'
-import { subscribeToInbox } from '@/lib/supportRealtime'
-import { supabase } from '@/lib/supabase'
 import { complaintCategories } from '../../../shared/supportCategories'
 import { KnowledgeEditor } from './KnowledgeEditor'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
-import { supportRequest } from '@/services/adminSupportRequest'
+import { refreshSupport, supportRequest } from '@/services/adminSupportRequest'
 
 type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
@@ -151,20 +149,12 @@ const InboxWorkspace: React.FC = () => {
           action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
         })})
       }
-      if (active && ids.length) await Promise.all([refreshInbox(), refreshDetail()])
+      if (active && user) await refreshSupport(user.id)
     }
     const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
     send()
     return () => { active = false; clearTimeout(timer) }
-  }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox,refreshDetail])
-
-  useEffect(() => {
-    if (!user) return
-    return subscribeToInbox(supabase, user.id, () => {
-      void refreshInbox().catch(()=>undefined)
-      if(id) void refreshDetail().catch(()=>undefined)
-    })
-  }, [user,id,refreshInbox,refreshDetail])
+  }, [canManageSupport,id,detail,detailError,messageSearch,user])
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
     if (!id || !canManageSupport) return
@@ -202,7 +192,7 @@ const InboxWorkspace: React.FC = () => {
       if (!receipt.message?.id || (!note && receipt.message.id !== replyAttempt.current.key)) throw new Error('Reply not confirmed')
       replyAttempt.current = null
       setReply('')
-      void Promise.all([refreshDetail(), refreshInbox()]).catch(() => undefined)
+      if (user) void refreshSupport(user.id)
     } catch {
       setActionError('Reply not confirmed. Refresh the conversation or retry with the same text.')
     } finally {

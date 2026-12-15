@@ -1,3 +1,4 @@
+import { staffConversation, verifiedRecipient } from './_lib/staffConversation.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
 import { processConversationNotification } from './_lib/notifications.js'
@@ -99,7 +100,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const pageSize = 40
       operation = 'inbox'
       let conversationsQuery = client.from('support_conversations')
-        .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count)')
+        .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body,created_at),unread:support_messages(count)')
         .eq('latest.is_internal',false).order('created_at',{referencedTable:'latest',ascending:false})
         .order('id',{referencedTable:'latest',ascending:false}).limit(1,{referencedTable:'latest'})
         .eq('unread.is_internal',false).eq('unread.sender_role','member').eq('unread.read_by_support',false)
@@ -123,6 +124,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         ...item,
         memberName:names.get(item.user_id) || null,
         unreadCount: unread?.[0]?.count ?? 0,
+        previewAt: latest?.[0]?.created_at ?? null,
         preview: latest?.[0]?.body ?? '',
       })) })
       return
@@ -132,10 +134,48 @@ export default async function handler(request: RequestLike, response: ResponseLi
     if (request.method === 'POST') {
       const body = bodyRecord(request.body)
       const action = getString(body?.action, 20)
-      const conversationId = getString(body?.conversationId, 36)
+      let conversationId = getString(body?.conversationId, 36)
       if (!['notify','handoff','read','assistant'].includes(action || '') && !canManageSupport(user)) {
         response.status(403).json({ error: 'You do not have permission to respond to support tickets.' })
         return
+      }
+      if (action === 'recipient' || action === 'start') {
+        if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
+          response.status(403).json({error:'Administrator access required.'}); return
+        }
+        operation = 'verified recipient lookup'
+        const email = getString(body?.email, 254)?.toLowerCase()
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          response.status(400).json({error:'Enter a complete member email address.'}); return
+        }
+        const recipient = await verifiedRecipient(client,email)
+        if (!recipient) { response.status(404).json({error:'No unique verified member found.'}); return }
+        if (action === 'recipient') { response.status(200).json({recipient}); return }
+        const subject = getString(body?.subject,120)
+        if (recipient.member_id !== body?.memberId || !subject || !getString(body?.message,4000) ||
+            typeof body?.requestId !== 'string' || !UUID_PATTERN.test(body.requestId)) {
+          response.status(400).json({error:'Verify the recipient, subject and message.'}); return
+        }
+        operation = 'start conversation'
+        // Resolve a lost acknowledgement before opening another case, even after closure.
+        const prior = await client.from('support_messages').select('id,conversation_id,body,created_at')
+          .eq('id',body.requestId).eq('sender_id',user.id).eq('sender_role','support').eq('is_internal',false).maybeSingle()
+        if (prior.error) throw prior.error
+        if (prior.data) {
+          const original = await client.from('support_conversations').select('id').eq('id',prior.data.conversation_id)
+            .eq('user_id',recipient.member_id).eq('subject',subject).maybeSingle()
+          if (original.error) throw original.error
+          if (!original.data || prior.data.body !== getString(body.message,4000)) {
+            response.status(409).json({error:'Conflicting message request.'}); return
+          }
+          response.status(200).json({conversationId:original.data.id,message:{id:prior.data.id,created_at:prior.data.created_at}}); return
+        }
+        conversationId = await staffConversation(client,recipient.member_id,subject)
+        // Confirm ownership even after a concurrent insert or a key conflict.
+        const check = await client.from('support_conversations').select('id').eq('id',conversationId)
+          .eq('user_id',recipient.member_id).eq('subject',subject).not('status','in','(resolved,closed)').maybeSingle()
+        if (check.error) throw check.error
+        if (!check.data) { response.status(409).json({error:'Case changed. Refresh before sending.'}); return }
       }
       if (!conversationId || !UUID_PATTERN.test(conversationId)) {
         response.status(400).json({ error: 'A valid ticket ID is required.' })
@@ -201,7 +241,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
 
-      if (action === 'reply' || action === 'note') {
+      if (action === 'reply' || action === 'start' || action === 'note') {
         const message = getString(body?.message, 4000)
         if (!message) {
           response.status(400).json({ error: 'Write a reply of 1–4,000 characters.' })
@@ -233,13 +273,13 @@ export default async function handler(request: RequestLike, response: ResponseLi
             .eq('sender_role','support').eq('is_internal',false).maybeSingle()
           if (prior.error) throw new Error('Could not confirm reply')
           if (prior.data?.body === message) {
-            response.status(200).json({message:{id:prior.data.id,created_at:prior.data.created_at}}); return
+            response.status(200).json({conversationId,message:{id:prior.data.id,created_at:prior.data.created_at}}); return
           }
           response.status(409).json({error:'Reply request conflicts with a previous submission.'}); return
         }
         if (error) throw error
         console.info({event:'support.staff_reply.saved'})
-        response.status(201).json({ message: data })
+        response.status(201).json({ conversationId, message: data })
         return
       }
 

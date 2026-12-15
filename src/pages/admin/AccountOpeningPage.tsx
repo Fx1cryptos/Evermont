@@ -1,3 +1,4 @@
+import { lookupRecipient } from '@/services/adminSupportRequest'
 import { rpcFailure } from '@/lib/rpcFailure'
 import { useState, type FormEvent } from 'react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
@@ -13,6 +14,7 @@ export function AccountOpeningPage() {
   const { user } = useAuth()
   const [term,setTerm] = useState('')
   const [members,setMembers] = useState<Member[]>([])
+  const [lookupOnly,setLookupOnly] = useState(false)
   const [selected,setSelected] = useState<Member | null>(null)
   const [currency,setCurrency] = useState('USD')
   const [busy,setBusy] = useState(false)
@@ -23,9 +25,16 @@ export function AccountOpeningPage() {
   async function searchMembers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!enabled || term.trim().length < 2 || busy) return
-    setBusy(true); setError(''); setCreated(null); setSelected(null); setMembers([])
+    setBusy(true); setError(''); setCreated(null); setSelected(null); setMembers([]); setLookupOnly(false)
     try {
       const { data, error: rpcError } = await supabase.rpc('search_account_opening_members',{p_search:term.trim()})
+      if (rpcError?.code === 'PGRST202') {
+        setLookupOnly(true)
+        if (!term.includes('@')) {setError('Only exact verified email lookup is available.'); return}
+        const recipient = await lookupRecipient(term.trim())
+        setMembers([recipient])
+        return
+      }
       if (rpcError) throw rpcError
       setMembers((data ?? []) as Member[])
       if (!data?.length) setError('No matching member profiles were found.')
@@ -35,7 +44,7 @@ export function AccountOpeningPage() {
   }
 
   async function createAccount() {
-    if (!enabled || !selected || busy) return
+    if (!enabled || lookupOnly || !selected || busy) return
     if (!window.confirm(`Open a new checking account for ${selected.first_name ?? ''} ${selected.last_name ?? ''} (${selected.email})? It will start with a zero balance.`)) return
     setBusy(true); setError(''); setCreated(null)
     try {
@@ -74,7 +83,8 @@ export function AccountOpeningPage() {
             <span className="block text-sm text-slate-300">{member.email}</span>
           </button>)}
         </div>}
-        {selected && <div className="space-y-3 rounded border border-slate-600 p-4">
+        {lookupOnly && selected && <p role="status">Member verified. Account opening is unavailable until the approval service is connected.</p>}
+        {!lookupOnly && selected && <div className="space-y-3 rounded border border-slate-600 p-4">
           <h2 className="font-semibold">Account details</h2>
           <p>{[selected.first_name,selected.last_name].filter(Boolean).join(' ')} · {selected.email}</p>
           <label className="block text-sm">Account type

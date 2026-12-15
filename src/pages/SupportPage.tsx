@@ -1,3 +1,5 @@
+import { memberTopic, subscribeToInbox } from '@/lib/supportRealtime'
+import { supabase } from '@/lib/supabase'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
 import React, { useRef, useState } from 'react'
@@ -39,6 +41,10 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     },
     { refreshInterval: 15000 },
   )
+  const refresh = inbox.mutate
+  React.useEffect(() => user ? subscribeToInbox(supabase, memberTopic(user.id), () => {
+    void refresh().catch(() => undefined)
+  }) : undefined, [user, refresh])
   const rows = inbox.data || []
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {

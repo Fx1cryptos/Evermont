@@ -1,3 +1,4 @@
+import { memberTopic, subscribeToInbox } from '@/lib/supportRealtime'
 import { isHumanComplaint } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -33,21 +34,9 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
-  useEffect(() => {
-    const channel = supabase
-      .channel('thread-' + id)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'conversation_id=eq.' + id },
-        () => {
-          void mutate()
-        },
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [id, mutate])
+  useEffect(() => subscribeToInbox(supabase, memberTopic(owner), () => {
+    void mutate().catch(() => undefined)
+  }), [owner, mutate])
   useEffect(() => {
     if (!data) return
     const unread = data.messages

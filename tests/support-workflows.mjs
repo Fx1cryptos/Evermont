@@ -1348,3 +1348,52 @@ test('pending funding rejects missing summaries and keeps pending separate from 
   assert.match(rpcFailure({code:'42501'}),/Access denied/)
   assert.doesNotMatch(rpcFailure({code:'PRIVATE DETAIL',message:'PRIVATE DETAIL'}),/PRIVATE/)
 })
+
+test('staff initiation rechecks the exact verified recipient, reuses cases and reconciles retries', async () => {
+  const handler = (await load('/api/support.ts')).default
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const email='sample@example.invalid', staff=crypto.randomUUID()
+  let role='ADMIN', confirmed=true, searches=0
+  const cases=[], messages=[]
+  transport=async (url,opt) => {
+    const path=url.pathname,p=url.searchParams
+    if(path.endsWith('/auth/v1/user'))return json({id:staff})
+    if(path.endsWith('/admin_roles'))return json([{role}])
+    if(path.endsWith('/profiles')) {
+      searches++
+      if(p.has('email')) {assert.equal(p.get('email'),'ilike.'+email);return json([{id:member,email}])}
+      assert.equal(p.get('id'),'eq.'+member);return json([{id:member,first_name:'Sample'}])
+    }
+    if(path.endsWith('/admin/users/'+member))return json({id:member,email,email_confirmed_at:confirmed?'2026-01-01':null})
+    if(path.endsWith('/support_conversations')) {
+      if(opt.method==='POST'){cases.push({...JSON.parse(opt.body),status:'open'});return json(null,201)}
+      return json(cases.filter(row=>['id','user_id','subject'].every(k=>!p.has(k)||p.get(k)==='eq.'+row[k])))
+    }
+    if(path.endsWith('/support_messages')) {
+      if(opt.method==='POST'){const row=JSON.parse(opt.body);messages.push(row);return json({id:row.id},201)}
+      return json(messages.filter(row=>p.get('id')==='eq.'+row.id))
+    }
+    throw Error('Unexpected dependency')
+  }
+  const call=async body=>{
+    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
+    await handler({method:'POST',headers:{authorization:'Bearer fixture'},body},res);return res
+  }
+  const lookup={action:'recipient',email}
+  const send={action:'start',email,memberId:member,subject:'Case',message:'Hello',requestId:notice}
+  for(role of ['OPERATIONS','SUPPORT','READ_ONLY','COMPLIANCE']) {
+    assert.equal((await call(lookup)).code,403);assert.equal((await call(send)).code,403)
+  }
+  assert.equal(searches,0)
+  role='ADMIN';assert.equal((await call(lookup)).body.recipient.member_id,member)
+  confirmed=false;assert.equal((await call(send)).code,404)
+  confirmed=true;assert.equal((await call({...send,memberId:staff})).code,400)
+  assert.equal(cases.length,0)
+  assert.equal((await call(send)).code,201)
+  assert.equal((await call(send)).code,200)
+  assert.equal((await call({...send,message:'Different'})).code,409)
+  role='SUPER_ADMIN';assert.equal((await call({...send,requestId:crypto.randomUUID()})).code,201)
+  assert.equal(cases.length,1);assert.equal(cases[0].user_id,member);assert.equal(messages.length,2)
+  assert.equal(messages[0].sender_id,staff);assert.equal(messages[0].conversation_id,cases[0].id)
+  assert.equal(messages[0].is_internal,false);assert.equal(messages[0].read_by_member,false)
+})

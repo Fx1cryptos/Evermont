@@ -45,8 +45,8 @@ test('migration replaces broad staff policy with separate read and reply policie
 test('realtime inserts coalesce into a fresh authorized read and unsubscribe drops pending refreshes',async()=>{
  const {subscribeToInbox}=await import('../src/lib/supportRealtime.ts')
  let onInsert,reads=0,removed=false
- const channel={on(_kind,filter,callback){assert.equal(filter.table,'support_messages');onInsert=callback;return this},subscribe(){return this}}
- const stop=subscribeToInbox({channel:()=>channel,removeChannel:c=>{assert.equal(c,channel);removed=true}},'staff',()=>reads++)
+ const channel={on(_kind,filter,callback){assert.equal(_kind,'broadcast');assert.equal(filter.event,'*');onInsert=callback;return this},subscribe(){return this}}
+ const stop=subscribeToInbox({channel:(topic,options)=>{assert.equal(topic,'staff');assert.equal(options.config.private,true);return channel},removeChannel:c=>{assert.equal(c,channel);removed=true}},'staff',()=>reads++)
  onInsert();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1)
  onInsert();stop();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1);assert.ok(removed)
 })
