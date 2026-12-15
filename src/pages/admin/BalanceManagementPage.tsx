@@ -469,7 +469,7 @@ export function BalanceManagementPage() {
                     </form>
                     <h3 className="font-semibold">Pending funding intents</h3>
                     {pendingIntents.error ? <p role="alert">Pending intents unavailable.</p> : pendingIntents.isLoading ? <p>Loading pending intents…</p> : pendingIntents.data?.length ? pendingIntents.data.map(intent=><article key={intent.id} className="rounded border border-slate-600 p-3">
-                      <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replaceAll('_',' ')}</p>
+                      <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replace(/_/g, ' ')}</p>
                       <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
                       {intent.status==='pending' && <div className="mt-3 space-y-2">
                         <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button>
