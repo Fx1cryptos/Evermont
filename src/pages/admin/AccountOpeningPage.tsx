@@ -1,3 +1,4 @@
+import { rpcFailure } from '@/lib/rpcFailure'
 import { useState, type FormEvent } from 'react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
@@ -22,14 +23,14 @@ export function AccountOpeningPage() {
   async function searchMembers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!enabled || term.trim().length < 2 || busy) return
-    setBusy(true); setError(''); setCreated(null); setSelected(null)
+    setBusy(true); setError(''); setCreated(null); setSelected(null); setMembers([])
     try {
       const { data, error: rpcError } = await supabase.rpc('search_account_opening_members',{p_search:term.trim()})
       if (rpcError) throw rpcError
       setMembers((data ?? []) as Member[])
       if (!data?.length) setError('No matching member profiles were found.')
-    } catch {
-      setError('Member search is unavailable. Confirm the account-opening migration is installed.')
+    } catch (failure) {
+      setError(`Member search unavailable. ${rpcFailure(failure)}`)
     } finally { setBusy(false) }
   }
 
@@ -45,6 +46,8 @@ export function AccountOpeningPage() {
       const result = Array.isArray(data) ? data[0] : data
       if (!result?.account_id || !result?.account_number) throw new Error('Missing account result')
       setCreated(result as CreatedAccount)
+      setSelected(null)
+      setMembers([])
     } catch {
       setError('Account creation was not confirmed. Refresh the member record and audit history before retrying.')
     } finally { setBusy(false) }
@@ -60,13 +63,13 @@ export function AccountOpeningPage() {
       {!enabled ? <p role="alert">Verified ADMIN or Super Admin access required.</p> : <>
         <form onSubmit={searchMembers} className="space-y-3">
           <label className="block text-sm">Find member by name, email, or profile ID
-            <input className="mt-1 w-full rounded border border-slate-500 bg-slate-950 px-3 py-3 text-white" minLength={2} maxLength={180} required value={term} onChange={e=>setTerm(e.target.value)} placeholder="Member name or email"/>
+            <input className="mt-1 w-full rounded border border-slate-500 bg-slate-950 px-3 py-3 text-white" minLength={2} maxLength={180} required disabled={busy} value={term} onChange={e=>{setTerm(e.target.value);setMembers([]);setSelected(null);setCreated(null);setError('')}} placeholder="Member name or email"/>
           </label>
           <button disabled={busy} className="rounded bg-[#0504AA] px-5 py-3 font-semibold disabled:opacity-50">{busy ? 'Working…' : 'Search members'}</button>
         </form>
         {members.length > 0 && <div className="space-y-2">
           <h2 className="font-semibold">Matching members</h2>
-          {members.map(member=><button type="button" key={member.member_id} onClick={()=>{setSelected(member);setCreated(null);setError('')}} className={'block w-full rounded border p-3 text-left '+(selected?.member_id===member.member_id?'border-[#C9A227] bg-slate-800':'border-slate-600')}>
+          {members.map(member=><button type="button" disabled={busy} key={member.member_id} onClick={()=>{setSelected(member);setCreated(null);setError('')}} className={'block w-full rounded border p-3 text-left '+(selected?.member_id===member.member_id?'border-[#C9A227] bg-slate-800':'border-slate-600')}>
             <span className="block font-semibold">{[member.first_name,member.last_name].filter(Boolean).join(' ') || 'Member'}</span>
             <span className="block text-sm text-slate-300">{member.email}</span>
           </button>)}

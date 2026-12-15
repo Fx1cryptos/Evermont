@@ -1,3 +1,4 @@
+import { rpcFailure } from '@/lib/rpcFailure'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { useLocation } from 'react-router-dom'
@@ -68,7 +69,7 @@ async function read<T>(
 ): Promise<T> {
   const { data, error } = await supabase.rpc(name, args)
   if (error)
-    throw new Error('The authorized database operation could not be completed.')
+    throw new Error(rpcFailure(error))
   return data as T
 }
 const input =
@@ -95,6 +96,7 @@ export function BalanceManagementPage() {
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
   const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && !!user
+  const [queueFilter, setQueueFilter] = useState('')
   const [queuePage, setQueuePage] = useState(0)
   const queue = useSWR(
     enabled && path.includes('reconciliation')
@@ -106,11 +108,16 @@ export function BalanceManagementPage() {
           account_id: string
           account_number: string
           reference: string
+          created_at: string
           amount: number
           currency: string
         }[]
       >('pending_balance_reviews', { p_page: queuePage }),
+    { refreshInterval: 30000 },
   )
+  const filteredQueue = queue.data?.filter(row =>
+    [row.account_number, row.reference, row.currency].some(value =>
+      value.toLowerCase().includes(queueFilter.trim().toLowerCase())))
   const members = useSWR(
     enabled && search ? ['balance-search', user?.id, search] : null,
     () => read<Match[]>('balance_review', { p_search: search }),
@@ -258,13 +265,16 @@ export function BalanceManagementPage() {
             {path.includes('reconciliation') && (
               <section>
                 <h2>Pending requests</h2>
+                <label className="my-3 block">Filter this page by account, reference or currency
+                  <input type="search" className={input + ' block w-full'} value={queueFilter} onChange={e => setQueueFilter(e.target.value)} />
+                </label>
                 {queue.error ? (
-                  <p role="alert">Queue unavailable.</p>
+                  <p role="alert">Queue unavailable. {queue.error.message} <button type="button" className="underline" disabled={queue.isValidating} onClick={() => void queue.mutate().catch(() => undefined)}>Retry</button></p>
                 ) : queue.isLoading ? (
                   <p>Loading queue…</p>
-                ) : queue.data?.length ? (
+                ) : filteredQueue?.length ? (
                   <ul>
-                    {queue.data.map((r) => (
+                    {filteredQueue.map((r) => (
                       <li key={r.reference}>
                         <button
                           disabled={busy}
@@ -276,13 +286,13 @@ export function BalanceManagementPage() {
                           }}
                         >
                           {r.account_number} · {r.reference} · {r.amount}{' '}
-                          {r.currency}
+                          {r.currency} · Pending · <time dateTime={r.created_at}>{new Date(r.created_at).toLocaleString()}</time>
                         </button>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p>No pending requests on this page.</p>
+                  <p>{queue.data?.length ? 'No matching requests on this page.' : 'No pending requests on this page.'}</p>
                 )}
                 <div className="flex gap-4">
                   <button
@@ -330,7 +340,7 @@ export function BalanceManagementPage() {
               </button>
             </form>
             {members.error ? (
-              <p role="alert">Account search unavailable.</p>
+              <p role="alert">Account search unavailable. {members.error.message} <button type="button" className="underline" disabled={members.isValidating} onClick={() => void members.mutate().catch(() => undefined)}>Retry</button></p>
             ) : members.isLoading ? (
               <p>Searching…</p>
             ) : (
@@ -356,7 +366,7 @@ export function BalanceManagementPage() {
               )
             )}
             {detail.error ? (
-              <p role="alert">Account review unavailable.</p>
+              <p role="alert">Account review unavailable. {detail.error.message} <button type="button" className="underline" disabled={detail.isValidating} onClick={() => void detail.mutate().catch(() => undefined)}>Retry</button></p>
             ) : detail.isLoading ? (
               <p>Loading account…</p>
             ) : (
@@ -468,7 +478,7 @@ export function BalanceManagementPage() {
                       <button className="rounded bg-[#C9A227] px-4 py-2 font-semibold text-slate-950 sm:col-span-2" disabled={busy || !pendingAmount || !pendingReason.trim()}>Record as PENDING — do not post</button>
                     </form>
                     <h3 className="font-semibold">Pending funding intents</h3>
-                    {pendingIntents.error ? <p role="alert">Pending intents unavailable.</p> : pendingIntents.isLoading ? <p>Loading pending intents…</p> : pendingIntents.data?.length ? pendingIntents.data.map(intent=><article key={intent.id} className="rounded border border-slate-600 p-3">
+                    {pendingIntents.error ? <p role="alert">Pending intents unavailable. {pendingIntents.error.message} <button type="button" className="underline" disabled={pendingIntents.isValidating} onClick={() => void pendingIntents.mutate().catch(() => undefined)}>Retry</button></p> : pendingIntents.isLoading ? <p>Loading pending intents…</p> : pendingIntents.data?.length ? pendingIntents.data.map(intent=><article key={intent.id} className="rounded border border-slate-600 p-3">
                       <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replace(/_/g, ' ')}</p>
                       <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
                       {intent.status==='pending' && <div className="mt-3 space-y-2">

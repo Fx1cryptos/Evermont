@@ -1281,3 +1281,70 @@ test('disabled aggregates use exact, single-response totals and reject incomplet
   total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
   code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
 })
+
+test('base support schema: inbox and member previews, equal-time history and handoff availability', async () => {
+  const { default: handler } = await load('/api/support.ts')
+  const { supportService } = await load('/src/services/supportService.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const rows = Array.from({length:201}, (_,i) => ({id:`11111111-1111-4111-8111-${String(i).padStart(12,'0')}`,created_at:'2026-12-15T01:00:00.000001+00:00',conversation_id:ticket}))
+  const conversation = {id:ticket,user_id:member,status:'open',subject:'Test'}
+  let denied = false
+  transport = async (url,opt) => {
+    const p = url.searchParams, path = url.pathname
+    if (path.endsWith('/auth/v1/user')) return json({id:'staff'})
+    if (path.endsWith('/admin_roles')) return json([{role:'SUPPORT'}])
+    if (path.includes('/auth/v1/admin/users/')) return json({id:member})
+    if (/turn_number|human_requested|assistant_resumed/.test(url.search)) return json({code:'42703',message:'missing column'},400)
+    if (path.endsWith('/support_conversations')) {
+      if (denied) return json({code:'42501',message:'PRIVATE DETAIL'},403)
+      if (p.has('latest.order')) assert.equal(p.get('latest.order'),'created_at.desc,id.desc')
+      if (p.has('user_id')) {
+        assert.equal(p.get('user_id'),'eq.'+member)
+        if (!p.has('id')) assert.equal(p.get('support_messages.order'),'created_at.desc,id.desc')
+      }
+      return json([conversation])
+    }
+    if (path.endsWith('/support_messages')) {
+      if (opt.method==='HEAD') return new Response(null,{headers:{'content-range':'0-0/3'}})
+      assert.equal(p.get('order'),'created_at.asc,id.asc')
+      assert.equal(p.get('conversation_id'),'eq.'+ticket)
+      if (!p.get('select').includes('sender_id')) assert.equal(p.get('is_internal'),'eq.false')
+      const offset = Number(p.get('offset'))
+      return json(rows.slice(offset,offset+Number(p.get('limit'))))
+    }
+    return json([])
+  }
+  async function get(query) {
+    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
+    await handler({method:'GET',query,headers:{authorization:'Bearer fixture'}},res)
+    return res
+  }
+  assert.equal((await get({})).code,200)
+  assert.deepEqual((await get({summary:'unread'})).body,{unread:3,waiting:null})
+  assert.equal((await supportService.listConversations(member)).data[0].id,ticket)
+  assert.deepEqual((await supportService.listMessages(member,ticket)).data,rows)
+  assert.deepEqual((await get({id:ticket})).body.messages,rows)
+  denied = true
+  const result = await get({})
+  assert.equal(result.code,500)
+  assert.doesNotMatch(JSON.stringify(result.body),/PRIVATE DETAIL/)
+  assert.match(result.body.error,/42501/)
+})
+
+test('pending funding rejects missing summaries and keeps pending separate from available', async () => {
+  const {pendingFundingService} = await load('/src/services/pendingFundingService.ts')
+  const {rpcFailure} = await load('/src/lib/rpcFailure.ts')
+  const row = {account_id:ticket,available_balance:12,pending_balance:50,total_display_balance:62}
+  for (const response of [json({code:'PGRST202',message:'PRIVATE DETAIL'},404),json(null),json([row])]) {
+    transport = async url => {
+      assert.equal(url.pathname,'/rest/v1/rpc/member_pending_funding_summary')
+      return response
+    }
+    if (response.ok && (await response.clone().json()) !== null) {
+      assert.deepEqual(await pendingFundingService.getMemberSummary(),[row])
+    } else await assert.rejects(pendingFundingService.getMemberSummary(),/information is unavailable/)
+  }
+  assert.match(rpcFailure({code:'PGRST202'}),/signature/)
+  assert.match(rpcFailure({code:'42501'}),/Access denied/)
+  assert.doesNotMatch(rpcFailure({code:'PRIVATE DETAIL',message:'PRIVATE DETAIL'}),/PRIVATE/)
+})

@@ -83,7 +83,6 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     .select('id,body,sender_role')
     .eq('conversation_id', ticket)
     .eq('is_internal', false)
-    .order('turn_number', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(5)

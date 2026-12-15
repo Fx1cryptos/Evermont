@@ -21,6 +21,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
     response.status(401).json({ error: 'Sign in to continue.' })
     return
   }
+  let operation = 'authentication'
   let client
   try {
     client = getSupabaseAdmin()
@@ -35,14 +36,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
         response.status(403).json({ error: 'You do not have permission to view support tickets.' })
         return
       }
+      operation = 'unread count'
       if (getQueryString(request, 'summary') === 'unread') {
         const { count, error } = await client.from('support_messages').select('id',{count:'exact',head:true})
           .eq('sender_role','member').eq('read_by_support',false).eq('is_internal',false)
-        if (error || count === null) throw new Error('Unread count unavailable')
+        if (error || count === null) throw error ?? new Error('Unread count unavailable')
         const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
           .eq('human_requested',true).eq('status','pending_support').is('assigned_to',null)
-        if (handoffs.error || handoffs.count === null) throw new Error('Handoff count unavailable')
-        response.status(200).json({ unread: count, waiting: handoffs.count })
+        response.status(200).json({ unread: count, waiting: handoffs.error ? null : handoffs.count })
         return
       }
       const id = getQueryString(request, 'id')
@@ -51,23 +52,26 @@ export default async function handler(request: RequestLike, response: ResponseLi
           response.status(400).json({ error: 'Invalid ticket ID.' })
           return
         }
+        operation = 'ticket lookup'
         const { data: conversation, error } = await client.from('support_conversations')
           .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at')
           .eq('id', id)
           .maybeSingle()
-        if (error || !conversation) {
+        if (error) throw error
+        if (!conversation) {
           response.status(404).json({ error: 'Support ticket not found.' })
           return
         }
         const { data: memberData } = await client.auth.admin.getUserById(conversation.user_id)
+        operation = 'message history'
         const messages = []
         for (let offset = 0; ; offset += 200) {
           let query = client.from('support_messages')
             .select('id,conversation_id,sender_id,sender_role,body,is_internal,read_by_member,read_by_support,created_at')
-            .eq('conversation_id', id).order('turn_number',{ascending:true,nullsFirst:true}).order('created_at').order('id').range(offset, offset + 199)
+            .eq('conversation_id', id).order('created_at').order('id').range(offset, offset + 199)
           if (!canManageSupport(user)) query = query.eq('is_internal',false)
           const {data:page,error:loadError} = await query
-          if (loadError) throw new Error('Unable to load ticket messages')
+          if (loadError) throw loadError
           messages.push(...(page || []))
           if (!page || page.length < 200) break
         }
@@ -93,9 +97,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const query = getQueryString(request, 'q')?.toLocaleLowerCase() ?? ''
       const page = Math.max(0, Math.min(100000, Number.parseInt(getQueryString(request,'page') || '0',10) || 0))
       const pageSize = 40
+      operation = 'inbox'
       let conversationsQuery = client.from('support_conversations')
         .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count)')
-        .eq('latest.is_internal',false).order('turn_number',{referencedTable:'latest',ascending:false,nullsFirst:false}).order('created_at',{referencedTable:'latest',ascending:false})
+        .eq('latest.is_internal',false).order('created_at',{referencedTable:'latest',ascending:false})
         .order('id',{referencedTable:'latest',ascending:false}).limit(1,{referencedTable:'latest'})
         .eq('unread.is_internal',false).eq('unread.sender_role','member').eq('unread.read_by_support',false)
         .order('last_message_at', { ascending: false })
@@ -109,7 +114,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         else { response.status(200).json({conversations:[],hasMore:false}); return }
       }
       const { data: conversations, error } = await conversationsQuery
-      if (error) throw new Error('Unable to load support tickets')
+      if (error) throw error
       const filtered = (conversations || []).slice(0,pageSize)
       const owners = [...new Set(filtered.map(row=>row.user_id))]
       const profiles = owners.length ? await client.from('profiles').select('id,first_name,last_name').in('id',owners) : {data:[]}
@@ -123,6 +128,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       return
     }
 
+    operation = 'ticket update'
     if (request.method === 'POST') {
       const body = bodyRecord(request.body)
       const action = getString(body?.action, 20)
@@ -139,7 +145,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
         .select('id,user_id')
         .eq('id', conversationId)
         .maybeSingle()
-      if (ticketError || !conversation) {
+      if (ticketError) throw ticketError
+      if (!conversation) {
         response.status(404).json({ error: 'Support ticket not found.' })
         return
       }
@@ -209,6 +216,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         if (typeof requestId !== 'string' || !UUID_PATTERN.test(requestId)) {
           response.status(400).json({error:'A reply request ID is required.'}); return
         }
+        operation = 'staff reply'
         const { data, error } = await client.from('support_messages').insert({
           id: requestId,
           conversation_id: conversationId,
@@ -229,7 +237,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           }
           response.status(409).json({error:'Reply request conflicts with a previous submission.'}); return
         }
-        if (error) throw new Error('Unable to save the support reply')
+        if (error) throw error
         console.info({event:'support.staff_reply.saved'})
         response.status(201).json({ message: data })
         return
@@ -312,8 +320,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
 
     response.setHeader('Allow', 'GET, POST, PATCH, OPTIONS')
     response.status(405).json({ error: 'Method not allowed.' })
-  } catch {
-    console.error({event:'support.request.failed',method:request.method})
-    response.status(500).json({ error: 'The support service could not complete this request.' })
+  } catch (error) {
+    // Never log PostgREST details: they can contain message text or member data.
+    const code = error && typeof error === 'object' && 'code' in error &&
+      typeof error.code === 'string' && /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error.code)
+      ? error.code : undefined
+    console.error({event:'support.request.failed', method:request.method, operation, code, status:500})
+    const diagnostic = request.method === 'GET' && operation !== 'authentication' && code
+      ? ` Support ${operation} (${code}).` : ''
+    response.status(500).json({ error: 'The support service could not complete this request.' + diagnostic })
   }
 }

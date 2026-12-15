@@ -184,8 +184,8 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
-      {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable. The available balance shown above remains based only on recorded account balances.</p>}
-      {pendingFunding.data && <section className="private-surface space-y-3 p-5">
+      {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable. Available balances use only recorded account balances. <button type="button" className="underline" disabled={pendingFunding.isValidating} onClick={() => void pendingFunding.mutate().catch(() => undefined)}>Retry pending funding</button></p>}
+      {!pendingFunding.error && pendingFunding.data && <section className="private-surface space-y-3 p-5">
         <div><p className="private-overline">Balance breakdown</p><h2 className="private-heading">Available and pending funds</h2><p className="text-sm text-slate-600">Pending amounts are informational only and are not available to withdraw, transfer, or use toward activation fees.</p></div>
         {pendingAccountTotals.map(([currency, totals])=><div key={currency} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-3">
           <div><p className="text-xs text-slate-500">Available · settled</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(totals.available),currency)}</p></div>
