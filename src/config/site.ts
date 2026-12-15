@@ -1,5 +1,8 @@
 /** Single source of truth for brand + domain. Rename the brand here. */
 export const SITE_NAME = 'Evermont Credit Union'
+export const PUBLIC_SITE_NAME = 'Evermont'
+export const PUBLIC_SITE_TAGLINE = 'A considered approach to private wealth.'
+export const PUBLIC_SITE_TAGLINE_SECOND = 'Clear information. Thoughtful consideration.'
 /** Short form for tight spaces such as logo text. */
 export const SITE_SHORT_NAME = 'Evermont'
 /** How the credit union is positioned. Not a claim of a banking charter. */
@@ -19,26 +22,26 @@ export interface PublicRoute { path: string; title: string; description: string 
 
 /** Public, indexable routes. Used by the router, the prerenderer and the sitemap. */
 export const PUBLIC_ROUTES: PublicRoute[] = [
-  { path: '/', title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: `${SITE_NAME} is a private-wealth and digital banking prototype: checking, savings, lending and planning education presented with clarity and care.` },
-  { path: '/membership', title: `Membership & Eligibility | ${SITE_NAME}`, description: 'Explore eligibility, invitations and private wealth membership inquiries at EVERMONT Credit Union.' },
-  { path: '/about', title: `About ${SITE_NAME}`, description: `Learn about ${SITE_NAME}, our approach to private wealth, and the principles behind this digital banking prototype.` },
-  { path: '/contact', title: `Contact ${SITE_NAME}`, description: `Reach the ${SITE_NAME} team by email for general questions, member portal help, and feedback.` },
-  { path: '/security', title: `Security at ${SITE_NAME}`, description: `How ${SITE_NAME} approaches account security, authentication, privacy and fraud awareness.` },
-  { path: '/privacy', title: `Privacy Policy | ${SITE_NAME}`, description: `How ${SITE_NAME} collects, uses and protects information in this demonstration prototype.` },
-  { path: '/terms', title: `Terms of Use | ${SITE_NAME}`, description: `Terms governing use of the ${SITE_NAME} website and member portal prototype.` },
-  { path: '/disclosures', title: `Disclosures | ${SITE_NAME}`, description: `Important disclosures: ${SITE_NAME} is a prototype, not a chartered bank, and not FDIC or NCUA insured.` },
-  { path: '/accessibility', title: `Accessibility | ${SITE_NAME}`, description: `${SITE_NAME}'s commitment to an accessible experience for every visitor.` },
-  { path: '/loans', title: `Loans | ${SITE_NAME}`, description: `Explore personal loans, auto loans and credit card education from ${SITE_NAME}.` },
-  { path: '/loans/personal', title: `Personal Loans | ${SITE_NAME}`, description: `Personal loan education: how personal lending works and what to prepare before applying.` },
-  { path: '/loans/auto', title: `Auto Loans | ${SITE_NAME}`, description: `Auto loan education: budgeting, terms and what to gather before financing a vehicle.` },
-  { path: '/credit-cards', title: `Credit Cards | ${SITE_NAME}`, description: `Credit card education: responsible use, statements, and how card benefits typically work.` },
-  { path: '/retirement', title: `Retirement & 401(k) | ${SITE_NAME}`, description: `Retirement planning education, including 401(k) fundamentals and long-term saving habits.` },
-  { path: '/services/checking', title: `Checking | ${SITE_NAME}`, description: 'Everyday checking education and secure digital access.' },
-  { path: '/services/savings', title: `Savings | ${SITE_NAME}`, description: 'Goal-based savings education and member-first guidance.' },
-  { path: '/services/loans', title: `Lending | ${SITE_NAME}`, description: 'A lending conversation built around you.' },
-  { path: '/services/wealth', title: `Private Wealth | ${SITE_NAME}`, description: 'Long-term planning and wealth-preservation education.' },
-  { path: '/services/investments', title: `Investments | ${SITE_NAME}`, description: 'Investment and retirement education for your next chapter.' },
-  { path: '/services/digital-assets', title: `Digital Assets | ${SITE_NAME}`, description: 'Digital-asset education covering volatility, custody and risk.' },
+  { path: '/', title: `${PUBLIC_SITE_NAME} | ${PUBLIC_SITE_TAGLINE}`, description: `${PUBLIC_SITE_NAME} offers educational information about banking, lending, wealth planning and digital assets.` },
+  { path: '/membership', title: `Membership & Eligibility | ${PUBLIC_SITE_NAME}`, description: `Explore membership eligibility and inquiry information for ${PUBLIC_SITE_NAME}.` },
+  { path: '/about', title: `About ${PUBLIC_SITE_NAME}`, description: `Learn about ${PUBLIC_SITE_NAME} and the principles behind this financial education prototype.` },
+  { path: '/contact', title: `Contact ${PUBLIC_SITE_NAME}`, description: `Reach the ${PUBLIC_SITE_NAME} team for general questions, member portal help, and feedback.` },
+  { path: '/security', title: `Security at ${PUBLIC_SITE_NAME}`, description: `Read about account security, authentication, privacy and fraud awareness.` },
+  { path: '/privacy', title: `Privacy Policy | ${PUBLIC_SITE_NAME}`, description: `How information is handled in this demonstration prototype.` },
+  { path: '/terms', title: `Terms of Use | ${PUBLIC_SITE_NAME}`, description: `Terms governing use of the ${PUBLIC_SITE_NAME} website and member portal prototype.` },
+  { path: '/disclosures', title: `Disclosures | ${PUBLIC_SITE_NAME}`, description: `Important disclosures: this is a prototype, not a chartered bank, and not FDIC or NCUA insured.` },
+  { path: '/accessibility', title: `Accessibility | ${PUBLIC_SITE_NAME}`, description: `Accessibility information and feedback for ${PUBLIC_SITE_NAME}.` },
+  { path: '/loans', title: `Loans | ${PUBLIC_SITE_NAME}`, description: `Educational information about personal loans, auto loans and credit cards.` },
+  { path: '/loans/personal', title: `Personal Loans | ${PUBLIC_SITE_NAME}`, description: `Personal loan education: how personal lending works and what to prepare before applying.` },
+  { path: '/loans/auto', title: `Auto Loans | ${PUBLIC_SITE_NAME}`, description: `Auto loan education: budgeting, terms and what to gather before financing a vehicle.` },
+  { path: '/credit-cards', title: `Credit Cards | ${PUBLIC_SITE_NAME}`, description: `Credit card education: responsible use, statements, and how card benefits typically work.` },
+  { path: '/retirement', title: `Retirement & 401(k) | ${PUBLIC_SITE_NAME}`, description: `Retirement planning education, including 401(k) fundamentals and long-term saving habits.` },
+  { path: '/services/checking', title: `Checking | ${PUBLIC_SITE_NAME}`, description: 'Everyday checking education and secure digital access.' },
+  { path: '/services/savings', title: `Savings | ${PUBLIC_SITE_NAME}`, description: 'Goal-based savings education and member-first guidance.' },
+  { path: '/services/loans', title: `Lending | ${PUBLIC_SITE_NAME}`, description: 'Learn about lending terms and responsible borrowing.' },
+  { path: '/services/wealth', title: `Private Wealth | ${PUBLIC_SITE_NAME}`, description: 'Long-term planning and wealth-preservation education.' },
+  { path: '/services/investments', title: `Investments | ${PUBLIC_SITE_NAME}`, description: 'Investment and retirement education for your next chapter.' },
+  { path: '/services/digital-assets', title: `Digital Assets | ${PUBLIC_SITE_NAME}`, description: 'Digital-asset education covering volatility, custody and risk.' },
 ]
 
 export const routeMeta = (path: string) => PUBLIC_ROUTES.find(r => r.path === path)
