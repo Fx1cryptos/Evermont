@@ -1,7 +1,7 @@
 import { rpcFailure } from '@/lib/rpcFailure'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -417,7 +417,7 @@ export function BalanceManagementPage() {
                             'Status',
                             'Debit',
                             'Credit',
-                            'Running balance',
+                            'Running balance', 'Review',
                           ].map((c) => (
                             <th key={c} className="p-2">
                               {c}
@@ -445,6 +445,8 @@ export function BalanceManagementPage() {
                                 {v ?? '—'}
                               </td>
                             ))}
+                            <td className="p-2">{enabled && r.classification==='Recorded ledger' && r.status==='completed' && !r.ref?.startsWith('reversal:') &&
+                              <Link className="underline" to="/admin/authorizations" state={{ledgerId:r.id}}>Request reversal</Link>}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -572,12 +574,12 @@ export function BalanceManagementPage() {
                           {['approve', 'reject'].map((a) => (
                             <button
                               key={a}
-                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && !r.verified)}
+                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && (!r.verified || r.verified_by === user?.id))}
                               className="underline"
                               onClick={() => void act(a, r.id)}
                             >
                               {a === 'approve'
-                                ? (r.verified ? 'Approve verified credit' : 'Awaiting independent verification')
+                                ? (r.verified_by === user?.id ? 'Another approver required' : r.verified ? 'Approve verified credit' : 'Awaiting independent verification')
                                 : 'Reject request'}
                             </button>
                           ))}

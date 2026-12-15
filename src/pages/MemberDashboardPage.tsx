@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase'
 import { recordedBalances } from '@/utils/accountSummary'
 import { IllustrativeFigure } from '@/components/member/IllustrativeFigure'
 import { activityDate, activityDescription, activityMoney } from '@/utils/activityPresentation'
@@ -115,6 +116,11 @@ export const MemberDashboardPage: React.FC = () => {
   const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
   const balances = useMemo(() => recordedBalances(accounts), [accounts])
+  const gift = useSWR(user ? ['welcome-gift', user.id] : null, async () => {
+    const { data, error } = await supabase.rpc('my_welcome_gift').maybeSingle<{ approved_at: string }>()
+    if (error) throw error
+    return data
+  }, { shouldRetryOnError: false })
   const pendingFunding = useSWR(user ? ['member-pending-funding', user.id, historyAttempt] : null, () => pendingFundingService.getMemberSummary())
   const pendingAccountTotals = useMemo(() => {
     const unique = [...new Map((pendingFunding.data ?? []).map(row => [row.account_id, row])).values()]
@@ -184,6 +190,10 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
+      {gift.data && !gift.error && <section className="private-surface space-y-2 p-5">
+        <h2 className="font-semibold text-[#07142D]">Welcome Membership Gift · $1,000 USD</h2>
+        <p>Approved {activityDate(gift.data.approved_at)} · Non-withdrawable membership benefit. Excluded from available cash and pending funds.</p>
+      </section>}
       {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable. Available balances use only recorded account balances. <button type="button" className="underline" disabled={pendingFunding.isValidating} onClick={() => void pendingFunding.mutate().catch(() => undefined)}>Retry pending funding</button></p>}
       {!pendingFunding.error && pendingFunding.data && <section className="private-surface space-y-3 p-5">
         <div><p className="private-overline">Balance breakdown</p><h2 className="private-heading">Available and pending funds</h2><p className="text-sm text-slate-600">Pending amounts are informational only and are not available to withdraw, transfer, or use toward activation fees.</p></div>

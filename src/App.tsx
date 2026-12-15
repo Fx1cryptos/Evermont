@@ -6,6 +6,7 @@ import React from 'react'
 import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
 import { invalidateRouteAttempts } from '@/lib/authAttempt'
 import { useAuth } from '@/contexts/AuthContext'
+import { AuthorizationCenter } from '@/pages/admin/AuthorizationCenter'
 import { BalanceManagementPage } from '@/pages/admin/BalanceManagementPage'
 import { AccountOpeningPage } from '@/pages/admin/AccountOpeningPage'
 import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
@@ -72,6 +73,7 @@ function AdminSection({section}:{section:string}) {
   const { role } = useAdminAuth()
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
+    {section==='roles' && role==='SUPER_ADMIN' && <Link className="underline" to="/admin/authorizations" state={{manageRoles:true}}>Manage staff role assignments</Link>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
   if ((role==='SUPER_ADMIN' || role==='ADMIN') && reports[section]) return <OperationsReport view={reports[section]} />
@@ -119,6 +121,7 @@ export const AppRoutes: React.FC = () => (
     <Route path={ROUTES.SUPPORT} element={<Private title="Help & Support"><SupportPage /></Private>} />
 
     <Route path="/admin" element={<Navigate to={ROUTES.ADMIN_DASHBOARD} replace />} />
+    <Route path="/admin/authorizations" element={<Admin title="Authorization Center"><AuthorizationCenter /></Admin>} />
     <Route path={ROUTES.ADMIN_DASHBOARD} element={<Admin title="Admin Dashboard"><AdminDashboardPage /></Admin>} />
     <Route path="/admin/members/:id" element={<Admin title="Member Detail"><MemberDetailPage /></Admin>} />
     {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management"><BalanceManagementPage /></Admin>} />)}

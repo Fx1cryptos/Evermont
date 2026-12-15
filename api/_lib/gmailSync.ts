@@ -111,7 +111,7 @@ export async function findVerifiedMember(client: SupabaseClient, email: string):
 
   const { data, error: authError } = await client.auth.admin.getUserById(profile.id)
   const authUser = data.user
-  if (authError || !authUser?.email || authUser.email.trim().toLowerCase() !== email || !authUser.email_confirmed_at) {
+  if (authError || authUser?.id !== profile.id || !authUser?.email || authUser.email.trim().toLowerCase() !== email || !authUser.email_confirmed_at) {
     return null
   }
   return authUser.id

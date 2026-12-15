@@ -21,6 +21,10 @@ export function AdminDashboardPage(){
   const {data,error,isLoading,mutate} = useSWR(enabled && user ? ['command-overview',user.id] : null, adminDashboardService.getMetrics,{refreshInterval:60000})
   return <AdminLayout><div className="mx-auto max-w-7xl space-y-6">
     <header className="rounded-2xl bg-[#07142D] p-6 text-white sm:p-9"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#C9A227]"><ShieldCheck size={18}/>{SITE_POSITIONING}</div><h1 className="mt-4 text-3xl font-bold">Administration command center</h1><p className="mt-2">{SITE_TAGLINE}</p><p className="text-sm text-slate-300">{SITE_TAGLINE_SECOND}</p></header>
+    {role && ['SUPER_ADMIN','ADMIN','OPERATIONS'].includes(role) &&
+      <Link to="/admin/authorizations" className="flex items-center justify-between rounded-xl border bg-white p-5 text-[#0504AA]">
+        <span><strong>Authorization Center</strong><span className="block text-sm text-slate-600">Membership gifts, eligibility policies, reversals and decision history</span></span><ArrowUpRight />
+      </Link>}
     {enabled ? <>
     <div className="flex items-center justify-between"><h2 className="text-xl font-bold">Institutional overview</h2><button className="rounded-lg border bg-white px-3 py-2 text-sm" onClick={()=>void mutate()}>Refresh</button></div>
     {error && <p role="alert">The overview could not be loaded. Refresh to retry.</p>}

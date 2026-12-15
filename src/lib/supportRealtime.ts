@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /** Broadcast payloads never supply message content or counts. Re-read with current permissions. */
-export function subscribeToInbox(client: SupabaseClient, topic: string | undefined, refresh: () => void) {
+export function subscribeToInbox(client: SupabaseClient, topic: string | undefined, refresh: () => void, connected?: (value:boolean) => void) {
+  connected?.(false)
   if (!topic?.trim()) return () => {}
   let active = true
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -11,7 +12,11 @@ export function subscribeToInbox(client: SupabaseClient, topic: string | undefin
   }
   const channel = client.channel(topic.trim(), {config:{private:true}})
     .on('broadcast', {event:'*'}, invalidate)
-    .subscribe(status => { if (status === 'SUBSCRIBED') invalidate() })
+    .subscribe(status => {
+      if (!active) return
+      connected?.(status === 'SUBSCRIBED')
+      if (status === 'SUBSCRIBED') invalidate()
+    })
   return () => {
     active = false
     clearTimeout(timer)

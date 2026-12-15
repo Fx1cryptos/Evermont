@@ -1,3 +1,4 @@
+import { SupportCaseStage } from '@/components/SupportCaseStage'
 import { memberTopic, subscribeToInbox } from '@/lib/supportRealtime'
 import { isHumanComplaint } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -34,9 +35,10 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
+  const [connected,setConnected] = useState(false)
   useEffect(() => subscribeToInbox(supabase, memberTopic(owner), () => {
     void mutate().catch(() => undefined)
-  }), [owner, mutate])
+  }, setConnected), [owner, mutate])
   useEffect(() => {
     if (!data) return
     const unread = data.messages
@@ -102,7 +104,9 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         <header className="flex flex-wrap items-center justify-between gap-4 bg-[#07142D] p-5 text-white">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
-            <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
+        <p className="text-xs" role="status">{connected ? 'Private channel connected' : 'Live updates unavailable · Refreshing periodically'}</p>
+            <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id}</p>}
+            {data && <SupportCaseStage id={id} status={data.conversation.status} />}
           </div>
           {data && <p className="text-sm">{closed ? 'Conversation closed' : assistantMode ? 'EVERMONT AI Support' : 'EVERMONT Support'}</p>}
           {assistantMode && (

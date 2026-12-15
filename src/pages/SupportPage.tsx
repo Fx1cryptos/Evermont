@@ -42,9 +42,10 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     { refreshInterval: 15000 },
   )
   const refresh = inbox.mutate
+  const [connected,setConnected] = useState(false)
   React.useEffect(() => user ? subscribeToInbox(supabase, memberTopic(user.id), () => {
     void refresh().catch(() => undefined)
-  }) : undefined, [user, refresh])
+  }, setConnected) : undefined, [user, refresh])
   const rows = inbox.data || []
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {
@@ -75,6 +76,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           <strong className="mb-2 block text-2xl font-semibold text-white">Your private inbox</strong>Ask a
           question, follow a request, or reach your member support team.
         </p>
+        <p className="text-xs" role="status">{connected ? "Private channel connected" : "Live updates unavailable · Refreshing periodically"}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={creating} aria-pressed={showForm && human} onClick={() => { setHuman(true); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0504AA]"><Headphones size={16} /> Chat with EVERMONT Support</button>
           <button type="button" disabled={creating} aria-pressed={showForm && !human} onClick={() => { setHuman(false); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl border border-[#C9A227] px-4 py-3 text-sm font-semibold"><MessageCircle size={16} /> Ask EVERMONT AI</button>

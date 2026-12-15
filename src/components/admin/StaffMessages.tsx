@@ -22,9 +22,10 @@ export function StaffMessages({staffId,canStart}:{staffId:string;canStart:boolea
     () => supportRequest<{unread:number;waiting:number|null}>('/api/support?summary=unread'), {refreshInterval:10000})
   const inbox = useSWR(open ? ['support-panel',staffId] : null,
     () => supportRequest<{conversations:Preview[]}>('/api/support'), {refreshInterval:10000})
+  const [connected,setConnected] = useState(false)
   useEffect(() => subscribeToInbox(supabase,import.meta.env.VITE_SUPPORT_STAFF_TOPIC,() => {
     void refreshSupport(staffId)
-  }), [staffId])
+  }, setConnected), [staffId])
   const unread = counts.error ? undefined : counts.data?.unread
   return <>
     <button type="button" aria-haspopup="dialog" aria-expanded={open}
@@ -49,6 +50,7 @@ export function StaffMessages({staffId,canStart}:{staffId:string;canStart:boolea
           <Link to="/admin/support" onClick={() => dialog.current?.close()} className="py-3 font-semibold underline">Full Support Inbox</Link>
           {canStart && <button className={action} onClick={() => setCompose(true)}><PenLine size={16}/>New Message</button>}
         </div>
+        <p className="text-xs" role="status">{connected ? 'Private channel connected' : 'Live updates unavailable · Refreshing periodically'}</p>
         <p className="my-3 text-sm" role="status">{unread == null ? 'Unread count unavailable' : `${unread} unread`} · {counts.error || counts.data?.waiting == null ? 'Handoff count unavailable' : `${counts.data.waiting} waiting for staff`}</p>
         {(counts.error || inbox.error) && <p role="alert" className="bg-amber-50 p-3">{inbox.error ? 'Conversations unavailable.' : 'Counts unavailable.'} <button className="underline" onClick={() => void refreshSupport(staffId)}>Retry</button></p>}
         {!inbox.error && (inbox.isLoading ? <p role="status">Loading conversations…</p> : inbox.data?.conversations.length ?

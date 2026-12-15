@@ -50,3 +50,15 @@ test('realtime inserts coalesce into a fresh authorized read and unsubscribe dro
  onInsert();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1)
  onInsert();stop();onInsert();await new Promise(resolve=>setTimeout(resolve,200));assert.equal(reads,1);assert.ok(removed)
 })
+
+test('missing topic, channel interruption and cleanup report honest polling state',async()=>{
+  const {subscribeToInbox}=await import('../src/lib/supportRealtime.ts')
+  const states=[]
+  let signal
+  const channel={on(){return this},subscribe(callback){signal=callback;return this}}
+  const client={channel:()=>channel,removeChannel:()=>{}}
+  subscribeToInbox({},undefined,assert.fail,v=>states.push(v))()
+  const close=subscribeToInbox(client,'fixture',assert.fail,v=>states.push(v))
+  signal('SUBSCRIBED');signal('CHANNEL_ERROR');signal('SUBSCRIBED');close();signal('CLOSED')
+  assert.deepEqual(states,[false,false,true,false,true])
+})

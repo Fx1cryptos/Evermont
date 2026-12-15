@@ -33,6 +33,6 @@ export async function lookupRecipient(email: string) {
 
 export function refreshSupport(userId: string) {
   return mutate(key => Array.isArray(key) && key[1] === userId &&
-    ['support-inbox','support-ticket','admin-support-unread','support-panel'].includes(key[0]))
+    ['support-stage','support-inbox','support-ticket','admin-support-unread','support-panel'].includes(key[0]))
     .catch(() => undefined)
 }

@@ -4,6 +4,7 @@ const reasons: Record<string, string> = {
   PGRST203: 'The supplied parameters match multiple function signatures.',
   PGRST301: 'Session verification failed. Sign in again.',
   PGRST303: 'Session verification failed. Sign in again.',
+  '40001': 'Another staff member changed this record. Refresh and review the latest state.',
   '42501': 'Access denied. Check your role and the required database permissions.',
   '42883': 'A required function or signature was not found.',
   '42P01': 'A required database table or view was not found.',
