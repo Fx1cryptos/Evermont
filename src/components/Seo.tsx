@@ -1,6 +1,6 @@
 import React from 'react'
 import { Helmet } from 'react-helmet-async'
-import { absoluteUrl, OG_IMAGE, SITE_NAME } from '@/config/site'
+import { absoluteUrl, PUBLIC_SITE_NAME, SITE_NAME } from '@/config/site'
 
 interface SeoProps { title: string; description?: string; path?: string; noindex?: boolean; jsonLd?: Record<string, unknown> }
 
@@ -13,11 +13,10 @@ export const Seo: React.FC<SeoProps> = ({ title, description, path, noindex, jso
       <meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'} />
       {url && !noindex && <link rel="canonical" href={url} />}
       <meta property="og:type" content="website" />
-      <meta property="og:site_name" content={SITE_NAME} />
+      <meta property="og:site_name" content={PUBLIC_SITE_NAME} />
       <meta property="og:title" content={title} />
       {description && <meta property="og:description" content={description} />}
       {url && <meta property="og:url" content={url} />}
-      <meta property="og:image" content={OG_IMAGE} />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={title} />
       {description && <meta name="twitter:description" content={description} />}

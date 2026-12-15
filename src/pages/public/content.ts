@@ -1,30 +1,29 @@
-import { DISCLAIMER, INFO_EMAIL, SITE_NAME, SUPPORT_EMAIL } from '@/config/site'
+import { DISCLAIMER, INFO_EMAIL, PUBLIC_SITE_NAME, SUPPORT_EMAIL } from '@/config/site'
 
 export interface Section { heading: string; body?: string; bullets?: string[] }
 export interface PageContent { eyebrow: string; heading: string; intro: string; sections: Section[]; related?: [string, string][]; cta?: boolean }
 
-const n = SITE_NAME
+const n = PUBLIC_SITE_NAME
 
 export const PAGES: Record<string, PageContent> = {
   '/membership': {
-    eyebrow: 'Private Wealth Membership', heading: 'EVERMONT IS NOT FOR EVERYONE.',
-    intro: 'Our membership is designed for eligible individuals who value discretion, responsible financial relationships, and a distinguished private wealth banking experience.',
+    eyebrow: 'Membership information', heading: 'Membership, explained clearly.',
+    intro: 'This prototype illustrates a sample membership inquiry and onboarding path. It does not establish an active financial service, eligibility or an offer.',
     sections: [
-      { heading: 'Eligibility and invitation', body: 'Tell the team about your interest. Staff may request additional information before considering an invitation. An inquiry or portal registration does not establish eligibility.' },
-      { heading: 'What happens next?', body: 'If invited, you may submit a membership application. Approval is a separate decision before onboarding. An invitation does not guarantee acceptance.' },
-      { heading: 'Inside the portal', bullets: ['Review your own account activity and recent activity reports.', 'Continue private conversations with member support.', 'Use EVERMONT AI for general portal guidance.'] },
-      { heading: 'Does an inquiry open an account?', body: 'No. It opens a conversation with our team and does not create a banking account or transfer funds.' },
+      { heading: 'Eligibility and invitation', body: 'Eligibility criteria are not published here. This prototype makes no invitation or offer of membership.' },
+      { heading: 'What happens next?', body: 'No application, membership decision, account opening or onboarding is available through this prototype.' },
+      { heading: 'Inside the portal', bullets: ['A demonstration view of account activity, not a real account.', 'Prototype support messaging.', 'General portal guidance.'] },
+      { heading: 'Does an inquiry open an account?', body: 'No. The prototype does not open accounts, accept funds or move money.' },
     ], related: [['About Us','/about'],['Help & Support','/support']],
   },
   '/about': {
-    eyebrow: `About ${n}`, heading: 'Private Wealth Banking, Defined by Trust and Exclusivity.',
-    intro: `${n} is a digital banking and private-wealth experience designed around discretion, clarity and long-term relationships. This website and member portal are a working prototype that demonstrates how that experience could feel.`,
+    eyebrow: `About ${n}`, heading: 'A clearer view of financial decisions.',
+    intro: `This public website and member portal are a working prototype for presenting financial information in a clear, considered way. They do not represent an available banking relationship or financial service.`,
     sections: [
-      { heading: 'Our mission', body: 'To provide a secure, professional member experience guided by integrity, responsible service and a commitment to excellence.' },
-      { heading: 'Our vision', body: 'Long-term member relationships built on trust, discretion and technology that makes financial information easier to understand.' },
-      { heading: 'Our philosophy', body: 'We believe financial services should be calm, transparent and personal. Every screen is designed to explain before it asks, and to put your goals at the centre of the conversation.' },
-      { heading: 'What we stand for', bullets: ['Discretion and respect for your privacy', 'Plain-language explanations, no hidden surprises', 'Security designed into every interaction', 'Education first: we explain products rather than pressure you into them'] },
-      { heading: 'A prototype, stated plainly', body: `${DISCLAIMER} Product descriptions on this site are educational and illustrate a future service.` },
+      { heading: 'Purpose', body: 'The prototype explores how educational material can help people understand common financial topics before making decisions.' },
+      { heading: 'Approach', body: 'Content is organized around clear explanations, practical questions and visible limitations rather than product promises.' },
+      { heading: 'What this prototype includes', bullets: ['Educational overviews of common financial topics', 'A public-site layout and navigation example', 'A member-portal demonstration using non-financial prototype records'] },
+      { heading: 'A prototype, stated plainly', body: `${DISCLAIMER} Product descriptions on this site are educational and do not indicate that services are available.` },
     ],
     related: [['Membership information', '/membership'], ['Security', '/security'], ['Private Wealth', '/services/wealth'], ['Contact', '/contact']], cta: true,
   },
@@ -39,12 +38,12 @@ export const PAGES: Record<string, PageContent> = {
     related: [['Security', '/security'], ['Accessibility', '/accessibility']],
   },
   '/security': {
-    eyebrow: 'Security', heading: 'Your security is our standard.',
-    intro: `Security is designed into ${n} from the first sign-in. Here is how the prototype protects access and what you can do to stay safe.`,
+    eyebrow: 'Security education', heading: 'Practical security guidance.',
+    intro: 'General considerations for protecting sign-in information and recognizing suspicious requests. This prototype is not a financial service.',
     sections: [
-      { heading: 'How we protect access', bullets: ['Encrypted connections (HTTPS) across the site and portal', 'Authenticated sessions with automatic expiry', 'Account activation checks before sensitive features are enabled', 'Row-level data access controls so members only see their own records'] },
-      { heading: 'Fraud awareness', bullets: ['We never request passwords, PINs or one-time codes', 'Be wary of urgent requests to move money or share information', 'Check that links point to our official domain before signing in'] },
-      { heading: 'Report a concern', body: `If you believe your sign-in details have been exposed, reset your password immediately and email ${SUPPORT_EMAIL}.` },
+      { heading: 'Protect your sign-in', bullets: ['Use a unique password for each financial provider', 'Enable multifactor authentication where the provider supports it', 'Never share passwords, PINs or one-time codes'] },
+      { heading: 'Verify before you act', bullets: ['Check the full website address before signing in', 'Be cautious of urgent requests to move money or share information', 'Use contact details published on the provider’s official website'] },
+      { heading: 'Website support', body: `For technical issues with this prototype, contact ${SUPPORT_EMAIL}. Do not include passwords or sensitive financial information.` },
     ],
     related: [['Privacy', '/privacy'], ['Contact', '/contact']],
   },

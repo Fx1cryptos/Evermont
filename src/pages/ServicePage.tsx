@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowRight, CheckCircle2, LockKeyhole } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { PublicLayout } from '@/components/site/PublicLayout'
 import { NotFoundPage } from '@/pages/public/NotFoundPage'
-import { SITE_NAME } from '@/config/site'
+import { PUBLIC_SITE_NAME } from '@/config/site'
+import { DigitalAssetMarketChart } from '@/components/site/DigitalAssetMarketChart'
 
 const serviceContent: Record<string, { eyebrow: string; title: string; description: string; points: string[] }> = {
   checking: {
@@ -40,7 +41,7 @@ const serviceContent: Record<string, { eyebrow: string; title: string; descripti
   'digital-assets': {
     eyebrow: 'Digital-asset education',
     title: 'Understand the opportunity and the risk.',
-    description: 'Learn about volatility, security, custody, and the limitations of digital-asset services. Evermont Private Bank & Trust does not claim services that are not verified.',
+    description: 'Explore digital-asset volatility, security and custody considerations through independent market information. This page is educational and does not describe an available account or investment service.',
     points: ['Risk and volatility education', 'Security best practices', 'Clear service limitations'],
   },
 }
@@ -53,16 +54,17 @@ export const ServicePage: React.FC = () => {
   return (
     <PublicLayout path={`/services/${service}`}>
       <section className="mx-auto max-w-6xl px-5 py-16 lg:py-24">
-        <Link to={ROUTES.HOME} className="inline-flex items-center gap-2 text-sm font-semibold text-[#0504AA]"><ArrowLeft className="size-4" /> Back to {SITE_NAME}</Link>
+        <Link to={ROUTES.HOME} className="inline-flex items-center gap-2 text-sm font-semibold text-[#142541]"><ArrowLeft className="size-4" /> Back to {PUBLIC_SITE_NAME}</Link>
         <div className="mt-12 grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#C9A227]">{content.eyebrow}</p>
             <h1 className="mt-4 max-w-3xl text-5xl font-semibold leading-[1.05] tracking-[-0.045em] sm:text-6xl">{content.title}</h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600">{content.description}</p>
-            <div className="mt-8 flex flex-wrap gap-3"><Link to={ROUTES.REGISTER} className="inline-flex items-center gap-2 rounded-full bg-[#0504AA] px-6 py-3.5 text-sm font-semibold text-white">Open an Account <ArrowRight className="size-4" /></Link><Link to={ROUTES.LOGIN} className="rounded-full border border-slate-300 px-6 py-3.5 text-sm font-semibold text-[#0504AA]">Access Member Banking</Link></div>
+            <div className="mt-8 flex flex-wrap gap-3"><Link to={ROUTES.REGISTER} className="inline-flex items-center gap-2 rounded-full bg-[#142541] px-6 py-3.5 text-sm font-semibold text-white">Open an Account <ArrowRight className="size-4" /></Link><Link to={ROUTES.LOGIN} className="rounded-full border border-slate-300 px-6 py-3.5 text-sm font-semibold text-[#142541]">Access Member Banking</Link></div>
           </div>
           <aside className="rounded-3xl bg-[#101533] p-8 text-white shadow-xl"><div className="flex size-12 items-center justify-center rounded-2xl bg-[#C9A227] text-[#101533]"><LockKeyhole className="size-6" /></div><h2 className="mt-6 text-2xl font-semibold">A thoughtful place to start</h2><ul className="mt-6 flex flex-col gap-4">{content.points.map((point) => <li key={point} className="flex items-start gap-3 text-sm leading-6 text-slate-200"><CheckCircle2 className="mt-1 size-4 shrink-0 text-[#f1d56f]" />{point}</li>)}</ul></aside>
         </div>
+        {service === 'digital-assets' && <DigitalAssetMarketChart />}
       </section>
     </PublicLayout>
   )

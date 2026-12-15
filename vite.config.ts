@@ -7,7 +7,7 @@ import { requiresStagingTarget, resolveSupabaseAnonKey, resolveSupabaseUrl } fro
 export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const env = loadEnv(mode, process.cwd(), '')
   const offline = command === 'serve' && mode === 'offline' && !requiresStagingTarget(env)
-  const supabaseUrl = offline ? '' : resolveSupabaseUrl(env,true)
+  const supabaseUrl = offline ? '' : resolveSupabaseUrl(env)
   const supabaseAnonKey = offline ? '' : await resolveSupabaseAnonKey({
     VITE_SUPABASE_PUBLISHABLE_KEY: env.VITE_SUPABASE_PUBLISHABLE_KEY,
     VITE_SUPABASE_ANON_KEY: env.VITE_SUPABASE_ANON_KEY,
