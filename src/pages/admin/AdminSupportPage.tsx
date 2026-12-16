@@ -192,7 +192,7 @@ const InboxWorkspace: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ action: note ? 'note' : 'reply', requestId:replyAttempt.current?.key, conversationId: id, message: reply.trim() }),
       })
-      if (!receipt.message?.id || (!note && receipt.message.id !== replyAttempt.current.key)) throw new Error('Reply not confirmed')
+      if (!receipt.message?.id || receipt.message.id !== replyAttempt.current.key) throw new Error('Reply not confirmed')
       replyAttempt.current = null
       setReply('')
       if (user) void refreshSupport(user.id)

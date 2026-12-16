@@ -120,42 +120,17 @@ export const supportService = {
     void memberAction(result.data, 'notify')
     return result
   },
-  async createConversation(userId: string, subject: string, body: string) {
-    const { data: conversation, error: conversationError } = await supabase
-      .from('support_conversations')
-      .insert({ user_id: userId, subject: subject.trim() })
-      .select('id,subject,status,created_at,updated_at')
-      .single()
-    if (conversationError || !conversation)
-      return { data: null, error: conversationError || new Error('Conversation could not be created') }
-    const { error: messageError } = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversation.id,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!messageError) void memberAction(conversation.id, 'notify')
-    return { data: conversation as SupportConversation, error: messageError }
+  async createConversation(userId: string, subject: string, body: string, requestId = crypto.randomUUID()) {
+    const result = await this.submit(requestId, null, subject, body)
+    if (result.error || !result.data) return { data: null, error: result.error }
+    return this.getConversation(userId, result.data)
   },
-  async sendMessage(userId: string, conversationId: string, body: string) {
+  async sendMessage(userId: string, conversationId: string, body: string, requestId = crypto.randomUUID()) {
     const conversation = await this.getConversation(userId, conversationId)
     if (conversation.error || !conversation.data)
       return { error: conversation.error || new Error('Conversation not found') }
     if (['closed', 'resolved'].includes(conversation.data.status))
       return { error: new Error('This conversation is closed.') }
-    const result = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversationId,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!result.error) void memberAction(conversationId, 'notify')
-    return result
+    return this.submit(requestId, conversationId, null, body)
   },
 }

@@ -89,28 +89,25 @@ test('activation is owned, distinguishes missing, pending, conflict, permission 
   failure = 1
   await assert.rejects(readActivation(member), /unreachable/)
 })
-test('member post uses restricted inserts; hidden or foreign messages are never requested', async () => {
+test('member post uses the atomic submission RPC; hidden or foreign messages are never requested', async () => {
   const { supportService } = await load('/src/services/supportService.ts')
   const saved = []
   client.auth.getSession = async () => ({ data: { session: null } })
   transport = async (url, opt) => {
+    if (url.pathname.endsWith('/rpc/submit_member_support_message')) {
+      const row = JSON.parse(opt.body)
+      assert.deepEqual(Object.keys(row).sort(),['p_body','p_request','p_subject','p_ticket'])
+      assert.equal(row.p_ticket, saved.length ? ticket : null)
+      assert.equal(row.p_subject, saved.length ? null : 'Subject')
+      assert.ok(row.p_request)
+      saved.push({body:row.p_body})
+      return json(ticket)
+    }
+    assert.equal(opt.method,'GET')
     if (url.pathname.endsWith('/support_conversations')) {
-      if (opt.method === 'POST') {
-        const row = JSON.parse(opt.body)
-        assert.deepEqual(Object.keys(row).sort(), ['subject', 'user_id'])
-        return json({ id: ticket, ...row, status: 'open' })
-      }
       return json(url.searchParams.get('user_id') === 'eq.' + member ? [{ id: ticket, status: 'open' }] : [])
     }
     assert.ok(url.pathname.endsWith('/support_messages'))
-    if (opt.method === 'POST') {
-      const row = JSON.parse(opt.body)
-      assert.equal(row.sender_id, member)
-      assert.equal(row.conversation_id, ticket)
-      assert.equal(row.is_internal, false)
-      saved.push(row)
-      return json(null, 201)
-    }
     assert.equal(url.searchParams.get('is_internal'), 'eq.false')
     assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
     return json(saved)
@@ -155,12 +152,12 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
   transport = async (url, opt) => {
     if (url.pathname.endsWith('/user')) return json({ id: member })
     if (url.pathname.endsWith('/admin_roles')) return json([])
-    if (opt.method === 'PATCH') {
-      assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
-      assert.equal(url.searchParams.get('status'), 'not.in.(resolved,closed)')
-      assert.deepEqual(JSON.parse(opt.body), { human_requested: true, status: 'pending_support' })
+    if (url.pathname.endsWith('/rpc/route_support_case')) {
+      assert.equal(opt.method,'POST')
+      assert.equal(new Headers(opt.headers).get('authorization'),'Bearer fixture')
+      assert.deepEqual(JSON.parse(opt.body), {p_id:ticket,p_action:'handoff'})
       updates++
-      return json([{ id: ticket }])
+      return json({ id: ticket })
     }
     return json([{ id: ticket, user_id: owner }])
   }
@@ -1241,10 +1238,11 @@ test('only authorized support writers can resolve and reopen a case; persisted r
   transport=async(url,opts)=>{
     if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
     if(url.pathname.endsWith('/admin_roles'))return json([{role}])
-    assert.ok(url.pathname.endsWith('/support_conversations'));assert.equal(opts.method,'PATCH')
-    assert.equal(url.searchParams.get('id'),'eq.'+ticket)
-    writes++;savedStatus=JSON.parse(opts.body).status
-    return json([{id:ticket,status:savedStatus}])
+    assert.ok(url.pathname.endsWith('/rpc/route_support_case'));assert.equal(opts.method,'POST')
+    assert.equal(new Headers(opts.headers).get('authorization'),'Bearer fixture')
+    assert.equal(JSON.parse(opts.body).p_id,ticket)
+    writes++;savedStatus=JSON.parse(opts.body).p_action
+    return json({id:ticket,status:savedStatus})
   }
   const update=async status=>{
     const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
@@ -1418,4 +1416,27 @@ test('member badge requests an exact owner-scoped count and latest visible unrea
   assert.deepEqual(await supportService.unreadSummary(member),{count:7,latest:ticket})
   unavailable = true
   await assert.rejects(supportService.unreadSummary(member),/unavailable/)
+})
+
+test('internal note uses caller identity, validates receipt and never dispatches a notification',async()=>{
+  const handler=(await load('/api/support.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  const requestId=crypto.randomUUID()
+  let confirmed=false
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json([{role:'SUPPORT'}])
+    if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
+    assert.ok(url.pathname.endsWith('/rpc/add_internal_support_note'))
+    assert.equal(new Headers(opts.headers).get('authorization'),'Bearer staff-session')
+    assert.deepEqual(JSON.parse(opts.body),{p_ticket:ticket,p_request:requestId,p_body:'Fixture note'})
+    return json(confirmed?requestId:null)
+  }
+  const send=async()=>{
+    const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+    await handler({method:'POST',headers:{authorization:'Bearer staff-session'},body:{action:'note',conversationId:ticket,requestId,message:'Fixture note'}},r)
+    return r
+  }
+  assert.equal((await send()).code,503)
+  confirmed=true;assert.equal((await send()).body.message.id,requestId)
 })

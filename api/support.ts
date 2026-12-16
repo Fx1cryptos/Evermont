@@ -18,7 +18,8 @@ export default async function handler(request: RequestLike, response: ResponseLi
     return
   }
 
-  if (!getBearerToken(request)) {
+  const token = getBearerToken(request)
+  if (!token) {
     response.status(401).json({ error: 'Sign in to continue.' })
     return
   }
@@ -214,7 +215,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
           return
         }
         if (action === 'handoff') {
-          const {data, error} = await client.from('support_conversations').update({human_requested:true,status:'pending_support'}).eq('id',conversationId).eq('user_id',user.id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+          operation = 'member handoff'
+          const {data,error} = await getSupabaseAdmin(token).rpc('route_support_case', {
+            p_id:conversationId, p_action:'handoff',
+          })
           if (error) throw error
           response.status(!data ? 409 : 200).json(!data ? {error:'Handoff unavailable. Send a normal message to support.'} : {requested:true})
           return
@@ -247,14 +251,19 @@ export default async function handler(request: RequestLike, response: ResponseLi
           response.status(400).json({ error: 'Write a reply of 1–4,000 characters.' })
           return
         }
-        if (action === 'note') {
-          const note = await client.rpc('add_internal_support_note',{p_ticket:conversationId,p_staff:user.id,p_body:message})
-          if (note.error) {response.status(503).json({error:'Internal notes are not available.'}); return}
-          response.status(201).json({message:{id:note.data}}); return
-        }
         const requestId = body?.requestId ?? body?.messageId
         if (typeof requestId !== 'string' || !UUID_PATTERN.test(requestId)) {
           response.status(400).json({error:'A reply request ID is required.'}); return
+        }
+        if (action === 'note') {
+          operation = 'internal note'
+          const note = await getSupabaseAdmin(token).rpc('add_internal_support_note', {
+            p_ticket:conversationId, p_request:requestId, p_body:message,
+          })
+          if (note.error || note.data !== requestId) {
+            response.status(503).json({error:'Internal note not confirmed. Retry with the same draft.'}); return
+          }
+          response.status(201).json({message:{id:note.data}}); return
         }
         operation = 'staff reply'
         const { data, error } = await client.from('support_messages').insert({
@@ -317,24 +326,22 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       const updates: Record<string, string | null> = {}
-      if (body?.handling === 'ai' || body?.handling === 'human') {
-        const human = body.handling === 'human'
-        const {data,error} = await client.from('support_conversations')
-          .update({human_requested:human,assistant_resumed:!human,assigned_to:human ? user.id : null,status:human ? 'pending_support':'open'})
-          .eq('id',id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+      if (body?.handling !== undefined || body?.status !== undefined) {
+        const action = body.handling ?? body.status
+        const allowed = body.handling !== undefined ? ['ai','human'] : ['open','pending_member','pending_support','resolved','closed']
+        if (typeof action !== 'string' || !allowed.includes(action) || body.priority !== undefined ||
+            body.assignSelf !== undefined || (body.handling !== undefined && body.status !== undefined)) {
+          response.status(400).json({error:'Choose one valid case action.'}); return
+        }
+        operation = 'case routing'
+        const {data,error} = await getSupabaseAdmin(token).rpc('route_support_case',{p_id:id,p_action:action})
         if (error) throw error
-        response.status(data ? 200 : 409).json(data ? {conversation:data} : {error:'Reopen the ticket first.'})
-        return
+        if (!data || data.id !== id || (body.status !== undefined && data.status !== action)) {
+          response.status(409).json({error:'Case change not confirmed. Refresh the case.'}); return
+        }
+        response.status(200).json({conversation:data}); return
       }
       if (body?.assignSelf === true) updates.assigned_to = user.id
-      if (body?.status !== undefined) {
-        const status = getString(body.status, 32)
-        if (!status || !['open', 'pending_member', 'pending_support', 'resolved', 'closed'].includes(status)) {
-          response.status(400).json({ error: 'Choose a valid ticket status.' })
-          return
-        }
-        updates.status = status
-      }
       if (body?.priority !== undefined) {
         const priority = getString(body.priority, 16)
         if (!priority || !['low', 'normal', 'high', 'urgent'].includes(priority)) {

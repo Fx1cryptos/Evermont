@@ -13,6 +13,7 @@ const labels: Record<string,string> = {
 export function SupportCaseStage({id,status,editable=false}:{id:string;status:string;editable?:boolean}) {
   const {user} = useAuth()
   const [saving,setSaving] = useState(false)
+  const [reason,setReason] = useState('')
   const [notice,setNotice] = useState('')
   const {data,error,mutate} = useSWR(user ? ['support-stage',user.id,id,status] : null,async()=>{
     const result = await supabase.rpc('support_case_stage',{p_id:id}).single<{revision:number;stage:string}>()
@@ -30,9 +31,10 @@ export function SupportCaseStage({id,status,editable=false}:{id:string;status:st
     setSaving(true); setNotice('')
     try {
       const result = await supabase.rpc('set_support_case_stage',{
-        p_id:id,p_revision:data.revision,p_status:status,p_stage:stage,
+        p_id:id,p_revision:data.revision,p_status:status,p_stage:stage,p_reason:reason.trim() || null,
       })
       if (result.error || !result.data) throw result.error
+      setReason('')
       setNotice('Case status saved.')
     } catch (failure) { setNotice(rpcFailure(failure)) }
     finally {
@@ -41,6 +43,8 @@ export function SupportCaseStage({id,status,editable=false}:{id:string;status:st
     }
   }
   return <span className="flex flex-wrap items-center gap-2">
+    <input aria-label="Optional staff-only reason" placeholder="Reason (optional, staff only)" maxLength={500}
+      className="min-w-0 rounded border p-2" value={reason} disabled={saving} onChange={e=>setReason(e.target.value)} />
     <label>Case status <select className="rounded border p-2 text-[#07143D]" disabled={saving}
       value={data.stage} onChange={e=>void update(e.target.value)}>
       {!labels[data.stage] && <option value={data.stage} disabled>{current}</option>}
