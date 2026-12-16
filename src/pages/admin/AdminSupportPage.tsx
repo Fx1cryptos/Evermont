@@ -1,3 +1,4 @@
+import { usePageVisible } from '@/hooks/usePageVisible'
 import { SupportCaseStage } from '@/components/SupportCaseStage'
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -137,9 +138,10 @@ const InboxWorkspace: React.FC = () => {
 
   const detail = detailError ? undefined : cachedDetail
 
+  const visible = usePageVisible()
   // Effects run after the complete transcript has been rendered. GET is read-only.
   useEffect(() => {
-    if (!canManageSupport || !id || detailError || detail?.conversation.id !== id) return
+    if (!visible || !canManageSupport || !id || detailError || detail?.conversation.id !== id) return
     const ids = detail.messages.filter(m => !m.is_internal && m.sender_role === 'member' && !m.read_by_support && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m => m.id)
     let active = true
     if (!ids.length) return
@@ -155,7 +157,7 @@ const InboxWorkspace: React.FC = () => {
     const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
     send()
     return () => { active = false; clearTimeout(timer) }
-  }, [canManageSupport,id,detail,detailError,messageSearch,user])
+  }, [visible,canManageSupport,id,detail,detailError,messageSearch,user])
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
     if (!id || !canManageSupport) return

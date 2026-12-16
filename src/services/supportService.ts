@@ -45,6 +45,15 @@ export async function memberAction(
 }
 
 export const supportService = {
+  async unreadSummary(owner: string) {
+    const { data, error, count } = await supabase.from('support_messages')
+      .select('conversation_id,support_conversations!inner(user_id)', { count: 'exact' })
+      .eq('support_conversations.user_id', owner).eq('is_internal', false).eq('read_by_member', false)
+      .in('sender_role', ['support','system']).order('created_at', {ascending:false})
+      .order('id', {ascending:false}).limit(1)
+    if (error || count == null) throw Error('Unread count unavailable')
+    return { count, latest: data?.[0]?.conversation_id }
+  },
   async listConversations(userId: string) {
     const { data, error } = await supabase
       .from('support_conversations')

@@ -1397,3 +1397,25 @@ test('staff initiation rechecks the exact verified recipient, reuses cases and r
   assert.equal(messages[0].sender_id,staff);assert.equal(messages[0].conversation_id,cases[0].id)
   assert.equal(messages[0].is_internal,false);assert.equal(messages[0].read_by_member,false)
 })
+
+test('member badge requests an exact owner-scoped count and latest visible unread conversation', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  let unavailable = false
+  transport = async (url, options) => {
+    const query = url.searchParams
+    assert.equal(options.method,'GET')
+    assert.equal(query.get('support_conversations.user_id'),'eq.'+member)
+    assert.equal(query.get('is_internal'),'eq.false')
+    assert.equal(query.get('read_by_member'),'eq.false')
+    assert.equal(query.get('sender_role'),'in.(support,system)')
+    assert.equal(query.get('order'),'created_at.desc,id.desc')
+    assert.equal(query.get('limit'),'1')
+    assert.match(new Headers(options.headers).get('prefer'),/count=exact/)
+    return unavailable ? json({code:'42501'},403) : new Response(JSON.stringify([{conversation_id:ticket}]), {
+      headers:{'content-type':'application/json','content-range':'0-0/7'},
+    })
+  }
+  assert.deepEqual(await supportService.unreadSummary(member),{count:7,latest:ticket})
+  unavailable = true
+  await assert.rejects(supportService.unreadSummary(member),/unavailable/)
+})

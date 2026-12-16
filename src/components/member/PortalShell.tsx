@@ -1,3 +1,4 @@
+import { SupportBadge, SupportConnection, useMemberInbox } from './SupportBadge'
 import React, { useEffect, useRef, useState } from 'react'
 import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, UserRound, WalletCards, X, Home } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -35,6 +36,7 @@ const navClass = ({ isActive }: { isActive: boolean }) => `flex min-h-10 items-c
 
 export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyebrow?: string }>> = ({ title, eyebrow = 'Member portal', children }) => {
   const { signOut, user } = useAuth()
+  const connected = useMemberInbox(user?.id)
   const { unreadCount } = useNotifications(user?.id)
   const location = useLocation()
   const navigate = useNavigate()
@@ -105,7 +107,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
           <Link to={ROUTES.DASHBOARD} className="lg:hidden" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
           <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span><details ref={profileMenu} className="relative" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus() } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}><summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#07142D] text-sm font-bold text-white" aria-label="Member profile menu">{displayName.charAt(0).toUpperCase()}</summary><div className="private-surface absolute right-0 mt-2 grid w-48 p-2 text-sm"><Link className="p-3" to={ROUTES.PROFILE}>My profile</Link><Link className="p-3" to={ROUTES.SETTINGS}>Security settings</Link><button className="p-3 text-left" onClick={()=>void handleSignOut()}>Sign out</button></div></details></div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><SupportBadge owner={user?.id} /><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span><details ref={profileMenu} className="relative" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus() } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}><summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#07142D] text-sm font-bold text-white" aria-label="Member profile menu">{displayName.charAt(0).toUpperCase()}</summary><div className="private-surface absolute right-0 mt-2 grid w-48 p-2 text-sm"><Link className="p-3" to={ROUTES.PROFILE}>My profile</Link><Link className="p-3" to={ROUTES.SETTINGS}>Security settings</Link><button className="p-3 text-left" onClick={()=>void handleSignOut()}>Sign out</button></div></details></div>
       </div>
     </header>
 
@@ -119,7 +121,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
     </dialog>
 
     <div className="flex min-h-[calc(100vh-4.25rem)] flex-col " data-sidebar-open={!collapsed}>
-      <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div></main>
+      <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><SupportConnection.Provider value={connected}>{children}</SupportConnection.Provider></div></main>
       <footer className="border-t border-slate-200/80 bg-white px-4 py-5 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><img src={LOGO_PATH} alt="" width={32} height={32} className="size-8 rounded-lg object-contain" /><div className="text-[11px] leading-5 text-slate-500"><p className="font-semibold text-[#07142D]">{SITE_NAME}</p><p>{SITE_TAGLINE_SECOND}</p></div></div><a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm font-semibold text-[#0504AA] hover:text-[#C9A227]">Contact support</a></div></footer>
     </div>
   </div>

@@ -1,5 +1,7 @@
+import { usePageVisible } from '@/hooks/usePageVisible'
+import { useSWRConfig } from 'swr'
 import { SupportCaseStage } from '@/components/SupportCaseStage'
-import { memberTopic, subscribeToInbox } from '@/lib/supportRealtime'
+import { SupportConnectionStatus } from '@/components/member/SupportBadge'
 import { isHumanComplaint } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -8,7 +10,6 @@ import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { supabase } from '@/lib/supabase'
 import { memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
@@ -35,17 +36,23 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
-  const [connected,setConnected] = useState(false)
-  useEffect(() => subscribeToInbox(supabase, memberTopic(owner), () => {
-    void mutate().catch(() => undefined)
-  }, setConnected), [owner, mutate])
+  const visible = usePageVisible()
+  const { mutate: refresh } = useSWRConfig()
   useEffect(() => {
-    if (!data) return
-    const unread = data.messages
-      .filter((m) => m.sender_role !== 'member' && !m.read_by_member)
-      .map((m) => m.id)
-    for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
-  }, [id, data])
+    if (!visible || !data || error) return
+    const unread = data.messages.filter(m => m.sender_role !== 'member' && !m.read_by_member).map(m => m.id)
+    if (!unread.length) return
+    let active = true
+    const acknowledge = async () => {
+      for (let i = 0; active && i < unread.length; i += 100) {
+        if (!await memberAction(id, 'read', unread.slice(i, i + 100))) return
+      }
+      if (active) await refresh(key => Array.isArray(key) && key[1] === owner &&
+        ['member-unread','support-list'].includes(key[0]))
+    }
+    void acknowledge().catch(() => undefined)
+    return () => { active = false }
+  }, [visible, id, owner, data, error, refresh])
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
   const assistantMode = data && !closed && data.conversation.human_requested === false && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
@@ -104,7 +111,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         <header className="flex flex-wrap items-center justify-between gap-4 bg-[#07142D] p-5 text-white">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
-        <p className="text-xs" role="status">{connected ? 'Private channel connected' : 'Live updates unavailable · Refreshing periodically'}</p>
+        <SupportConnectionStatus />
             <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id}</p>}
             {data && <SupportCaseStage id={id} status={data.conversation.status} />}
           </div>
