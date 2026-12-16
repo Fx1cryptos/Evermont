@@ -14,7 +14,7 @@ test('case stages: roles, owner projection, stale updates and staff history',asy
   const read=()=>rows('select * from support_case_stage($1)',[id])
   const write=(stage,rev='0',status='open')=>rows('select set_support_case_stage($1,$2,$3,$4)',[id,rev,status,stage])
   try {
-    for(const path of ['tests/fixtures/support_base_schema.sql','review/20261215171000_support_case_stage.sql'])
+    for(const path of ['tests/fixtures/support_base_schema.sql','review/20261216090000_support_boundaries.sql','review/20261215171000_support_case_stage.sql'])
       await db.exec(readFileSync('supabase/'+path,'utf8'))
     await rows("insert into support_conversations(id,user_id,subject) values($1,$2,'Fixture')",[id,owner])
     await act(other);assert.deepEqual(await read(),[])
@@ -35,6 +35,18 @@ test('case stages: roles, owner projection, stale updates and staff history',asy
     }
     await db.exec('reset role')
     assert.equal((await rows('select * from support_case_history where actor=$1 and changed_at is not null',[staff])).length,3)
+    await act(staff)
+    await rows("select route_support_case($1,'open')",[id])
+    const [{revision:rev}]=await read()
+    await rows("select set_support_case_stage($1,$2,'open','reviewing','checked')",[id,rev])
+    await act(other);await assert.rejects(rows("select route_support_case($1,'handoff')",[id]))
+    await act(owner);await rows("select route_support_case($1,'handoff')",[id])
+    assert.equal((await read())[0].stage,'reviewing')
+    await assert.rejects(rows("select route_support_case($1,'resolved')",[id]))
+    await act(staff);await rows("select route_support_case($1,'resolved')",[id])
+    await act(owner);assert.equal((await rows("select route_support_case($1,'handoff') as result",[id]))[0].result,null)
+    await db.exec('reset role')
+    assert.equal((await rows("select actor from support_case_history where reason='checked'"))[0].actor,staff)
     await rows("insert into admin_roles values($1,'OPERATIONS')",[staff]);await act(staff)
     assert.deepEqual(await read(),[]);await assert.rejects(write('pending'),/permission/)
   } finally {await db.close()}
