@@ -83,7 +83,7 @@ export const TransactionsPage: React.FC = () => {
         <option value="highest">Highest amount</option><option value="lowest">Lowest amount</option></select></label>
       <button onClick={()=>{setAccountFilter('all');setQuery('');setStatus('all');setActivityType('all');setStartDate('');setEndDate('');setPage(0);setOpenId(null);setSort('newest')}}>Clear filters</button>
     </div>
-    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">Transaction history is unavailable. <button onClick={()=>void Promise.all([owned.mutate(),history.mutate()]).catch(()=>undefined)} className="font-semibold underline">Retry history</button></p>}
+    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">Transaction history is unavailable. Transaction amounts and status: PENDING VERIFICATION. <button onClick={()=>void Promise.all([owned.mutate(),history.mutate()]).catch(()=>undefined)} className="font-semibold underline">Retry history</button></p>}
     <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {loading ? <p className="p-8 text-slate-500">Loading your activity...</p> : error ? null : !rows.length ? <p className="p-8 text-slate-500">{emptyMessage} {page>0 && <button onClick={()=>setPage(0)}>Return to first page</button>}</p> : <>
         <div className="hidden grid-cols-[140px_1.4fr_.8fr_.8fr_.7fr_140px] gap-3 border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-400 lg:grid">

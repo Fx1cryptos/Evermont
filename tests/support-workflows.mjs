@@ -1160,6 +1160,14 @@ test('rendered transaction rows retain individual provenance and disclose illust
  }
 })
 
+test('unverified transaction amounts, balances and status are explicitly marked',async()=>{
+ const {TransactionHistoryRow}=await load('/src/components/member/TransactionHistoryRow.tsx')
+ const {createElement}=await import('react'),{renderToStaticMarkup}=await import('react-dom/server')
+ const row={id:'unverified',entryType:'deposit',createdAt:'2026-01-01',description:'Activity',displayAmount:'',amount:null,debit:null,credit:null,balanceAfter:null,direction:'unknown',status:''}
+ const html=renderToStaticMarkup(createElement(TransactionHistoryRow,{row,account:{currency:'USD'},open:true,toggle(){}}))
+ assert.ok((html.match(/PENDING VERIFICATION/g)||[]).length>=6)
+})
+
 test('latest recorded window is applied after ledger precedence across both tables',async()=>{
  const {transactionService}=await load('/src/services/transactionService.ts')
  const row=(id,day)=>({id,member_id:member,user_id:member,account_id:'a',created_at:'2026-01-0'+day+'T00:00:00Z',entry_type:'deposit',amount:'1'})
