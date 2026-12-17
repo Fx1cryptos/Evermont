@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { assistMember } from './assistant.js'
 import { handoffAdminEmail, sendSupportEmail, sendSupportReply } from './gmail.js'
 
+// Both deployed claim contracts can select previously failed jobs.
+export const deliveryReviewed = () => process.env.SUPPORT_OUTBOX_REVIEWED === 'true'
+
 type OutboxRow = {
   id: string
   conversation_id: string | null
@@ -212,6 +215,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
 }
 
 export async function processConversationNotification(client: SupabaseClient, conversationId: string): Promise<{ sent: number; failed: number }> {
+  if (!deliveryReviewed()) throw new Error('Notification claims paused pending review')
   const { data, error } = await client.rpc('claim_support_notification_for_conversation', {
     p_conversation_id: conversationId,
   })
@@ -226,6 +230,7 @@ export async function processSupportNotificationBatch(
   client: SupabaseClient,
   batchSize = 10,
 ): Promise<{ processed: number; sent: number; failed: number }> {
+  if (!deliveryReviewed()) throw new Error('Notification claims paused pending review')
   const overdueHours = process.env.SUPPORT_OVERDUE_HOURS?.trim()
   let overdueScanFailed = false
   if (overdueHours) {

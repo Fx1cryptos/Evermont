@@ -1,7 +1,7 @@
 import { staffConversation, verifiedRecipient } from './_lib/staffConversation.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
-import { processConversationNotification } from './_lib/notifications.js'
+import { deliveryReviewed, processConversationNotification } from './_lib/notifications.js'
 
 import { assistMember } from './_lib/assistant.js'
 
@@ -232,6 +232,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
         }
         console.info({event:'support.member.notification_requested'})
         await assistMember(client, conversationId,user.id).catch(() => false)
+        if (!deliveryReviewed()) {
+          response.status(202).json({ queuedOnly: true })
+          return
+        }
         // A handoff can queue a member notification and a staff alert. Use the
         // existing atomic scoped claim; leave further jobs durable for retry.
         const result = { sent: 0, failed: 0 }
@@ -293,6 +297,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
       }
 
       if (action === 'retry') {
+        if (!deliveryReviewed()) {
+          response.status(503).json({error:'Email retries paused pending delivery review.'})
+          return
+        }
         console.info({event:'support.notification.retry'})
         const { error } = await client.from('support_notification_outbox').update({
           status: 'pending',
@@ -326,11 +334,12 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       const updates: Record<string, string | null> = {}
-      if (body?.handling !== undefined || body?.status !== undefined) {
-        const action = body.handling ?? body.status
-        const allowed = body.handling !== undefined ? ['ai','human'] : ['open','pending_member','pending_support','resolved','closed']
+      const assigning = body?.assignSelf === true
+      if (assigning || body?.handling !== undefined || body?.status !== undefined) {
+        const action = assigning ? "assign" : body.handling ?? body.status
+        const allowed = assigning ? ["assign"] : body.handling !== undefined ? ['ai','human'] : ['open','pending_member','pending_support','resolved','closed']
         if (typeof action !== 'string' || !allowed.includes(action) || body.priority !== undefined ||
-            body.assignSelf !== undefined || (body.handling !== undefined && body.status !== undefined)) {
+            [body.assignSelf,body.handling,body.status].filter(value => value !== undefined).length !== 1) {
           response.status(400).json({error:'Choose one valid case action.'}); return
         }
         operation = 'case routing'
@@ -341,7 +350,6 @@ export default async function handler(request: RequestLike, response: ResponseLi
         }
         response.status(200).json({conversation:data}); return
       }
-      if (body?.assignSelf === true) updates.assigned_to = user.id
       if (body?.priority !== undefined) {
         const priority = getString(body.priority, 16)
         if (!priority || !['low', 'normal', 'high', 'urgent'].includes(priority)) {

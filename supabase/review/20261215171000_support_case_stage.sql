@@ -5,11 +5,38 @@ create table public.support_case_history (
   conversation_id uuid not null references public.support_conversations(id),
   actor uuid not null, changed_at timestamptz not null default clock_timestamp(),
   previous_stage text not null, stage text not null check(stage in ('pending','reviewing','undergoing_verification','resolved','resolved_successfully')),
-  reason text check(length(reason)<=500), previous_status text not null, resulting_status text not null
+  previous_assignee uuid, resulting_assignee uuid,
+  previous_human boolean, resulting_human boolean,
+  previous_resumed boolean, resulting_resumed boolean,
+  reason text not null check(length(reason) between 1 and 500), previous_status text not null, resulting_status text not null
 );
 create index support_case_latest on public.support_case_history(conversation_id,revision desc);
 alter table public.support_case_history enable row level security;
 revoke all on public.support_case_history from public,anon,authenticated,service_role;
+-- Bind each protected update to a fresh journal entry, including service-side updates.
+alter table public.support_conversations add column case_revision bigint;
+create function public.check_support_transition() returns trigger
+language plpgsql security definer set search_path=pg_catalog as $$
+begin
+  if (old.status,old.assigned_to,to_jsonb(old)->'human_requested',to_jsonb(old)->'assistant_resumed',old.case_revision)
+     is not distinct from
+     (new.status,new.assigned_to,to_jsonb(new)->'human_requested',to_jsonb(new)->'assistant_resumed',new.case_revision)
+    then return new; end if;
+  if not exists(select from public.support_case_history h where h.conversation_id=old.id
+    and h.revision=new.case_revision and h.revision>coalesce(old.case_revision,0) and h.actor=auth.uid()
+    and h.previous_status=old.status and h.resulting_status=new.status
+    and h.previous_assignee is not distinct from old.assigned_to
+    and h.resulting_assignee is not distinct from new.assigned_to
+    and h.previous_human is not distinct from (to_jsonb(old)->>'human_requested')::boolean
+    and h.resulting_human is not distinct from (to_jsonb(new)->>'human_requested')::boolean
+    and h.previous_resumed is not distinct from (to_jsonb(old)->>'assistant_resumed')::boolean
+    and h.resulting_resumed is not distinct from (to_jsonb(new)->>'assistant_resumed')::boolean)
+    then raise exception 'Audited case transition required'; end if;
+  return new;
+end $$;
+revoke all on function public.check_support_transition() from public,anon,authenticated,service_role;
+create trigger check_support_transition after update on public.support_conversations
+for each row execute function public.check_support_transition();
 -- Return only the current stage to the owner. Never project staff history or identities to members.
 create function public.support_case_stage(p_id uuid) returns table(stage text,revision bigint)
 language sql stable security definer set search_path=pg_catalog as $$
@@ -23,6 +50,7 @@ $$;
 create function public.transition_support_case(p_id uuid,p_revision bigint,p_status text,p_stage text,p_reason text,p_route text)
 returns bigint language plpgsql security definer set search_path=pg_catalog as $$
 declare ticket public.support_conversations; current_stage record; mapped text; result bigint; human boolean;
+  assignee uuid; resumed boolean; was_human boolean; was_resumed boolean;
 begin
   if p_route='handoff' then
     if not public.support_member_session() then raise exception 'Member required' using errcode='42501'; end if;
@@ -31,23 +59,27 @@ begin
   select * into strict ticket from public.support_conversations where id=p_id
     and (p_route is distinct from 'handoff' or user_id=auth.uid()) for update;
   select * into strict current_stage from public.support_case_stage(p_id);
-  if p_route in ('handoff','ai','human') then
+  was_human:=(to_jsonb(ticket)->>'human_requested')::boolean;
+  was_resumed:=(to_jsonb(ticket)->>'assistant_resumed')::boolean;
+  human:=was_human; resumed:=was_resumed; assignee:=ticket.assigned_to;
+  if p_route in ('handoff','ai','human','assign') then
     if ticket.status in ('closed','resolved','resolved_successfully') then return null; end if;
-    human:=p_route<>'ai';
-    mapped:=case when human then 'pending_support' else 'open' end;
+    mapped:=ticket.status;
     p_stage:=case when current_stage.stage in ('reviewing','undergoing_verification')
       then current_stage.stage else 'pending' end;
-    p_reason:=case p_route when 'handoff' then 'Member requested human support'
-      when 'human' then 'Staff takeover' else 'Staff returned case to assistant' end;
-    if to_jsonb(ticket) ?& array['human_requested','assistant_resumed'] then
-      update public.support_conversations set status=mapped,human_requested=human,assistant_resumed=not human,
-        assigned_to=case when p_route='handoff' then ticket.assigned_to when human then auth.uid() end,
-        updated_at=clock_timestamp() where id=p_id;
-    elsif p_route='handoff' and to_jsonb(ticket) ? 'human_requested' then
-      update public.support_conversations set status=mapped,human_requested=true,updated_at=clock_timestamp() where id=p_id;
-    elsif p_route='handoff' then
-      update public.support_conversations set status=mapped,updated_at=clock_timestamp() where id=p_id;
-    else raise exception 'Assistant routing unavailable'; end if;
+    if p_route='assign' then
+      assignee:=auth.uid();
+      p_reason:=case when ticket.assigned_to is null then 'Staff assignment' else 'Staff reassignment' end;
+    else
+      if p_route<>'handoff' and not (to_jsonb(ticket) ?& array['human_requested','assistant_resumed']) then
+        raise exception 'Assistant routing unavailable'; end if;
+      mapped:=case when p_route='ai' then 'open' else 'pending_support' end;
+      if to_jsonb(ticket) ? 'human_requested' then human:=p_route<>'ai'; end if;
+      if to_jsonb(ticket) ? 'assistant_resumed' then resumed:=p_route='ai'; end if;
+      if p_route<>'handoff' then assignee:=case when human then auth.uid() end; end if;
+      p_reason:=case p_route when 'handoff' then 'Member requested human support'
+        when 'human' then 'Staff takeover' else 'Staff returned case to assistant' end;
+    end if;
   else
     if p_route is null then
       if p_revision is distinct from current_stage.revision or p_status is distinct from ticket.status then
@@ -61,10 +93,22 @@ begin
     p_stage:=case when p_stage in ('open','pending_member','pending_support') then 'pending' when p_stage='closed' then 'resolved' else p_stage end;
     if p_stage is null or (p_stage=current_stage.stage and mapped=ticket.status) or p_stage not in ('pending','reviewing','undergoing_verification','resolved','resolved_successfully') then
       raise exception 'Invalid case stage' using errcode='22023'; end if;
-    update public.support_conversations set status=mapped,updated_at=clock_timestamp() where id=p_id;
   end if;
-  insert into public.support_case_history(conversation_id,actor,previous_stage,stage,previous_status,resulting_status,reason)
-    values(p_id,auth.uid(),current_stage.stage,p_stage,ticket.status,mapped,nullif(btrim(p_reason),'')) returning revision into result;
+  insert into public.support_case_history(conversation_id,actor,previous_stage,stage,previous_status,resulting_status,
+    previous_assignee,resulting_assignee,previous_human,resulting_human,previous_resumed,resulting_resumed,reason)
+  values(p_id,auth.uid(),current_stage.stage,p_stage,ticket.status,mapped,ticket.assigned_to,assignee,
+    was_human,human,was_resumed,resumed,coalesce(nullif(btrim(p_reason),''),'Manual stage change')) returning revision into result;
+  if to_jsonb(ticket) ?& array['human_requested','assistant_resumed'] then
+    update public.support_conversations set status=mapped,assigned_to=assignee,human_requested=human,
+      assistant_resumed=resumed,case_revision=result,updated_at=clock_timestamp() where id=p_id;
+  elsif to_jsonb(ticket) ? 'human_requested' then
+    update public.support_conversations set status=mapped,assigned_to=assignee,human_requested=human,
+      case_revision=result,updated_at=clock_timestamp() where id=p_id;
+  else
+    update public.support_conversations set status=mapped,assigned_to=assignee,
+      case_revision=result,updated_at=clock_timestamp() where id=p_id;
+  end if;
+  if not found then raise exception 'Case update not confirmed'; end if;
   return result;
 end; $$;
 revoke all on function public.transition_support_case(uuid,bigint,text,text,text,text) from public,anon,authenticated,service_role;

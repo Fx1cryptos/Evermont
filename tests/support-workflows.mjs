@@ -549,6 +549,10 @@ test('staff retry reconciles an accepted Gmail notification before attempting an
   for (const key of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN']) env(key,'fixture')
   env('GMAIL_FROM_EMAIL',supportMailbox)
   env('SUPPORT_NOTIFICATION_EMAIL',supportMailbox)
+  env('SUPPORT_OUTBOX_REVIEWED','false')
+  const worker = await load('/api/_lib/notifications.ts')
+  await assert.rejects(worker.processSupportNotificationBatch({}), /paused/)
+  await assert.rejects(worker.processConversationNotification({},ticket), /paused/)
   let attempts = 6
   let reconciled = false
   let recorded = false
@@ -588,6 +592,11 @@ test('staff retry reconciles an accepted Gmail notification before attempting an
   }
   const res = {status(n){this.code=n;return this},json(body){this.body=body},setHeader(){}}
   await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{action:'retry',conversationId:ticket}},res)
+  assert.equal(res.code,503)
+  assert.equal(attempts,6)
+  env('SUPPORT_OUTBOX_REVIEWED','true')
+  await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{action:'retry',conversationId:ticket}},res)
+  env('SUPPORT_OUTBOX_REVIEWED','false')
   assert.equal(res.code,200)
   assert.deepEqual(res.body.result,{sent:1,failed:0})
   assert.ok(reconciled && recorded)
@@ -1253,6 +1262,10 @@ test('only authorized support writers can resolve and reopen a case; persisted r
   role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
   role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
   assert.equal(writes,2)
+  const response={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+  await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,assignSelf:true}},response)
+  assert.equal(response.code,200)
+  assert.equal(savedStatus,'assign')
 })
 
 test('admin balances preserve exact SQL decimals, currencies, and unavailable values',async()=>{

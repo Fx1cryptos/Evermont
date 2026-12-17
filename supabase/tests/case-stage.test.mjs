@@ -77,3 +77,51 @@ test('case stages: roles, owner projection, stale updates and staff history',asy
     assert.deepEqual(await read(),[]);await assert.rejects(write('pending'),/permission/)
   } finally {await db.close()}
 })
+
+test('assignment journal, direct update guard and private case/receipt invalidations',async()=>{
+  const db=new PGlite()
+  const file=path=>readFileSync('supabase/'+path,'utf8')
+  const [owner,first,second,id]=Array.from({length:4},()=>crypto.randomUUID())
+  const query=async(sql,args=[]) => (await db.query(sql,args)).rows
+  async function assign(actor){
+    await query("select set_config('request.jwt.claim.sub',$1,false)",[actor])
+    await db.exec('set role authenticated')
+    await query("select route_support_case($1,'assign')",[id])
+    await db.exec('reset role')
+  }
+  try {
+    for(const path of ['tests/fixtures/support_base_schema.sql','review/20261216090000_support_boundaries.sql','review/20261215171000_support_case_stage.sql'])
+      await db.exec(file(path))
+    await db.exec(`create schema realtime;
+      create table realtime.events(payload jsonb, event text, topic text, private boolean);
+      create function realtime.send(jsonb,text,text,boolean) returns void language sql as
+        $$ insert into realtime.events values($1,$2,$3,$4) $$;`)
+    const publisher=file('review/20261217110000_support_invalidation.sql')
+    await assert.rejects(db.exec(publisher),/requires review/)
+    await db.exec('rollback')
+    await db.exec(publisher.replace('__STAFF_TOPIC__','fixture').replace('__MEMBER_TEMPLATE__','fixture:{userId}'))
+    await query("insert into admin_roles values($1,'SUPPORT'),($2,'ADMIN')",[first,second])
+    await query("insert into support_conversations(id,user_id,subject) values($1,$2,'Fixture')",[id,owner])
+    await assign(first)
+    await assign(second)
+    await assert.rejects(query("update support_conversations set assigned_to=null"),/Audited/)
+    await assert.rejects(query("update support_conversations set status='closed'"),/Audited/)
+    assert.deepEqual(await query('select previous_assignee,resulting_assignee,actor from support_case_history order by revision'),[
+      {previous_assignee:null,resulting_assignee:first,actor:first},
+      {previous_assignee:first,resulting_assignee:second,actor:second},
+    ])
+    await query("insert into support_messages(conversation_id,sender_role,body,is_internal) values($1,'support','note',true),($1,'support','reply',false)",[id])
+    await db.exec('update support_messages set read_by_member=true;update support_messages set read_by_member=true')
+    const events=await query('select * from realtime.events')
+    assert.equal(events.length,6)
+    for (const topic of ['fixture','fixture:'+owner]){
+      const matching=events.filter(e=>e.topic===topic && e.private)
+      assert.deepEqual(matching.map(e=>e.event).sort(),['case','case','receipt'])
+      for (const e of matching) assert.deepEqual(e.payload,{})
+    }
+    await db.exec(file('review/20261217111000_support_delivery_inventory.sql'))
+    await db.exec(file('rollback/20261217110000_disable_support_invalidation.sql'))
+    await assign(first)
+    assert.equal((await query('select * from realtime.events')).length,6)
+  } finally {await db.close()}
+})
