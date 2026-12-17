@@ -95,6 +95,8 @@ export function BalanceManagementPage() {
   const [selectedPending, setSelectedPending] = useState('')
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
+  // Release hold until settlement, ledger and independent approval contracts are verified.
+  const writesEnabled = false
   const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && !!user
   const [queueFilter, setQueueFilter] = useState('')
   const [queuePage, setQueuePage] = useState(0)
@@ -140,7 +142,7 @@ export function BalanceManagementPage() {
     setNotice('')
   }
   async function recordPendingIntent() {
-    if (busy || !enabled || !id || !pendingAmount || !pendingReason.trim()) return
+    if (busy || !writesEnabled || !enabled || !id || !pendingAmount || !pendingReason.trim()) return
     if (!window.confirm('Record this amount as PENDING only? It will not change the member available balance, create a posted ledger credit, or confirm that funds were received.')) return
     setBusy(true); setNotice('')
     try {
@@ -156,7 +158,7 @@ export function BalanceManagementPage() {
     } finally { setBusy(false) }
   }
   async function cancelPendingIntent(intent: PendingIntent) {
-    if (busy || !enabled || !pendingReason.trim()) return
+    if (busy || !writesEnabled || !enabled || !pendingReason.trim()) return
     if (!window.confirm('Cancel this pending funding intent? This removes it from the pending display and does not change the available balance.')) return
     setBusy(true); setNotice('')
     try {
@@ -172,7 +174,7 @@ export function BalanceManagementPage() {
     } finally { setBusy(false) }
   }
   async function reopenPendingIntent(intent: PendingIntent) {
-    if (busy || !enabled || !pendingReason.trim()) return
+    if (busy || !writesEnabled || !enabled || !pendingReason.trim()) return
     if (!window.confirm('Reopen this pending intent after its previous reconciliation was rejected? No funds will be posted.')) return
     setBusy(true); setNotice('')
     try {
@@ -188,7 +190,7 @@ export function BalanceManagementPage() {
     } finally { setBusy(false) }
   }
   async function submitPendingForVerification(intent: PendingIntent) {
-    if (busy || !enabled || !pendingReference.trim() || !pendingEvidence.trim() || !reason.trim()) return
+    if (busy || !writesEnabled || !enabled || !pendingReference.trim() || !pendingEvidence.trim() || !reason.trim()) return
     if (!window.confirm('Submit this pending intent for independent settlement verification? This does not post funds.')) return
     setBusy(true); setNotice('')
     try {
@@ -205,7 +207,7 @@ export function BalanceManagementPage() {
     } finally { setBusy(false) }
   }
   async function verifyReceipt(request: Request) {
-    if (busy || !enabled || !d || request.created_by === user?.id || verificationNote.trim().length < 10) return
+    if (busy || !writesEnabled || !enabled || !d || request.created_by === user?.id || verificationNote.trim().length < 10) return
     if (!window.confirm('Confirm that you independently checked the external bank or settlement source and matched this receipt to the request?')) return
     setBusy(true); setNotice('')
     try {
@@ -219,7 +221,7 @@ export function BalanceManagementPage() {
     } finally { setBusy(false) }
   }
   async function act(action: string, request?: string) {
-    if (busy || !enabled || !d || !reason.trim()) return
+    if (busy || !writesEnabled || !enabled || !d || !reason.trim()) return
     if (!window.confirm('Confirm this reconciliation decision for the selected account?')) return
     setBusy(true)
     setNotice('')
@@ -445,7 +447,7 @@ export function BalanceManagementPage() {
                                 {v ?? '—'}
                               </td>
                             ))}
-                            <td className="p-2">{enabled && r.classification==='Recorded ledger' && r.status==='completed' && !r.ref?.startsWith('reversal:') &&
+                            <td className="p-2">{writesEnabled && enabled && r.classification==='Recorded ledger' && r.status==='completed' && !r.ref?.startsWith('reversal:') &&
                               <Link className="underline" to="/admin/authorizations" state={{ledgerId:r.id}}>Request reversal</Link>}</td>
                           </tr>
                         ))}
@@ -467,6 +469,8 @@ export function BalanceManagementPage() {
                       Next
                     </button>
                   </div>
+                  {!writesEnabled && <p role="status">Read only. Funding and reversal actions are unavailable pending settlement and ledger verification.</p>}
+                  <fieldset disabled={!writesEnabled} className="min-w-0 space-y-3 disabled:opacity-75">
                   <section className="space-y-3 rounded-xl border border-amber-500/60 bg-slate-900 p-4">
                     <h2 className="text-lg font-semibold">Record pending funding intent</h2>
                     <p className="text-sm text-slate-300">For expected or instructed funding that has not yet been independently verified. This records an informational pending amount only; it does not confirm receipt, change available balance, or create a ledger credit.</p>
@@ -587,6 +591,7 @@ export function BalanceManagementPage() {
                       )}
                     </article>
                   ))}
+                  </fieldset>
                   <h2>Administrative audit history</h2>
                   {!d.audit.length && <p>No linked audit records.</p>}
                   {d.audit.map((a) => (

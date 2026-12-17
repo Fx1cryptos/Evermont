@@ -39,6 +39,8 @@ const verbs:Record<string,string> = {submitted:'Submit for review',cancelled:'Ca
 export function AuthorizationCenter({opening=false}:{opening?:boolean}) {
   const { role } = useAdminAuth()
   const { user } = useAuth()
+  // Keep identity lookup and history available during database acceptance.
+  const writesEnabled = false
   const canRequest = role === 'ADMIN' || role === 'SUPER_ADMIN'
   const allowed = user && (canRequest || role === 'OPERATIONS')
   const { state } = useLocation()
@@ -89,6 +91,7 @@ export function AuthorizationCenter({opening=false}:{opening?:boolean}) {
         setMembers([recipient])
         return
       }
+      if (!writesEnabled || !canRequest) return
       const result = request
         ? await supabase.rpc('advance_admin_action', { p_id: request.id, p_sequence:request.events[0].sequence, p_action: values.get('decision'), p_note: values.get('note') })
         : await supabase.rpc('request_admin_action', {
@@ -133,15 +136,15 @@ export function AuthorizationCenter({opening=false}:{opening?:boolean}) {
         <ol className="list-decimal pl-5">{policy.data.criteria?.map(c => <li key={c}>{c}</li>)}</ol>
       </> : <p>No approved criteria. Awards are disabled until a policy is independently approved.</p>}
     </section>}
-    {canRequest && <p className="rounded-lg border-l-4 border-[#C9A227] bg-white p-3 text-sm">Changes require a second reviewer and MFA within five minutes. Balance adjustments are unavailable until an approved ledger correction service is connected.</p>}
+    {canRequest && <p className="rounded-lg border-l-4 border-[#C9A227] bg-white p-3 text-sm">{!writesEnabled && 'Read only pending verification of the approval service. '}Changes require a second reviewer and MFA within five minutes. Balance adjustments are unavailable until an approved ledger correction service is connected.</p>}
     {canRequest && (kind==='opening' || kind==='gift' || kind==='role') && (kind!=='gift' || (policy.data && !policy.error)) && <section key={kind} className="space-y-4 rounded-xl border bg-white p-5">
       <h2 className="font-bold">{kind==='opening' ? 'Open USD checking · Independent approval required' : kind==='gift' ? 'Verify qualification' : 'Assign or revoke role permissions'}</h2>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <label className="grow">Exact verified email<input type="email" name="search" className={field} disabled={busy} onChange={() => setMembers([])} required minLength={2} maxLength={180} /></label>
         <button disabled={busy} className={button}>Search</button>
       </form>
-      {members.length > 0 && (error || isLoading) && <p role="status">Verified: {members[0].email} · Request service unavailable.</p>}
-      {members.length > 0 && !error && !isLoading && <form key={policy.data?.id} onSubmit={submit} className="space-y-3">
+      {members.length > 0 && (!writesEnabled || error || isLoading) && <p role="status">Verified: {members[0].email} · Request service unavailable.</p>}
+      {writesEnabled && members.length > 0 && !error && !isLoading && <form key={policy.data?.id} onSubmit={submit} className="space-y-3">
         <label className="block">Member<select required className={field} name="member" onChange={e => setTarget(e.target.value)} defaultValue="">
           <option value="">Choose a member</option>
           {members.map(m => <option key={m.member_id} value={m.member_id}>{m.first_name} {m.last_name} · {m.email}</option>)}
@@ -161,7 +164,7 @@ export function AuthorizationCenter({opening=false}:{opening?:boolean}) {
         <button disabled={busy} className={button}>Save draft</button>
       </form>}
     </section>}
-    {!error && !isLoading && ((kind==='policy' && role==='SUPER_ADMIN') || (kind==='reversal' && canRequest)) &&
+    {writesEnabled && !error && !isLoading && ((kind==='policy' && role==='SUPER_ADMIN') || (kind==='reversal' && canRequest)) &&
       <form key={kind} onSubmit={submit} className="space-y-3 rounded-xl border bg-white p-5">
         {kind==='policy' ? <label className="block">Official qualification criteria · one per line, up to 30
           <textarea className={field} rows={4} name="criteria" required /></label> :
@@ -189,7 +192,7 @@ export function AuthorizationCenter({opening=false}:{opening?:boolean}) {
         <details><summary className="cursor-pointer font-semibold">Audit history</summary>
           {g.events.map(e => <p key={e.sequence} className="mt-2 border-l-2 border-amber-500 pl-3">{new Date(e.at).toLocaleString()} · {e.actor} · {e.stage.replace(/_/g,' ')} · {e.note}</p>)}
         </details>
-        {actions(g,user.id,role).length>0 && <form key={g.events[0].sequence} onSubmit={e => submit(e,g)} className="space-y-3">
+        {writesEnabled && actions(g,user.id,role).length>0 && <form key={g.events[0].sequence} onSubmit={e => submit(e,g)} className="space-y-3">
           <label className="block">Reason or supporting evidence<input name="note" className={field} required maxLength={500} /></label>
           <select aria-label="Next action" className={field} name="decision" required defaultValue="">
             <option value="">Choose an action</option>{actions(g,user.id,role).map(a=><option key={a} value={a}>{verbs[a]}</option>)}
