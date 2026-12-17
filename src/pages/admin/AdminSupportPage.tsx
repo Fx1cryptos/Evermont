@@ -169,7 +169,7 @@ const InboxWorkspace: React.FC = () => {
         method: 'PATCH',
         body: JSON.stringify({ conversationId: id, ...updates }),
       })
-      await Promise.all([refreshInbox(), refreshDetail()])
+      if (user) await refreshSupport(user.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Ticket update failed.')
     } finally {
@@ -242,7 +242,7 @@ const InboxWorkspace: React.FC = () => {
         body: JSON.stringify({ action: 'retry', conversationId: id }),
       })
       if (result.result.failed) setActionError('Email delivery is still failing. The saved conversation is available here.')
-      await Promise.all([refreshDetail(), refreshInbox()])
+      if (user) await refreshSupport(user.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Notification retry failed.')
     } finally {
@@ -343,7 +343,7 @@ const InboxWorkspace: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
                 <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={() => navigate('/admin/support')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Back to conversations"><ArrowLeft size={18} /></button><div className="min-w-0"><p className="truncate text-xs text-slate-500">Ticket {id.slice(0, 8).toUpperCase()} · {detail?.member.name || 'Member'}</p><h2 className="truncate text-base font-semibold text-slate-950">{ticket?.subject || 'Support conversation'}</h2></div></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs">{ticket?.human_requested ? "Human requested · " : ""}Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><button disabled={working || !ticket || !canManageSupport} onClick={()=>void updateTicket({handling:ticket?.human_requested || ticket?.assigned_to ? 'ai':'human'})}>{ticket?.human_requested || ticket?.assigned_to ? 'Return to AI':'Take over'}</button>{ticket && <SupportCaseStage id={ticket.id} status={ticket.status} editable={canManageSupport} />}
+                  <span className="text-xs">{ticket?.human_requested ? "Human requested · " : ""}Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><button disabled={working || !ticket || !canManageSupport || ['resolved','closed'].includes(ticket.status) || ticket.human_requested === undefined} onClick={()=>void updateTicket({handling:ticket?.assigned_to === user?.id ? 'ai':'human'})}>{ticket?.assigned_to === user?.id ? 'Return to AI':'Take over'}</button>{ticket && <SupportCaseStage id={ticket.id} status={ticket.status} editable={canManageSupport} />}
                   <label className="relative"><span className="sr-only">Ticket priority</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.priority || 'normal'} onChange={event => void updateTicket({ priority: event.target.value as Priority })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
                 </div>
               </div>
