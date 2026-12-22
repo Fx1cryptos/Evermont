@@ -175,7 +175,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         conversationId = await staffConversation(client,recipient.member_id,subject)
         // Confirm ownership even after a concurrent insert or a key conflict.
         const check = await client.from('support_conversations').select('id').eq('id',conversationId)
-          .eq('user_id',recipient.member_id).eq('subject',subject).not('status','in','(resolved,closed)').maybeSingle()
+          .eq('user_id',recipient.member_id).eq('subject',subject).not('status','in','(resolved,closed,resolved_successfully)').maybeSingle()
         if (check.error) throw check.error
         if (!check.data) { response.status(409).json({error:'Case changed. Refresh before sending.'}); return }
       }

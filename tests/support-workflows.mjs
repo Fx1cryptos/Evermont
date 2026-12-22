@@ -314,6 +314,7 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
     if (url.pathname.endsWith('/support_messages')) {
       assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
       assert.equal(url.searchParams.get('is_internal'), 'eq.false')
+      assert.match(url.searchParams.get('order'), /^turn_number\.desc\.nullslast,/)
       return json([{ id: notice, sender_role: 'member', body: 'Security question' }])
     }
     if(url.pathname.endsWith('/support_knowledge_articles')){
@@ -1376,11 +1377,13 @@ test('staff initiation rechecks the exact verified recipient, reuses cases and r
   const handler = (await load('/api/support.ts')).default
   env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture')
   const email='sample@example.invalid', staff=crypto.randomUUID()
-  let role='ADMIN', confirmed=true, searches=0
+  let role='ADMIN', confirmed=true, searches=0, staffRecipient=false
   const cases=[], messages=[]
   transport=async (url,opt) => {
     const path=url.pathname,p=url.searchParams
     if(path.endsWith('/auth/v1/user'))return json({id:staff})
+    if(path.endsWith('/admin_roles') && p.get('user_id')==='eq.'+member)
+      return json(staffRecipient ? [{user_id:member}] : [])
     if(path.endsWith('/admin_roles'))return json([{role}])
     if(path.endsWith('/profiles')) {
       searches++
@@ -1390,6 +1393,7 @@ test('staff initiation rechecks the exact verified recipient, reuses cases and r
     if(path.endsWith('/admin/users/'+member))return json({id:member,email,email_confirmed_at:confirmed?'2026-01-01':null})
     if(path.endsWith('/support_conversations')) {
       if(opt.method==='POST'){cases.push({...JSON.parse(opt.body),status:'open'});return json(null,201)}
+      if (p.has('status')) assert.equal(p.get('status'),'not.in.(resolved,closed,resolved_successfully)')
       return json(cases.filter(row=>['id','user_id','subject'].every(k=>!p.has(k)||p.get(k)==='eq.'+row[k])))
     }
     if(path.endsWith('/support_messages')) {
@@ -1409,6 +1413,10 @@ test('staff initiation rechecks the exact verified recipient, reuses cases and r
   }
   assert.equal(searches,0)
   role='ADMIN';assert.equal((await call(lookup)).body.recipient.member_id,member)
+  staffRecipient=true
+  assert.equal((await call(lookup)).code,404)
+  assert.equal((await call(send)).code,404)
+  staffRecipient=false
   confirmed=false;assert.equal((await call(send)).code,404)
   confirmed=true;assert.equal((await call({...send,memberId:staff})).code,400)
   assert.equal(cases.length,0)
@@ -1419,6 +1427,12 @@ test('staff initiation rechecks the exact verified recipient, reuses cases and r
   assert.equal(cases.length,1);assert.equal(cases[0].user_id,member);assert.equal(messages.length,2)
   assert.equal(messages[0].sender_id,staff);assert.equal(messages[0].conversation_id,cases[0].id)
   assert.equal(messages[0].is_internal,false);assert.equal(messages[0].read_by_member,false)
+  cases[0].status='resolved_successfully'
+  assert.equal((await call(send)).code,200)
+  assert.equal(messages.length,2)
+  assert.equal((await call({...send,requestId:crypto.randomUUID()})).code,201)
+  assert.equal(cases.length,2)
+  assert.equal(messages[2].conversation_id,cases[1].id)
 })
 
 test('member badge requests an exact owner-scoped count and latest visible unread conversation', async () => {

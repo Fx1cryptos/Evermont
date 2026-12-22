@@ -130,4 +130,34 @@ begin
 end $$;
 revoke all on function public.route_support_case(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.route_support_case(uuid,text) to authenticated;
+do $seal$
+declare journal text;
+begin
+  set local search_path=pg_catalog;
+  -- The case journal is installed after the boundary stamp. Pin it separately;
+  -- dependent public case RPCs are intentionally revoked before containment.
+  select 'case-journal-v4:' || md5(string_agg(item,E'\n' order by item)) into journal from (
+    select concat_ws('|',p.oid,p.proowner,p.proacl,pg_get_functiondef(p.oid)) item
+      from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.proname in ('check_support_transition','transition_support_case')
+    union all
+    select concat_ws('|',t.oid,t.tgenabled,t.tgfoid,pg_get_triggerdef(t.oid))
+      from pg_trigger t where not t.tgisinternal and (t.tgfoid='public.check_support_transition()'::regprocedure
+        or (t.tgrelid='public.support_conversations'::regclass and (t.tgtype & 16)=16))
+    union all
+    select concat_ws('|',a.attrelid,a.attname,a.atttypid,a.attnotnull,a.attidentity,a.attacl,
+        c.relowner,c.relacl,c.relrowsecurity,pg_get_expr(d.adbin,d.adrelid))
+      from pg_attribute a join pg_class c on c.oid=a.attrelid
+      left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum
+      where a.attnum>0 and not a.attisdropped and (c.oid='public.support_case_history'::regclass
+        or (c.oid='public.support_conversations'::regclass and a.attname='case_revision'))
+    union all
+    select concat_ws('|',indexrelid,indisvalid,indisready,pg_get_indexdef(indexrelid))
+      from pg_index where indrelid='public.support_case_history'::regclass
+    union all
+    select concat_ws('|',conname,pg_get_constraintdef(oid)) from pg_constraint
+      where conrelid='public.support_case_history'::regclass
+  ) journal_manifest;
+  execute format('comment on function public.check_support_transition() is %L',journal);
+end $seal$;
 commit;

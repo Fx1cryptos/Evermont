@@ -6,6 +6,11 @@ import { findVerifiedMember } from './gmailSync.js'
 export async function verifiedRecipient(client: SupabaseClient, email: string) {
   const id = await findVerifiedMember(client, email)
   if (!id) return null
+  // Match support_member_session. A verified contact may be an applicant;
+  // this lookup is not proof of an approved membership.
+  const roles = await client.from('admin_roles').select('user_id').eq('user_id',id).limit(1)
+  if (roles.error || !Array.isArray(roles.data)) throw new Error('Recipient role verification unavailable')
+  if (roles.data.length) return null
   const {data,error} = await client.from('profiles').select('id,first_name,last_name').eq('id',id).maybeSingle()
   if (error) throw error
   return data && {member_id:id,email,first_name:data.first_name,last_name:data.last_name}

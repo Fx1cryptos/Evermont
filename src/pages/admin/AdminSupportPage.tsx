@@ -162,7 +162,7 @@ const InboxWorkspace: React.FC = () => {
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
     if (!id || !canManageSupport) return
-    if ((updates.status === 'closed' || updates.status === 'resolved' || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
+    if ((isTerminalCase(updates.status) || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
     setWorking(true)
     setActionError('')
     try {

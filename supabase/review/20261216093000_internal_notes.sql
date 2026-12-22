@@ -8,7 +8,8 @@ begin
   end if;
   -- Conservative gate: a trigger body may be safe but is not proof of a guarded trigger.
   if exists(select from pg_trigger where tgrelid='public.support_messages'::regclass and not tgisinternal
-    and tgenabled<>'D' and tgtype & 4 = 4 and pg_get_triggerdef(oid) not like '%WHEN ((NOT new.is_internal)) EXECUTE FUNCTION %') then
+    and tgenabled<>'D' and tgtype & 4 = 4 and pg_get_triggerdef(oid) not like '%WHEN ((NOT new.is_internal)) EXECUTE FUNCTION %'
+    and pg_get_triggerdef(oid) not like '% WHEN (((new.sender_role = ''member''::text) AND (NOT new.is_internal))) EXECUTE FUNCTION %') then
     raise exception 'Inspect and isolate message insert triggers before enabling notes';
   end if;
 end $$;

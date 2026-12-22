@@ -10,9 +10,9 @@ set local search_path = pg_catalog;
 lock table public.support_conversations, public.support_messages in access exclusive mode;
 -- Bind containment to the installed predicates, role targets, helper bodies and ACLs.
 do $stamp$
-declare fingerprint text;
+declare fingerprint text; journal text;
 begin
-  select 'rpc-boundaries-v3:' || md5(string_agg(item,E'\n' order by item)) into fingerprint from (
+  select 'rpc-boundaries-v4:' || md5(string_agg(item,E'\n' order by item)) into fingerprint from (
     select concat_ws('|',polrelid,polname,polcmd,polpermissive,polroles,
       pg_get_expr(polqual,polrelid),pg_get_expr(polwithcheck,polrelid)) item
     from pg_policy where polrelid in ('public.support_messages'::regclass,'public.support_conversations'::regclass)
@@ -24,9 +24,8 @@ begin
       'record_support_turn','claim_support_assistant','complete_support_assistant',
       'on_human_support_reply','route_support_member_turn')
     union all
-    select concat_ws('|',i.indexrelid,i.indisvalid,pg_get_indexdef(i.indexrelid))
+    select concat_ws('|',i.indexrelid,i.indisvalid,i.indisready,pg_get_indexdef(i.indexrelid))
     from pg_index i where i.indrelid='public.support_messages'::regclass and i.indisunique
-      and pg_get_indexdef(i.indexrelid) like '%client_request_id%'
     union all
     select concat_ws('|',t.tgenabled,pg_get_triggerdef(t.oid),pg_get_functiondef(t.tgfoid))
     from pg_trigger t where t.tgrelid in ('public.support_messages'::regclass,'public.support_conversations'::regclass)
@@ -45,7 +44,38 @@ begin
     where a.attrelid in ('public.support_messages'::regclass,'public.support_conversations'::regclass)
       and a.attnum>0 and not a.attisdropped and (a.attname <> 'case_revision' or a.attacl is not null)
   ) manifest;
-  if fingerprint is distinct from obj_description(to_regprocedure('public.support_member_session()'),'pg_proc')
+  if to_regclass('public.support_case_history') is null or not exists (
+    select from pg_trigger where tgrelid='public.support_conversations'::regclass
+      and tgname='check_support_transition' and tgfoid=to_regprocedure('public.check_support_transition()')
+      and tgtype=17 and tgenabled='O' and tgqual is null and not tgisinternal
+  ) then raise exception 'Unexpected support version: missing or inactive journal guard'; end if;
+  lock table public.support_case_history in access exclusive mode;
+  -- The case journal is installed after the boundary stamp. Pin it separately;
+  -- dependent public case RPCs are intentionally revoked before containment.
+  select 'case-journal-v4:' || md5(string_agg(item,E'\n' order by item)) into journal from (
+    select concat_ws('|',p.oid,p.proowner,p.proacl,pg_get_functiondef(p.oid)) item
+      from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.proname in ('check_support_transition','transition_support_case')
+    union all
+    select concat_ws('|',t.oid,t.tgenabled,t.tgfoid,pg_get_triggerdef(t.oid))
+      from pg_trigger t where not t.tgisinternal and (t.tgfoid='public.check_support_transition()'::regprocedure
+        or (t.tgrelid='public.support_conversations'::regclass and (t.tgtype & 16)=16))
+    union all
+    select concat_ws('|',a.attrelid,a.attname,a.atttypid,a.attnotnull,a.attidentity,a.attacl,
+        c.relowner,c.relacl,c.relrowsecurity,pg_get_expr(d.adbin,d.adrelid))
+      from pg_attribute a join pg_class c on c.oid=a.attrelid
+      left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum
+      where a.attnum>0 and not a.attisdropped and (c.oid='public.support_case_history'::regclass
+        or (c.oid='public.support_conversations'::regclass and a.attname='case_revision'))
+    union all
+    select concat_ws('|',indexrelid,indisvalid,indisready,pg_get_indexdef(indexrelid))
+      from pg_index where indrelid='public.support_case_history'::regclass
+    union all
+    select concat_ws('|',conname,pg_get_constraintdef(oid)) from pg_constraint
+      where conrelid='public.support_case_history'::regclass
+  ) journal_manifest;
+  if journal is null or journal is distinct from obj_description(to_regprocedure('public.check_support_transition()'),'pg_proc')
+     or fingerprint is distinct from obj_description(to_regprocedure('public.support_member_session()'),'pg_proc')
      or (select count(*) from pg_policy where polrelid in
        ('public.support_messages'::regclass,'public.support_conversations'::regclass)
        and polname in ('conversation_staff_read','conversation_read_limit','message_read_limit','conversation_member_fields','message_member_fields','conversation_no_update','conversation_no_delete','message_no_update','message_no_delete') and not polpermissive) <> 8
@@ -96,7 +126,9 @@ end $stamp$;
 -- Remove the authenticated staff branch before disabling its helper.
 alter policy message_member_fields on public.support_messages
   with check (public.support_member_session() and sender_id=auth.uid() and sender_role='member'
-    and is_internal is false and client_request_id is not null and length(btrim(body)) between 1 and 4000
+    and is_internal is false and client_request_id is not null
+    and client_request_id::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and length(btrim(body)) between 1 and 4000
     and exists(select from public.support_conversations c where c.id=conversation_id
       and c.user_id=auth.uid() and c.status::text not in ('closed','resolved','resolved_successfully')));
 alter policy conversation_read_limit on public.support_conversations

@@ -59,6 +59,7 @@ test('Narrow column INSERT baseline: preserve member RPC, restrict six staff rol
       'revoke insert(subject) on support_conversations from authenticated',
     ]) await rejectDrift(change,/Unexpected INSERT columns/)
     await rejectDrift('alter function submit_member_support_message(uuid,uuid,text,text) security definer',/SECURITY INVOKER/)
+    await rejectDrift('drop index support_member_request_once',/support_member_request_once/)
     // Exercise the repository's original invoker, without replacing its body.
     await act(member)
     const [{id}]=await send(key)
@@ -80,6 +81,8 @@ test('Narrow column INSERT baseline: preserve member RPC, restrict six staff rol
       create trigger old_route after insert on support_messages for each row execute function on_human_support_reply();`)
     await assert.rejects(db.exec(sql('review/'+version)),/legacy routing/)
     await db.exec('rollback;drop trigger old_route on support_messages')
+    await assert.rejects(db.exec(sql('review/'+version)),/Partial or unexpected routing/)
+    await db.exec('rollback;drop function on_human_support_reply()')
     await checkGrants()
     await db.exec(sql('review/'+version))
     await checkGrants()
@@ -111,9 +114,11 @@ test('Narrow column INSERT baseline: preserve member RPC, restrict six staff rol
     await act(member)
     assert.equal((await send(key))[0].id,id)
     await send(crypto.randomUUID(),id)
-    const direct=(sender,role,internal)=>rows(`insert into support_messages
+    const direct=(sender,role,internal,request=crypto.randomUUID())=>rows(`insert into support_messages
       (conversation_id,sender_id,sender_role,is_internal,body,client_request_id)
-      values($1,$2,$3,$4,'Question',$5)`,[id,sender,role,internal,crypto.randomUUID()])
+      values($1,$2,$3,$4,'Question',$5)`,[id,sender,role,internal,request])
+    await assert.rejects(direct(member,'member',false,null))
+    await assert.rejects(direct(member,'member',false,'invalid'))
     await assert.rejects(direct(member,'member',true))
     await assert.rejects(direct(member,'support',false))
     await assert.rejects(direct(other,'member',false))
@@ -176,6 +181,10 @@ test('Narrow column INSERT baseline: preserve member RPC, restrict six staff rol
     await assert.rejects(db.exec(sql('rollback/'+version)),/Pause dependent/)
     await db.exec('rollback')
     for(const drift of [
+      'alter table support_conversations disable trigger check_support_transition',
+      'alter function check_support_transition() security invoker',
+      'drop index support_case_latest',
+      'alter table support_case_history disable row level security',
       'drop index support_member_request_once',
       'alter policy message_read_limit on support_messages using(true)',
       'alter function support_member_session() security invoker',
@@ -218,7 +227,7 @@ test('reviewed legacy writers journal member, service reply and leased assistant
     await db.exec(legacy.slice(legacy.indexOf('alter table'),legacy.indexOf('-- One provider')))
     await db.exec(legacy.slice(legacy.indexOf('create or replace function public.on_human'),legacy.indexOf('-- Reject replies')))
     await db.exec(`alter table support_conversations add assistant_resumed boolean not null default false;
-      alter table support_messages add assistant_attempts integer not null default 0, add assistant_lease uuid;
+      alter table support_messages add assistant_attempts smallint not null default 0, add assistant_lease uuid;
       create table profiles(id uuid primary key);`)
     await db.exec(knowledge.slice(knowledge.indexOf('-- Number new turns'),knowledge.indexOf(' execute function public.route_support_member_turn();'))+' execute function public.route_support_member_turn();')
     await db.exec(`revoke insert on support_messages,support_conversations from authenticated;
@@ -237,9 +246,22 @@ test('reviewed legacy writers journal member, service reply and leased assistant
       revoke execute on function mark_member_support_messages_read(uuid),mark_support_messages_read(uuid) from public,anon;
       grant execute on function mark_member_support_messages_read(uuid),mark_support_messages_read(uuid) to authenticated;`)
     await db.exec(legacy.slice(legacy.indexOf('create or replace function public.limit_member_chat_writes()'), legacy.lastIndexOf('commit;')))
-    await db.exec(sql('review/20261217115500_support_turn_bridge'))
+    const bridge=sql('review/20261217115500_support_turn_bridge')
+    for(const [change,expected] of [
+      ['grant execute on function claim_support_assistant(uuid,uuid,uuid,uuid) to authenticated',/routing ACL/],
+      ['alter function route_support_member_turn() security invoker',/security or signature/],
+      ['alter table support_messages disable trigger route_support_member_turn',/trigger binding/],
+      ['alter table support_messages drop column assistant_lease',/assistant_lease/],
+      ['drop index support_message_turn',/support_message_turn/],
+    ]){
+      await db.exec('begin;'+change)
+      await assert.rejects(db.exec(bridge.replace('begin;','')),expected)
+      await db.exec('rollback')
+    }
+    await db.exec(bridge)
     await db.exec(sql('review/'+version))
     await db.exec(sql('review/20261215171000_support_case_stage'))
+    await db.exec(sql('review/20261216093000_internal_notes'))
     await q("insert into admin_roles values($1,'SUPPORT')",[staff])
     await q("insert into profiles values($1)",[owner])
     await q("select set_config('request.jwt.claim.sub',$1,false)",[owner])
@@ -258,6 +280,16 @@ test('reviewed legacy writers journal member, service reply and leased assistant
     await db.exec('reset role')
     assert.deepEqual((await q('select actor,reason from support_case_history order by revision')).map(x=>[x.actor,x.reason]),
       [[owner,'Member turn'],[staff,'Staff reply'],[null,'Assistant handoff']])
+    const snapshot=()=>q('select turn_counter,case_revision,last_message_at,(select count(*) from support_notification_outbox) jobs from support_conversations where id=$1',[ticket])
+    const before=await snapshot()
+    await q("select set_config('request.jwt.claim.sub',$1,false)",[staff])
+    await db.exec('set role authenticated')
+    const noteId=crypto.randomUUID()
+    for(let i=0;i<2;i++) await q("select add_internal_support_note($1,$2,'Private')",[ticket,noteId])
+    await db.exec('reset role')
+    assert.deepEqual(await snapshot(),before)
+    assert.equal((await q('select count(*)::int n from support_messages where is_internal'))[0].n,1)
+    await db.exec(sql('rollback/20261216093000_disable_internal_notes'))
     await db.exec(sql('rollback/20261215171000_disable_case_stage'))
     await db.exec(sql('rollback/'+version))
     await q("select set_config('request.jwt.claim.sub',$1,false)",[owner])

@@ -80,9 +80,30 @@ begin
       and p.prosrc ilike '%update%support_conversations%') then
     raise exception 'Reconcile legacy routing writers before staging';
   end if;
+  -- Refuse an orphaned routine even if its trigger was already removed.
+  if exists(select from pg_proc where pronamespace='public'::regnamespace and proname in
+    ('record_support_turn','claim_support_assistant','complete_support_assistant',
+     'on_human_support_reply','route_support_member_turn')) then
+    if (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in
+        ('record_support_turn','claim_support_assistant','complete_support_assistant',
+         'on_human_support_reply','route_support_member_turn')) <> 5
+      or to_regprocedure('public.record_support_turn(uuid,uuid,text)') is null
+      or to_regprocedure('public.claim_support_assistant(uuid,uuid,uuid,uuid)') is null
+      or to_regprocedure('public.complete_support_assistant(uuid,uuid,uuid,uuid,text)') is null
+      or (select count(*) from pg_trigger where tgrelid='public.support_messages'::regclass
+          and not tgisinternal and tgenabled='O' and
+          ((tgname='route_support_member_turn' and tgtype=7 and tgfoid=to_regprocedure('public.route_support_member_turn()'))
+          or (tgname='on_human_support_reply' and tgtype=5 and tgfoid=to_regprocedure('public.on_human_support_reply()')))) <> 2
+    then raise exception 'Partial or unexpected routing bridge'; end if;
+  end if;
   if exists(select from public.admin_roles group by user_id having count(*)>1) then
     raise exception 'Ambiguous staff assignments require review';
   end if;
+  -- Require the same conflict arbiter even on deployments without the assistant.
+  if not exists(select from pg_index where indexrelid=to_regclass('public.support_member_request_once')
+      and indrelid='public.support_messages'::regclass and indisunique and indisvalid and indisready and indimmediate
+      and pg_get_indexdef(indexrelid)='CREATE UNIQUE INDEX support_member_request_once ON public.support_messages USING btree (sender_id, client_request_id) WHERE (client_request_id IS NOT NULL)')
+    then raise exception 'Missing or incompatible support_member_request_once'; end if;
   -- Submission must retain caller RLS. Receipt functions remain definers.
   if not exists(select from pg_proc p
     where p.oid=to_regprocedure('public.submit_member_support_message(uuid,uuid,text,text)')
@@ -108,6 +129,8 @@ end $preflight$;
 
 -- Existing view and reply helpers remain authoritative. Require a single role
 -- record for the new management operations. No new direct client DML rights.
+-- Support identity includes applicants using MembershipInquiry. This is
+-- not evidence of an active membership or entitlement to financial services.
 create function public.support_member_session() returns boolean
 language sql stable security definer set search_path=pg_catalog as $$
   select auth.uid() is not null and exists(select from public.profiles where id=auth.uid())
@@ -148,7 +171,9 @@ create policy message_member_fields on public.support_messages as restrictive fo
   with check (sender_id=auth.uid() and
     ((public.support_member_session() and sender_role='member') or
      (public.can_manage_support_case_stage() and sender_role='support'))
-    and is_internal is false and client_request_id is not null and length(btrim(body)) between 1 and 4000
+    and is_internal is false and client_request_id is not null
+    and client_request_id::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and length(btrim(body)) between 1 and 4000
     and exists(select from public.support_conversations c where c.id=conversation_id
       and (c.user_id=auth.uid() or public.can_manage_support_case_stage()) and c.status::text not in ('closed','resolved','resolved_successfully')));
 create policy conversation_no_update on public.support_conversations as restrictive for update to authenticated using(false) with check(false);
@@ -167,7 +192,7 @@ end $$;
 do $stamp$
 declare fingerprint text;
 begin
-  select 'rpc-boundaries-v3:' || md5(string_agg(item,E'\n' order by item)) into fingerprint from (
+  select 'rpc-boundaries-v4:' || md5(string_agg(item,E'\n' order by item)) into fingerprint from (
     select concat_ws('|',polrelid,polname,polcmd,polpermissive,polroles,
       pg_get_expr(polqual,polrelid),pg_get_expr(polwithcheck,polrelid)) item
     from pg_policy where polrelid in ('public.support_messages'::regclass,'public.support_conversations'::regclass)
@@ -179,9 +204,8 @@ begin
       'record_support_turn','claim_support_assistant','complete_support_assistant',
       'on_human_support_reply','route_support_member_turn')
     union all
-    select concat_ws('|',i.indexrelid,i.indisvalid,pg_get_indexdef(i.indexrelid))
+    select concat_ws('|',i.indexrelid,i.indisvalid,i.indisready,pg_get_indexdef(i.indexrelid))
     from pg_index i where i.indrelid='public.support_messages'::regclass and i.indisunique
-      and pg_get_indexdef(i.indexrelid) like '%client_request_id%'
     union all
     select concat_ws('|',t.tgenabled,pg_get_triggerdef(t.oid),pg_get_functiondef(t.tgfoid))
     from pg_trigger t where t.tgrelid in ('public.support_messages'::regclass,'public.support_conversations'::regclass)
