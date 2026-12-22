@@ -1,3 +1,5 @@
+import { usePageVisible } from '@/hooks/usePageVisible'
+import { SupportCaseStage } from '@/components/SupportCaseStage'
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import useSWR from 'swr'
@@ -16,16 +18,14 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react'
-import { subscribeToInbox } from '@/lib/supportRealtime'
-import { supabase } from '@/lib/supabase'
-import { complaintCategories } from '../../../shared/supportCategories'
+import { complaintCategories, isTerminalCase } from '../../../shared/supportCategories'
 import { KnowledgeEditor } from './KnowledgeEditor'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
-import { supportRequest } from '@/services/adminSupportRequest'
+import { refreshSupport, supportRequest } from '@/services/adminSupportRequest'
 
-type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
+type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'resolved_successfully' | 'closed'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
 type Conversation = {
   id: string
@@ -69,6 +69,7 @@ const statusLabel: Record<Status, string> = {
   pending_member: 'Pending · member',
   pending_support: 'Pending · support',
   resolved: 'Resolved',
+  resolved_successfully: 'Resolved Successfully',
   closed: 'Closed',
 }
 const priorityLabel: Record<Priority, string> = {
@@ -84,7 +85,7 @@ function formatDate(value: string): string {
 
 function getStatusStyle(status: Status): string {
   if (status === 'open' || status === 'pending_support') return 'bg-blue-50 text-[#0504AA]'
-  if (status === 'resolved' || status === 'closed') return 'bg-emerald-50 text-emerald-700'
+  if (isTerminalCase(status)) return 'bg-emerald-50 text-emerald-700'
   return 'bg-amber-50 text-amber-800'
 }
 
@@ -138,9 +139,10 @@ const InboxWorkspace: React.FC = () => {
 
   const detail = detailError ? undefined : cachedDetail
 
+  const visible = usePageVisible()
   // Effects run after the complete transcript has been rendered. GET is read-only.
   useEffect(() => {
-    if (!canManageSupport || !id || detailError || detail?.conversation.id !== id) return
+    if (!visible || !canManageSupport || !id || detailError || detail?.conversation.id !== id) return
     const ids = detail.messages.filter(m => !m.is_internal && m.sender_role === 'member' && !m.read_by_support && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m => m.id)
     let active = true
     if (!ids.length) return
@@ -151,24 +153,16 @@ const InboxWorkspace: React.FC = () => {
           action:'staff-read',conversationId:id,messageIds:ids.slice(i,i+100),
         })})
       }
-      if (active && ids.length) await Promise.all([refreshInbox(), refreshDetail()])
+      if (active && user) await refreshSupport(user.id)
     }
     const send = () => { void acknowledge().catch(() => { if (active) timer = setTimeout(send, 15000) }) }
     send()
     return () => { active = false; clearTimeout(timer) }
-  }, [canManageSupport,id,detail,detailError,messageSearch,refreshInbox,refreshDetail])
-
-  useEffect(() => {
-    if (!user) return
-    return subscribeToInbox(supabase, user.id, () => {
-      void refreshInbox().catch(()=>undefined)
-      if(id) void refreshDetail().catch(()=>undefined)
-    })
-  }, [user,id,refreshInbox,refreshDetail])
+  }, [visible,canManageSupport,id,detail,detailError,messageSearch,user])
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
     if (!id || !canManageSupport) return
-    if ((updates.status === 'closed' || updates.status === 'resolved' || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
+    if ((isTerminalCase(updates.status) || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
     setWorking(true)
     setActionError('')
     try {
@@ -176,7 +170,7 @@ const InboxWorkspace: React.FC = () => {
         method: 'PATCH',
         body: JSON.stringify({ conversationId: id, ...updates }),
       })
-      await Promise.all([refreshInbox(), refreshDetail()])
+      if (user) await refreshSupport(user.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Ticket update failed.')
     } finally {
@@ -188,7 +182,7 @@ const InboxWorkspace: React.FC = () => {
   const replySending = useRef(false)
   const sendReply = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!id || !reply.trim() || working || replySending.current) return
+    if (!id || !ticket || (!note && isTerminalCase(ticket.status)) || !reply.trim() || working || replySending.current) return
     replySending.current = true
     const intent = JSON.stringify([user?.id, id, note, reply.trim()])
     setWorking(true)
@@ -199,10 +193,10 @@ const InboxWorkspace: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ action: note ? 'note' : 'reply', requestId:replyAttempt.current?.key, conversationId: id, message: reply.trim() }),
       })
-      if (!receipt.message?.id || (!note && receipt.message.id !== replyAttempt.current.key)) throw new Error('Reply not confirmed')
+      if (!receipt.message?.id || receipt.message.id !== replyAttempt.current.key) throw new Error('Reply not confirmed')
       replyAttempt.current = null
       setReply('')
-      void Promise.all([refreshDetail(), refreshInbox()]).catch(() => undefined)
+      if (user) void refreshSupport(user.id)
     } catch {
       setActionError('Reply not confirmed. Refresh the conversation or retry with the same text.')
     } finally {
@@ -249,7 +243,7 @@ const InboxWorkspace: React.FC = () => {
         body: JSON.stringify({ action: 'retry', conversationId: id }),
       })
       if (result.result.failed) setActionError('Email delivery is still failing. The saved conversation is available here.')
-      await Promise.all([refreshDetail(), refreshInbox()])
+      if (user) await refreshSupport(user.id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Notification retry failed.')
     } finally {
@@ -350,7 +344,7 @@ const InboxWorkspace: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
                 <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={() => navigate('/admin/support')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Back to conversations"><ArrowLeft size={18} /></button><div className="min-w-0"><p className="truncate text-xs text-slate-500">Ticket {id.slice(0, 8).toUpperCase()} · {detail?.member.name || 'Member'}</p><h2 className="truncate text-base font-semibold text-slate-950">{ticket?.subject || 'Support conversation'}</h2></div></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs">{ticket?.human_requested ? "Human requested · " : ""}Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><button disabled={working || !ticket || !canManageSupport} onClick={()=>void updateTicket({handling:ticket?.human_requested || ticket?.assigned_to ? 'ai':'human'})}>{ticket?.human_requested || ticket?.assigned_to ? 'Return to AI':'Take over'}</button><label className="relative"><span className="sr-only">Ticket status</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.status || 'open'} onChange={event => void updateTicket({ status: event.target.value as Status })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="open">Open</option><option value="pending_support">Pending · support</option><option value="pending_member">Pending · member</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
+                  <span className="text-xs">{ticket?.human_requested ? "Human requested · " : ""}Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><button disabled={working || !ticket || !canManageSupport || isTerminalCase(ticket.status) || ticket.human_requested === undefined} onClick={()=>void updateTicket({handling:ticket?.assigned_to === user?.id ? 'ai':'human'})}>{ticket?.assigned_to === user?.id ? 'Return to AI':'Take over'}</button>{ticket && <SupportCaseStage id={ticket.id} status={ticket.status} editable={canManageSupport} />}
                   <label className="relative"><span className="sr-only">Ticket priority</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.priority || 'normal'} onChange={event => void updateTicket({ priority: event.target.value as Priority })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
                 </div>
               </div>
@@ -370,8 +364,9 @@ const InboxWorkspace: React.FC = () => {
                 {actionError && <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"><AlertCircle size={14} className="mt-0.5 shrink-0" />{actionError}</div>}
                 {canManageSupport && <form onSubmit={sendReply}>
                   <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">{note ? 'Internal note · staff only' : 'Reply to member'}</label><label className="my-2 flex gap-2 text-sm"><input type="checkbox" checked={note} onChange={e => setNote(e.target.checked)} /> Internal note</label>
-                  <textarea disabled={working} id="support-reply" value={reply} onChange={event => setReply(event.target.value)} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
-                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
+                  {!note && isTerminalCase(ticket?.status) && <p role="status">Reopen the case before replying.</p>}
+                  <textarea disabled={working || (!note && isTerminalCase(ticket?.status))} id="support-reply" value={reply} onChange={event => setReply(event.target.value)} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
+                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || (!note && isTerminalCase(ticket.status)) || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
                 </form>}
               </div>
             </>}

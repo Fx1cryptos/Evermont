@@ -12,7 +12,7 @@ const keyFor = (ref, role = 'anon') => {
 }
 
 test('Vite accepts the unprefixed public key without crossing environment boundaries', async () => {
-  const names = ['EVERMONT_REVIEW_BALANCE_WORKSPACE','VERCEL_ENV', 'STAGING_SUPABASE_PROJECT_REF', 'VITE_SUPABASE_URL', 'SUPABASE_URL',
+  const names = ['VITE_SUPPORT_STAFF_TOPIC','VITE_SUPPORT_MEMBER_TOPIC','EVERMONT_REVIEW_BALANCE_WORKSPACE','VERCEL_ENV', 'STAGING_SUPABASE_PROJECT_REF', 'VITE_SUPABASE_URL', 'SUPABASE_URL',
     'NEXT_PUBLIC_SUPABASE_ANON_KEY','NEXT_PUBLIC_SUPABASE_URL', 'EVERMONT_GITHUB_OAUTH_ORIGIN', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY']
   const previousFetch = global.fetch
   global.fetch = async () => Response.json({})
@@ -39,6 +39,15 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(keyFor(productionRef)),
     })
     assert.deepEqual(prod.config.envPrefix, [])
+    const topics = await configure('production',productionRef,keyFor(productionRef),{
+      VITE_SUPPORT_STAFF_TOPIC:'fixture:staff',VITE_SUPPORT_MEMBER_TOPIC:'fixture:{userId}',
+    })
+    assert.deepEqual(topics.config.define, {...prod.config.define,
+      'import.meta.env.VITE_SUPPORT_STAFF_TOPIC':'"fixture:staff"',
+      'import.meta.env.VITE_SUPPORT_MEMBER_TOPIC':'"fixture:{userId}"',
+    })
+    const invalidTopic = await configure('production',productionRef,keyFor(productionRef),{VITE_SUPPORT_MEMBER_TOPIC:'shared'})
+    assert.deepEqual(invalidTopic.config.define,prod.config.define)
     const ignoredReview = await configure('production',productionRef,keyFor(productionRef),{EVERMONT_REVIEW_BALANCE_WORKSPACE:'true'})
     assert.deepEqual(ignoredReview.config.define, prod.config.define)
     const legacyAlias = await configure('production', productionRef, '', {NEXT_PUBLIC_SUPABASE_ANON_KEY:keyFor(productionRef)})

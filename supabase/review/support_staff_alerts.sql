@@ -8,7 +8,7 @@ declare
   handoff boolean := new.human_requested and new.status = 'pending_support';
   priority_alert boolean := new.priority in ('high','urgent');
 begin
-  if new.status in ('resolved','closed') then return new; end if;
+  if new.status in ('resolved','closed','resolved_successfully') then return new; end if;
   if tg_op = 'UPDATE' then
     handoff := handoff and not (old.human_requested and old.status = 'pending_support');
     priority_alert := priority_alert and new.priority is distinct from old.priority;

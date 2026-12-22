@@ -51,6 +51,23 @@ test('funding requires an independent settlement verifier and separate approval;
     const requestRow=(await q('select status,created_by,decided_by from funding_reconciliations where id=$1',[request]))[0]
     assert.equal(requestRow.status,'approved')
     assert.notEqual(requestRow.created_by,requestRow.decided_by)
+
+    // Exercise the later coordination upgrade against a populated ledger.
+    await db.exec(read('supabase/migrations/20261213120000_pending_funding_intents_admin_coordination.sql'))
+    await q("update admin_roles set role='ADMIN' where user_id=$1",[maker])
+    await asUser(maker)
+    assert.equal((await q('select * from search_account_opening_members($1)',[member+'@example.invalid']))[0].member_id,member)
+    assert.equal((await q('select * from balance_review($1)',[member]))[0].account_id,account.account_id)
+    assert.deepEqual(await q('select * from pending_balance_reviews(0)'),[])
+    await q("select record_pending_funding_intent($1,50,'Unsettled fixture')",[account.account_id])
+    assert.deepEqual(await q('select * from member_pending_funding_summary()'),[])
+    await asUser(member)
+    const [summary] = await q('select * from member_pending_funding_summary()')
+    assert.equal(Number(summary.pending_balance),50)
+    assert.equal(Number(summary.available_balance),1000)
+    await assert.rejects(q('select * from pending_balance_reviews(0)'))
+    await db.exec('reset role')
+    assert.equal((await q('select * from ledger_entries where account_id=$1',[account.account_id])).length,1)
   } finally {
     await db.close()
   }

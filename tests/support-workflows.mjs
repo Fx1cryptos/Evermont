@@ -89,28 +89,25 @@ test('activation is owned, distinguishes missing, pending, conflict, permission 
   failure = 1
   await assert.rejects(readActivation(member), /unreachable/)
 })
-test('member post uses restricted inserts; hidden or foreign messages are never requested', async () => {
+test('member post uses the atomic submission RPC; hidden or foreign messages are never requested', async () => {
   const { supportService } = await load('/src/services/supportService.ts')
   const saved = []
   client.auth.getSession = async () => ({ data: { session: null } })
   transport = async (url, opt) => {
+    if (url.pathname.endsWith('/rpc/submit_member_support_message')) {
+      const row = JSON.parse(opt.body)
+      assert.deepEqual(Object.keys(row).sort(),['p_body','p_request','p_subject','p_ticket'])
+      assert.equal(row.p_ticket, saved.length ? ticket : null)
+      assert.equal(row.p_subject, saved.length ? null : 'Subject')
+      assert.ok(row.p_request)
+      saved.push({body:row.p_body})
+      return json(ticket)
+    }
+    assert.equal(opt.method,'GET')
     if (url.pathname.endsWith('/support_conversations')) {
-      if (opt.method === 'POST') {
-        const row = JSON.parse(opt.body)
-        assert.deepEqual(Object.keys(row).sort(), ['subject', 'user_id'])
-        return json({ id: ticket, ...row, status: 'open' })
-      }
       return json(url.searchParams.get('user_id') === 'eq.' + member ? [{ id: ticket, status: 'open' }] : [])
     }
     assert.ok(url.pathname.endsWith('/support_messages'))
-    if (opt.method === 'POST') {
-      const row = JSON.parse(opt.body)
-      assert.equal(row.sender_id, member)
-      assert.equal(row.conversation_id, ticket)
-      assert.equal(row.is_internal, false)
-      saved.push(row)
-      return json(null, 201)
-    }
     assert.equal(url.searchParams.get('is_internal'), 'eq.false')
     assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
     return json(saved)
@@ -155,12 +152,12 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
   transport = async (url, opt) => {
     if (url.pathname.endsWith('/user')) return json({ id: member })
     if (url.pathname.endsWith('/admin_roles')) return json([])
-    if (opt.method === 'PATCH') {
-      assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
-      assert.equal(url.searchParams.get('status'), 'not.in.(resolved,closed)')
-      assert.deepEqual(JSON.parse(opt.body), { human_requested: true, status: 'pending_support' })
+    if (url.pathname.endsWith('/rpc/route_support_case')) {
+      assert.equal(opt.method,'POST')
+      assert.equal(new Headers(opt.headers).get('authorization'),'Bearer fixture')
+      assert.deepEqual(JSON.parse(opt.body), {p_id:ticket,p_action:'handoff'})
       updates++
-      return json([{ id: ticket }])
+      return json({ id: ticket })
     }
     return json([{ id: ticket, user_id: owner }])
   }
@@ -317,6 +314,7 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
     if (url.pathname.endsWith('/support_messages')) {
       assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
       assert.equal(url.searchParams.get('is_internal'), 'eq.false')
+      assert.match(url.searchParams.get('order'), /^turn_number\.desc\.nullslast,/)
       return json([{ id: notice, sender_role: 'member', body: 'Security question' }])
     }
     if(url.pathname.endsWith('/support_knowledge_articles')){
@@ -552,6 +550,10 @@ test('staff retry reconciles an accepted Gmail notification before attempting an
   for (const key of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN']) env(key,'fixture')
   env('GMAIL_FROM_EMAIL',supportMailbox)
   env('SUPPORT_NOTIFICATION_EMAIL',supportMailbox)
+  env('SUPPORT_OUTBOX_REVIEWED','false')
+  const worker = await load('/api/_lib/notifications.ts')
+  await assert.rejects(worker.processSupportNotificationBatch({}), /paused/)
+  await assert.rejects(worker.processConversationNotification({},ticket), /paused/)
   let attempts = 6
   let reconciled = false
   let recorded = false
@@ -591,6 +593,11 @@ test('staff retry reconciles an accepted Gmail notification before attempting an
   }
   const res = {status(n){this.code=n;return this},json(body){this.body=body},setHeader(){}}
   await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{action:'retry',conversationId:ticket}},res)
+  assert.equal(res.code,503)
+  assert.equal(attempts,6)
+  env('SUPPORT_OUTBOX_REVIEWED','true')
+  await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{action:'retry',conversationId:ticket}},res)
+  env('SUPPORT_OUTBOX_REVIEWED','false')
   assert.equal(res.code,200)
   assert.deepEqual(res.body.result,{sent:1,failed:0})
   assert.ok(reconciled && recorded)
@@ -751,6 +758,18 @@ test('authenticated inbox, admin reply and member retrieval with Google unavaila
  assert.deepEqual((await supportService.listMessages(member,ticket)).data.map(m=>m.body),['Synthetic question','Synthetic answer'])
  await supportService.submit(crypto.randomUUID(),ticket,null,'Member follow-up')
  assert.equal(rows.at(-1).body,'Member follow-up')
+ const concurrent = {...reply,requestId:crypto.randomUUID(),message:'One response'}
+ const results = await Promise.all([request('POST',concurrent),request('POST',concurrent)])
+ assert.deepEqual(results.map(r=>r.code).sort(),[200,201])
+ assert.equal(rows.filter(r=>r.id===concurrent.requestId).length,1)
+ for(const status of ['closed','resolved','resolved_successfully']){
+   conversation.status=status
+   const before=rows.length
+   assert.equal((await request('POST',concurrent)).code,200)
+   assert.equal((await request('POST',{...reply,requestId:crypto.randomUUID()})).code,409)
+   assert.ok((await supportService.sendMessage(member,ticket,'Blocked')).error)
+   assert.equal(rows.length,before)
+ }
  staff=false
  assert.equal((await request('GET')).code,403)
  assert.equal((await request('POST',{action:'reply',conversationId:ticket,message:'Denied'})).code,403)
@@ -1122,7 +1141,7 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
   await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
  assert.ok(await call('GET')>=400);assert.equal(writes,0)
  const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice]}
- role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
+ for(role of ['OPERATIONS','COMPLIANCE','READ_ONLY']){assert.equal(await call('POST',receipt),403);assert.equal(writes,0)}
  role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
 })
 
@@ -1241,10 +1260,11 @@ test('only authorized support writers can resolve and reopen a case; persisted r
   transport=async(url,opts)=>{
     if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
     if(url.pathname.endsWith('/admin_roles'))return json([{role}])
-    assert.ok(url.pathname.endsWith('/support_conversations'));assert.equal(opts.method,'PATCH')
-    assert.equal(url.searchParams.get('id'),'eq.'+ticket)
-    writes++;savedStatus=JSON.parse(opts.body).status
-    return json([{id:ticket,status:savedStatus}])
+    assert.ok(url.pathname.endsWith('/rpc/route_support_case'));assert.equal(opts.method,'POST')
+    assert.equal(new Headers(opts.headers).get('authorization'),'Bearer fixture')
+    assert.equal(JSON.parse(opts.body).p_id,ticket)
+    writes++;savedStatus=JSON.parse(opts.body).p_action
+    return json({id:ticket,status:savedStatus})
   }
   const update=async status=>{
     const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
@@ -1255,6 +1275,10 @@ test('only authorized support writers can resolve and reopen a case; persisted r
   role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
   role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
   assert.equal(writes,2)
+  const response={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+  await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,assignSelf:true}},response)
+  assert.equal(response.code,200)
+  assert.equal(savedStatus,'assign')
 })
 
 test('admin balances preserve exact SQL decimals, currencies, and unavailable values',async()=>{
@@ -1280,4 +1304,178 @@ test('disabled aggregates use exact, single-response totals and reject incomplet
   assert.deepEqual(await readCurrencyTotals(client,'checking'),[{currency:'EUR',total:'3.25'},{currency:'USD',total:'10.06'}])
   total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
   code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
+})
+
+test('base support schema: inbox and member previews, equal-time history and handoff availability', async () => {
+  const { default: handler } = await load('/api/support.ts')
+  const { supportService } = await load('/src/services/supportService.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const rows = Array.from({length:201}, (_,i) => ({id:`11111111-1111-4111-8111-${String(i).padStart(12,'0')}`,created_at:'2026-12-15T01:00:00.000001+00:00',conversation_id:ticket}))
+  const conversation = {id:ticket,user_id:member,status:'open',subject:'Test'}
+  let denied = false
+  transport = async (url,opt) => {
+    const p = url.searchParams, path = url.pathname
+    if (path.endsWith('/auth/v1/user')) return json({id:'staff'})
+    if (path.endsWith('/admin_roles')) return json([{role:'SUPPORT'}])
+    if (path.includes('/auth/v1/admin/users/')) return json({id:member})
+    if (/turn_number|human_requested|assistant_resumed/.test(url.search)) return json({code:'42703',message:'missing column'},400)
+    if (path.endsWith('/support_conversations')) {
+      if (denied) return json({code:'42501',message:'PRIVATE DETAIL'},403)
+      if (p.has('latest.order')) assert.equal(p.get('latest.order'),'created_at.desc,id.desc')
+      if (p.has('user_id')) {
+        assert.equal(p.get('user_id'),'eq.'+member)
+        if (!p.has('id')) assert.equal(p.get('support_messages.order'),'created_at.desc,id.desc')
+      }
+      return json([conversation])
+    }
+    if (path.endsWith('/support_messages')) {
+      if (opt.method==='HEAD') return new Response(null,{headers:{'content-range':'0-0/3'}})
+      assert.equal(p.get('order'),'created_at.asc,id.asc')
+      assert.equal(p.get('conversation_id'),'eq.'+ticket)
+      if (!p.get('select').includes('sender_id')) assert.equal(p.get('is_internal'),'eq.false')
+      const offset = Number(p.get('offset'))
+      return json(rows.slice(offset,offset+Number(p.get('limit'))))
+    }
+    return json([])
+  }
+  async function get(query) {
+    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
+    await handler({method:'GET',query,headers:{authorization:'Bearer fixture'}},res)
+    return res
+  }
+  assert.equal((await get({})).code,200)
+  assert.deepEqual((await get({summary:'unread'})).body,{unread:3,waiting:null})
+  assert.equal((await supportService.listConversations(member)).data[0].id,ticket)
+  assert.deepEqual((await supportService.listMessages(member,ticket)).data,rows)
+  assert.deepEqual((await get({id:ticket})).body.messages,rows)
+  denied = true
+  const result = await get({})
+  assert.equal(result.code,500)
+  assert.doesNotMatch(JSON.stringify(result.body),/PRIVATE DETAIL/)
+  assert.match(result.body.error,/42501/)
+})
+
+test('pending funding rejects missing summaries and keeps pending separate from available', async () => {
+  const {pendingFundingService} = await load('/src/services/pendingFundingService.ts')
+  const {rpcFailure} = await load('/src/lib/rpcFailure.ts')
+  const row = {account_id:ticket,available_balance:12,pending_balance:50,total_display_balance:62}
+  for (const response of [json({code:'PGRST202',message:'PRIVATE DETAIL'},404),json(null),json([row])]) {
+    transport = async url => {
+      assert.equal(url.pathname,'/rest/v1/rpc/member_pending_funding_summary')
+      return response
+    }
+    if (response.ok && (await response.clone().json()) !== null) {
+      assert.deepEqual(await pendingFundingService.getMemberSummary(),[row])
+    } else await assert.rejects(pendingFundingService.getMemberSummary(),/information is unavailable/)
+  }
+  assert.match(rpcFailure({code:'PGRST202'}),/signature/)
+  assert.match(rpcFailure({code:'42501'}),/Access denied/)
+  assert.doesNotMatch(rpcFailure({code:'PRIVATE DETAIL',message:'PRIVATE DETAIL'}),/PRIVATE/)
+})
+
+test('staff initiation rechecks the exact verified recipient, reuses cases and reconciles retries', async () => {
+  const handler = (await load('/api/support.ts')).default
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const email='sample@example.invalid', staff=crypto.randomUUID()
+  let role='ADMIN', confirmed=true, searches=0, staffRecipient=false
+  const cases=[], messages=[]
+  transport=async (url,opt) => {
+    const path=url.pathname,p=url.searchParams
+    if(path.endsWith('/auth/v1/user'))return json({id:staff})
+    if(path.endsWith('/admin_roles') && p.get('user_id')==='eq.'+member)
+      return json(staffRecipient ? [{user_id:member}] : [])
+    if(path.endsWith('/admin_roles'))return json([{role}])
+    if(path.endsWith('/profiles')) {
+      searches++
+      if(p.has('email')) {assert.equal(p.get('email'),'ilike.'+email);return json([{id:member,email}])}
+      assert.equal(p.get('id'),'eq.'+member);return json([{id:member,first_name:'Sample'}])
+    }
+    if(path.endsWith('/admin/users/'+member))return json({id:member,email,email_confirmed_at:confirmed?'2026-01-01':null})
+    if(path.endsWith('/support_conversations')) {
+      if(opt.method==='POST'){cases.push({...JSON.parse(opt.body),status:'open'});return json(null,201)}
+      if (p.has('status')) assert.equal(p.get('status'),'not.in.(resolved,closed,resolved_successfully)')
+      return json(cases.filter(row=>['id','user_id','subject'].every(k=>!p.has(k)||p.get(k)==='eq.'+row[k])))
+    }
+    if(path.endsWith('/support_messages')) {
+      if(opt.method==='POST'){const row=JSON.parse(opt.body);messages.push(row);return json({id:row.id},201)}
+      return json(messages.filter(row=>p.get('id')==='eq.'+row.id))
+    }
+    throw Error('Unexpected dependency')
+  }
+  const call=async body=>{
+    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
+    await handler({method:'POST',headers:{authorization:'Bearer fixture'},body},res);return res
+  }
+  const lookup={action:'recipient',email}
+  const send={action:'start',email,memberId:member,subject:'Case',message:'Hello',requestId:notice}
+  for(role of ['OPERATIONS','SUPPORT','READ_ONLY','COMPLIANCE']) {
+    assert.equal((await call(lookup)).code,403);assert.equal((await call(send)).code,403)
+  }
+  assert.equal(searches,0)
+  role='ADMIN';assert.equal((await call(lookup)).body.recipient.member_id,member)
+  staffRecipient=true
+  assert.equal((await call(lookup)).code,404)
+  assert.equal((await call(send)).code,404)
+  staffRecipient=false
+  confirmed=false;assert.equal((await call(send)).code,404)
+  confirmed=true;assert.equal((await call({...send,memberId:staff})).code,400)
+  assert.equal(cases.length,0)
+  assert.equal((await call(send)).code,201)
+  assert.equal((await call(send)).code,200)
+  assert.equal((await call({...send,message:'Different'})).code,409)
+  role='SUPER_ADMIN';assert.equal((await call({...send,requestId:crypto.randomUUID()})).code,201)
+  assert.equal(cases.length,1);assert.equal(cases[0].user_id,member);assert.equal(messages.length,2)
+  assert.equal(messages[0].sender_id,staff);assert.equal(messages[0].conversation_id,cases[0].id)
+  assert.equal(messages[0].is_internal,false);assert.equal(messages[0].read_by_member,false)
+  cases[0].status='resolved_successfully'
+  assert.equal((await call(send)).code,200)
+  assert.equal(messages.length,2)
+  assert.equal((await call({...send,requestId:crypto.randomUUID()})).code,201)
+  assert.equal(cases.length,2)
+  assert.equal(messages[2].conversation_id,cases[1].id)
+})
+
+test('member badge requests an exact owner-scoped count and latest visible unread conversation', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  let unavailable = false
+  transport = async (url, options) => {
+    const query = url.searchParams
+    assert.equal(options.method,'GET')
+    assert.equal(query.get('support_conversations.user_id'),'eq.'+member)
+    assert.equal(query.get('is_internal'),'eq.false')
+    assert.equal(query.get('read_by_member'),'eq.false')
+    assert.equal(query.get('sender_role'),'in.(support,system)')
+    assert.equal(query.get('order'),'created_at.desc,id.desc')
+    assert.equal(query.get('limit'),'1')
+    assert.match(new Headers(options.headers).get('prefer'),/count=exact/)
+    return unavailable ? json({code:'42501'},403) : new Response(JSON.stringify([{conversation_id:ticket}]), {
+      headers:{'content-type':'application/json','content-range':'0-0/7'},
+    })
+  }
+  assert.deepEqual(await supportService.unreadSummary(member),{count:7,latest:ticket})
+  unavailable = true
+  await assert.rejects(supportService.unreadSummary(member),/unavailable/)
+})
+
+test('internal note uses caller identity, validates receipt and never dispatches a notification',async()=>{
+  const handler=(await load('/api/support.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  const requestId=crypto.randomUUID()
+  let confirmed=false
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json([{role:'SUPPORT'}])
+    if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
+    assert.ok(url.pathname.endsWith('/rpc/add_internal_support_note'))
+    assert.equal(new Headers(opts.headers).get('authorization'),'Bearer staff-session')
+    assert.deepEqual(JSON.parse(opts.body),{p_ticket:ticket,p_request:requestId,p_body:'Fixture note'})
+    return json(confirmed?requestId:null)
+  }
+  const send=async()=>{
+    const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
+    await handler({method:'POST',headers:{authorization:'Bearer staff-session'},body:{action:'note',conversationId:ticket,requestId,message:'Fixture note'}},r)
+    return r
+  }
+  assert.equal((await send()).code,503)
+  confirmed=true;assert.equal((await send()).body.message.id,requestId)
 })

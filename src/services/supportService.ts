@@ -1,6 +1,7 @@
+import { isTerminalCase } from '../../shared/supportCategories'
 import { supabase } from '@/lib/supabase'
 
-export type SupportStatus = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
+export type SupportStatus = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'resolved_successfully' | 'closed'
 export type SupportConversation = {
   id: string
   subject: string
@@ -45,6 +46,15 @@ export async function memberAction(
 }
 
 export const supportService = {
+  async unreadSummary(owner: string) {
+    const { data, error, count } = await supabase.from('support_messages')
+      .select('conversation_id,support_conversations!inner(user_id)', { count: 'exact' })
+      .eq('support_conversations.user_id', owner).eq('is_internal', false).eq('read_by_member', false)
+      .in('sender_role', ['support','system']).order('created_at', {ascending:false})
+      .order('id', {ascending:false}).limit(1)
+    if (error || count == null) throw Error('Unread count unavailable')
+    return { count, latest: data?.[0]?.conversation_id }
+  },
   async listConversations(userId: string) {
     const { data, error } = await supabase
       .from('support_conversations')
@@ -57,20 +67,22 @@ export const supportService = {
       .neq('unread.sender_role', 'member')
       .limit(1, { referencedTable: 'unread' })
       .eq('support_messages.is_internal', false)
-      .order('turn_number',{referencedTable:'support_messages',ascending:false,nullsFirst:false})
       .order('created_at', { referencedTable: 'support_messages', ascending: false })
+      .order('id', { referencedTable: 'support_messages', ascending: false })
       .limit(1, { referencedTable: 'support_messages' })
       .order('updated_at', { ascending: false })
+      .order('id')
     return { data: (data || []) as SupportConversation[], error }
   },
   async getConversation(userId: string, id: string) {
-    const { data, error } = await supabase
-      .from('support_conversations')
-      .select('id,subject,status,human_requested,assistant_resumed,assigned_to ,created_at,updated_at')
-      .eq('id', id)
-      .eq('user_id', userId)
-      .maybeSingle()
-    return { data: data as SupportConversation | null, error }
+    const baseFields = 'id,subject,status,assigned_to,created_at,updated_at'
+    const read = (fields: string) => supabase.from('support_conversations')
+      .select(fields).eq('id', id).eq('user_id', userId).maybeSingle()
+    let result = await read(baseFields + ',human_requested,assistant_resumed')
+    // Older installations support staff messaging without the AI handoff columns.
+    if (result.error?.code === '42703') result = await read(baseFields)
+    const { data, error } = result
+    return { data: data as unknown as SupportConversation | null, error }
   },
   async listMessages(userId: string, conversationId: string) {
     const conversation = await this.getConversation(userId, conversationId)
@@ -87,7 +99,7 @@ export const supportService = {
         .select('id,conversation_id,sender_role,body,created_at,read_by_member,read_by_support')
         .eq('conversation_id', conversationId)
         .eq('is_internal', false)
-        .order('turn_number',{ascending:true,nullsFirst:true}).order('created_at')
+        .order('created_at')
         .order('id')
         .range(start, start + size - 1)
       if (error) return { data: [], error }
@@ -109,42 +121,17 @@ export const supportService = {
     void memberAction(result.data, 'notify')
     return result
   },
-  async createConversation(userId: string, subject: string, body: string) {
-    const { data: conversation, error: conversationError } = await supabase
-      .from('support_conversations')
-      .insert({ user_id: userId, subject: subject.trim() })
-      .select('id,subject,status,created_at,updated_at')
-      .single()
-    if (conversationError || !conversation)
-      return { data: null, error: conversationError || new Error('Conversation could not be created') }
-    const { error: messageError } = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversation.id,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!messageError) void memberAction(conversation.id, 'notify')
-    return { data: conversation as SupportConversation, error: messageError }
+  async createConversation(userId: string, subject: string, body: string, requestId = crypto.randomUUID()) {
+    const result = await this.submit(requestId, null, subject, body)
+    if (result.error || !result.data) return { data: null, error: result.error }
+    return this.getConversation(userId, result.data)
   },
-  async sendMessage(userId: string, conversationId: string, body: string) {
+  async sendMessage(userId: string, conversationId: string, body: string, requestId = crypto.randomUUID()) {
     const conversation = await this.getConversation(userId, conversationId)
     if (conversation.error || !conversation.data)
       return { error: conversation.error || new Error('Conversation not found') }
-    if (['closed', 'resolved'].includes(conversation.data.status))
+    if (isTerminalCase(conversation.data.status))
       return { error: new Error('This conversation is closed.') }
-    const result = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversationId,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!result.error) void memberAction(conversationId, 'notify')
-    return result
+    return this.submit(requestId, conversationId, null, body)
   },
 }

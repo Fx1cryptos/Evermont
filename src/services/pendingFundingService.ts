@@ -18,7 +18,7 @@ export interface MemberPendingFundingRow {
 export const pendingFundingService = {
   async getMemberSummary(): Promise<MemberPendingFundingRow[]> {
     const { data, error } = await supabase.rpc('member_pending_funding_summary')
-    if (error) throw new Error('Pending funding information is unavailable.')
-    return (data ?? []) as MemberPendingFundingRow[]
+    if (error || !Array.isArray(data)) throw new Error('Pending funding information is unavailable.')
+    return data as MemberPendingFundingRow[]
   },
 }

@@ -73,7 +73,7 @@ create trigger on_human_support_reply after insert on public.support_messages fo
 
 -- Reject replies to closed tickets even if a client calls PostgREST directly.
 create policy support_open_member_posts on public.support_messages as restrictive for insert to authenticated
-with check (exists (select 1 from public.support_conversations c where c.id=conversation_id and c.user_id=(select auth.uid()) and c.status not in ('resolved','closed')));
+with check (exists (select 1 from public.support_conversations c where c.id=conversation_id and c.user_id=(select auth.uid()) and c.status not in ('resolved','closed','resolved_successfully')));
 -- Serialize submissions per authenticated member; service/staff delivery is unaffected.
 create or replace function public.limit_member_chat_writes() returns trigger
 language plpgsql security invoker set search_path='' as $$

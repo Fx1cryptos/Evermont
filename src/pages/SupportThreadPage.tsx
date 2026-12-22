@@ -1,4 +1,8 @@
-import { isHumanComplaint } from '../../shared/supportCategories'
+import { usePageVisible } from '@/hooks/usePageVisible'
+import { useSWRConfig } from 'swr'
+import { SupportCaseStage } from '@/components/SupportCaseStage'
+import { SupportConnectionStatus } from '@/components/member/SupportBadge'
+import { isHumanComplaint, isTerminalCase } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, Send, Headphones } from 'lucide-react'
@@ -6,7 +10,6 @@ import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { supabase } from '@/lib/supabase'
 import { memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
@@ -33,30 +36,30 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
+  const visible = usePageVisible()
+  const { mutate: refresh } = useSWRConfig()
   useEffect(() => {
-    const channel = supabase
-      .channel('thread-' + id)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'conversation_id=eq.' + id },
-        () => {
-          void mutate()
-        },
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
+    if (!visible || !data || error) return
+    const unread = data.messages.filter(m => m.sender_role !== 'member' && !m.read_by_member).map(m => m.id)
+    if (!unread.length) return
+    let active = true
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const acknowledge = async () => {
+      for (let i = 0; active && i < unread.length; i += 100) {
+        if (!await memberAction(id, 'read', unread.slice(i, i + 100))) {
+          if (active) retry = setTimeout(run, 15000)
+          return
+        }
+      }
+      if (active) await refresh(key => Array.isArray(key) && key[1] === owner &&
+        ['member-unread','support-list'].includes(key[0]))
     }
-  }, [id, mutate])
-  useEffect(() => {
-    if (!data) return
-    const unread = data.messages
-      .filter((m) => m.sender_role !== 'member' && !m.read_by_member)
-      .map((m) => m.id)
-    for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
-  }, [id, data])
-  const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
-  const assistantMode = data && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
+    const run = () => { void acknowledge().catch(() => undefined) }
+    run()
+    return () => { active = false; clearTimeout(retry) }
+  }, [visible, id, owner, data, error, refresh])
+  const closed = isTerminalCase(data?.conversation.status)
+  const assistantMode = data && !closed && data.conversation.human_requested === false && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
@@ -71,6 +74,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     event.preventDefault()
     if (!draft.trim() || sending.current || busy || closed) return
     sending.current = true
+    setNotice('Sending message…')
     setBusy(true)
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
@@ -79,6 +83,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
       attempt.current = null
       setDraft('')
       setNotice('Message saved.')
+      void refresh(['support-list', owner]).catch(() => undefined)
       void mutate().catch(() => undefined)
     } catch {
       setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')
@@ -113,9 +118,11 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         <header className="flex flex-wrap items-center justify-between gap-4 bg-[#07142D] p-5 text-white">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
-            <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
+        <SupportConnectionStatus />
+            <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id}</p>}
+            {data && <SupportCaseStage id={id} status={data.conversation.status} />}
           </div>
-          {data && <p className="text-sm">{closed ? 'Conversation closed' : data.conversation.human_requested || data.conversation.assigned_to || (isHumanComplaint(data.conversation.subject) && !data.conversation.assistant_resumed) ? 'Human support' : 'EVERMONT AI Support'}</p>}
+          {data && <p className="text-sm">{closed ? 'Conversation closed' : assistantMode ? 'EVERMONT AI Support' : 'EVERMONT Support'}</p>}
           {assistantMode && (
             <button
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 py-2 text-sm"

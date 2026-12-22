@@ -1,6 +1,8 @@
+import { isTerminalCase } from '../shared/supportCategories.js'
+import { staffConversation, verifiedRecipient } from './_lib/staffConversation.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
-import { processConversationNotification } from './_lib/notifications.js'
+import { deliveryReviewed, processConversationNotification } from './_lib/notifications.js'
 
 import { assistMember } from './_lib/assistant.js'
 
@@ -17,10 +19,12 @@ export default async function handler(request: RequestLike, response: ResponseLi
     return
   }
 
-  if (!getBearerToken(request)) {
+  const token = getBearerToken(request)
+  if (!token) {
     response.status(401).json({ error: 'Sign in to continue.' })
     return
   }
+  let operation = 'authentication'
   let client
   try {
     client = getSupabaseAdmin()
@@ -35,14 +39,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
         response.status(403).json({ error: 'You do not have permission to view support tickets.' })
         return
       }
+      operation = 'unread count'
       if (getQueryString(request, 'summary') === 'unread') {
         const { count, error } = await client.from('support_messages').select('id',{count:'exact',head:true})
           .eq('sender_role','member').eq('read_by_support',false).eq('is_internal',false)
-        if (error || count === null) throw new Error('Unread count unavailable')
+        if (error || count === null) throw error ?? new Error('Unread count unavailable')
         const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
           .eq('human_requested',true).eq('status','pending_support').is('assigned_to',null)
-        if (handoffs.error || handoffs.count === null) throw new Error('Handoff count unavailable')
-        response.status(200).json({ unread: count, waiting: handoffs.count })
+        response.status(200).json({ unread: count, waiting: handoffs.error ? null : handoffs.count })
         return
       }
       const id = getQueryString(request, 'id')
@@ -51,23 +55,26 @@ export default async function handler(request: RequestLike, response: ResponseLi
           response.status(400).json({ error: 'Invalid ticket ID.' })
           return
         }
+        operation = 'ticket lookup'
         const { data: conversation, error } = await client.from('support_conversations')
           .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at')
           .eq('id', id)
           .maybeSingle()
-        if (error || !conversation) {
+        if (error) throw error
+        if (!conversation) {
           response.status(404).json({ error: 'Support ticket not found.' })
           return
         }
         const { data: memberData } = await client.auth.admin.getUserById(conversation.user_id)
+        operation = 'message history'
         const messages = []
         for (let offset = 0; ; offset += 200) {
           let query = client.from('support_messages')
             .select('id,conversation_id,sender_id,sender_role,body,is_internal,read_by_member,read_by_support,created_at')
-            .eq('conversation_id', id).order('turn_number',{ascending:true,nullsFirst:true}).order('created_at').order('id').range(offset, offset + 199)
+            .eq('conversation_id', id).order('created_at').order('id').range(offset, offset + 199)
           if (!canManageSupport(user)) query = query.eq('is_internal',false)
           const {data:page,error:loadError} = await query
-          if (loadError) throw new Error('Unable to load ticket messages')
+          if (loadError) throw loadError
           messages.push(...(page || []))
           if (!page || page.length < 200) break
         }
@@ -93,9 +100,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
       const query = getQueryString(request, 'q')?.toLocaleLowerCase() ?? ''
       const page = Math.max(0, Math.min(100000, Number.parseInt(getQueryString(request,'page') || '0',10) || 0))
       const pageSize = 40
+      operation = 'inbox'
       let conversationsQuery = client.from('support_conversations')
-        .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body),unread:support_messages(count)')
-        .eq('latest.is_internal',false).order('turn_number',{referencedTable:'latest',ascending:false,nullsFirst:false}).order('created_at',{referencedTable:'latest',ascending:false})
+        .select('id,user_id,subject,status,priority,assigned_to,last_message_at,created_at,updated_at,latest:support_messages(body,created_at),unread:support_messages(count)')
+        .eq('latest.is_internal',false).order('created_at',{referencedTable:'latest',ascending:false})
         .order('id',{referencedTable:'latest',ascending:false}).limit(1,{referencedTable:'latest'})
         .eq('unread.is_internal',false).eq('unread.sender_role','member').eq('unread.read_by_support',false)
         .order('last_message_at', { ascending: false })
@@ -109,7 +117,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         else { response.status(200).json({conversations:[],hasMore:false}); return }
       }
       const { data: conversations, error } = await conversationsQuery
-      if (error) throw new Error('Unable to load support tickets')
+      if (error) throw error
       const filtered = (conversations || []).slice(0,pageSize)
       const owners = [...new Set(filtered.map(row=>row.user_id))]
       const profiles = owners.length ? await client.from('profiles').select('id,first_name,last_name').in('id',owners) : {data:[]}
@@ -118,28 +126,69 @@ export default async function handler(request: RequestLike, response: ResponseLi
         ...item,
         memberName:names.get(item.user_id) || null,
         unreadCount: unread?.[0]?.count ?? 0,
+        previewAt: latest?.[0]?.created_at ?? null,
         preview: latest?.[0]?.body ?? '',
       })) })
       return
     }
 
+    operation = 'ticket update'
     if (request.method === 'POST') {
       const body = bodyRecord(request.body)
       const action = getString(body?.action, 20)
-      const conversationId = getString(body?.conversationId, 36)
+      let conversationId = getString(body?.conversationId, 36)
       if (!['notify','handoff','read','assistant'].includes(action || '') && !canManageSupport(user)) {
         response.status(403).json({ error: 'You do not have permission to respond to support tickets.' })
         return
+      }
+      if (action === 'recipient' || action === 'start') {
+        if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
+          response.status(403).json({error:'Administrator access required.'}); return
+        }
+        operation = 'verified recipient lookup'
+        const email = getString(body?.email, 254)?.toLowerCase()
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          response.status(400).json({error:'Enter a complete member email address.'}); return
+        }
+        const recipient = await verifiedRecipient(client,email)
+        if (!recipient) { response.status(404).json({error:'No unique verified member found.'}); return }
+        if (action === 'recipient') { response.status(200).json({recipient}); return }
+        const subject = getString(body?.subject,120)
+        if (recipient.member_id !== body?.memberId || !subject || !getString(body?.message,4000) ||
+            typeof body?.requestId !== 'string' || !UUID_PATTERN.test(body.requestId)) {
+          response.status(400).json({error:'Verify the recipient, subject and message.'}); return
+        }
+        operation = 'start conversation'
+        // Resolve a lost acknowledgement before opening another case, even after closure.
+        const prior = await client.from('support_messages').select('id,conversation_id,body,created_at')
+          .eq('id',body.requestId).eq('sender_id',user.id).eq('sender_role','support').eq('is_internal',false).maybeSingle()
+        if (prior.error) throw prior.error
+        if (prior.data) {
+          const original = await client.from('support_conversations').select('id').eq('id',prior.data.conversation_id)
+            .eq('user_id',recipient.member_id).eq('subject',subject).maybeSingle()
+          if (original.error) throw original.error
+          if (!original.data || prior.data.body !== getString(body.message,4000)) {
+            response.status(409).json({error:'Conflicting message request.'}); return
+          }
+          response.status(200).json({conversationId:original.data.id,message:{id:prior.data.id,created_at:prior.data.created_at}}); return
+        }
+        conversationId = await staffConversation(client,recipient.member_id,subject)
+        // Confirm ownership even after a concurrent insert or a key conflict.
+        const check = await client.from('support_conversations').select('id').eq('id',conversationId)
+          .eq('user_id',recipient.member_id).eq('subject',subject).not('status','in','(resolved,closed,resolved_successfully)').maybeSingle()
+        if (check.error) throw check.error
+        if (!check.data) { response.status(409).json({error:'Case changed. Refresh before sending.'}); return }
       }
       if (!conversationId || !UUID_PATTERN.test(conversationId)) {
         response.status(400).json({ error: 'A valid ticket ID is required.' })
         return
       }
       const { data: conversation, error: ticketError } = await client.from('support_conversations')
-        .select('id,user_id')
+        .select('id,user_id,status')
         .eq('id', conversationId)
         .maybeSingle()
-      if (ticketError || !conversation) {
+      if (ticketError) throw ticketError
+      if (!conversation) {
         response.status(404).json({ error: 'Support ticket not found.' })
         return
       }
@@ -157,7 +206,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       }
 
       if (['notify','handoff','read','assistant'].includes(action || '')) {
-        if (conversation.user_id !== user.id) {
+        if (user.roleUnavailable || user.role || conversation.user_id !== user.id) {
           response.status(403).json({ error: 'You cannot process notifications for another member.' })
           return
         }
@@ -167,7 +216,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
           return
         }
         if (action === 'handoff') {
-          const {data, error} = await client.from('support_conversations').update({human_requested:true,status:'pending_support'}).eq('id',conversationId).eq('user_id',user.id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+          operation = 'member handoff'
+          const {data,error} = await getSupabaseAdmin(token).rpc('route_support_case', {
+            p_id:conversationId, p_action:'handoff',
+          })
           if (error) throw error
           response.status(!data ? 409 : 200).json(!data ? {error:'Handoff unavailable. Send a normal message to support.'} : {requested:true})
           return
@@ -181,6 +233,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
         }
         console.info({event:'support.member.notification_requested'})
         await assistMember(client, conversationId,user.id).catch(() => false)
+        if (!deliveryReviewed()) {
+          response.status(202).json({ queuedOnly: true })
+          return
+        }
         // A handoff can queue a member notification and a staff alert. Use the
         // existing atomic scoped claim; leave further jobs durable for retry.
         const result = { sent: 0, failed: 0 }
@@ -194,22 +250,30 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
 
-      if (action === 'reply' || action === 'note') {
+      if (action === 'reply' || action === 'start' || action === 'note') {
         const message = getString(body?.message, 4000)
         if (!message) {
           response.status(400).json({ error: 'Write a reply of 1–4,000 characters.' })
           return
         }
-        if (action === 'note') {
-          const note = await client.rpc('add_internal_support_note',{p_ticket:conversationId,p_staff:user.id,p_body:message})
-          if (note.error) {response.status(503).json({error:'Internal notes are not available.'}); return}
-          response.status(201).json({message:{id:note.data}}); return
-        }
         const requestId = body?.requestId ?? body?.messageId
         if (typeof requestId !== 'string' || !UUID_PATTERN.test(requestId)) {
           response.status(400).json({error:'A reply request ID is required.'}); return
         }
-        const { data, error } = await client.from('support_messages').insert({
+        if (action === 'note') {
+          operation = 'internal note'
+          const note = await getSupabaseAdmin(token).rpc('add_internal_support_note', {
+            p_ticket:conversationId, p_request:requestId, p_body:message,
+          })
+          if (note.error || note.data !== requestId) {
+            response.status(503).json({error:'Internal note not confirmed. Retry with the same draft.'}); return
+          }
+          response.status(201).json({message:{id:note.data}}); return
+        }
+        operation = 'staff reply'
+        // A lost acknowledgement can be retried even after subsequent closure.
+        const terminal = isTerminalCase(conversation.status)
+        const { data, error } = terminal ? {data:null,error:null} : await client.from('support_messages').insert({
           id: requestId,
           conversation_id: conversationId,
           sender_id: user.id,
@@ -219,23 +283,27 @@ export default async function handler(request: RequestLike, response: ResponseLi
           read_by_member: false,
           read_by_support: true,
         }).select('id,created_at').single()
-        if (error?.code === '23505') {
+        if (terminal || error?.code === '23505') {
           const prior = await client.from('support_messages').select('id,created_at,body')
             .eq('id',requestId).eq('conversation_id',conversationId).eq('sender_id',user.id)
             .eq('sender_role','support').eq('is_internal',false).maybeSingle()
           if (prior.error) throw new Error('Could not confirm reply')
           if (prior.data?.body === message) {
-            response.status(200).json({message:{id:prior.data.id,created_at:prior.data.created_at}}); return
+            response.status(200).json({conversationId,message:{id:prior.data.id,created_at:prior.data.created_at}}); return
           }
-          response.status(409).json({error:'Reply request conflicts with a previous submission.'}); return
+          response.status(409).json({error:terminal ? 'Reopen the case before replying.' : 'Reply request conflicts with a previous submission.'}); return
         }
-        if (error) throw new Error('Unable to save the support reply')
+        if (error) throw error
         console.info({event:'support.staff_reply.saved'})
-        response.status(201).json({ message: data })
+        response.status(201).json({ conversationId, message: data })
         return
       }
 
       if (action === 'retry') {
+        if (!deliveryReviewed()) {
+          response.status(503).json({error:'Email retries paused pending delivery review.'})
+          return
+        }
         console.info({event:'support.notification.retry'})
         const { error } = await client.from('support_notification_outbox').update({
           status: 'pending',
@@ -269,23 +337,21 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       const updates: Record<string, string | null> = {}
-      if (body?.handling === 'ai' || body?.handling === 'human') {
-        const human = body.handling === 'human'
-        const {data,error} = await client.from('support_conversations')
-          .update({human_requested:human,assistant_resumed:!human,assigned_to:human ? user.id : null,status:human ? 'pending_support':'open'})
-          .eq('id',id).not('status','in','(resolved,closed)').select('id').maybeSingle()
-        if (error) throw error
-        response.status(data ? 200 : 409).json(data ? {conversation:data} : {error:'Reopen the ticket first.'})
-        return
-      }
-      if (body?.assignSelf === true) updates.assigned_to = user.id
-      if (body?.status !== undefined) {
-        const status = getString(body.status, 32)
-        if (!status || !['open', 'pending_member', 'pending_support', 'resolved', 'closed'].includes(status)) {
-          response.status(400).json({ error: 'Choose a valid ticket status.' })
-          return
+      const assigning = body?.assignSelf === true
+      if (assigning || body?.handling !== undefined || body?.status !== undefined) {
+        const action = assigning ? "assign" : body.handling ?? body.status
+        const allowed = assigning ? ["assign"] : body.handling !== undefined ? ['ai','human'] : ['open','pending_member','pending_support','resolved','closed']
+        if (typeof action !== 'string' || !allowed.includes(action) || body.priority !== undefined ||
+            [body.assignSelf,body.handling,body.status].filter(value => value !== undefined).length !== 1) {
+          response.status(400).json({error:'Choose one valid case action.'}); return
         }
-        updates.status = status
+        operation = 'case routing'
+        const {data,error} = await getSupabaseAdmin(token).rpc('route_support_case',{p_id:id,p_action:action})
+        if (error) throw error
+        if (!data || data.id !== id || (body.status !== undefined && data.status !== action)) {
+          response.status(409).json({error:'Case change not confirmed. Refresh the case.'}); return
+        }
+        response.status(200).json({conversation:data}); return
       }
       if (body?.priority !== undefined) {
         const priority = getString(body.priority, 16)
@@ -312,8 +378,14 @@ export default async function handler(request: RequestLike, response: ResponseLi
 
     response.setHeader('Allow', 'GET, POST, PATCH, OPTIONS')
     response.status(405).json({ error: 'Method not allowed.' })
-  } catch {
-    console.error({event:'support.request.failed',method:request.method})
-    response.status(500).json({ error: 'The support service could not complete this request.' })
+  } catch (error) {
+    // Never log PostgREST details: they can contain message text or member data.
+    const code = error && typeof error === 'object' && 'code' in error &&
+      typeof error.code === 'string' && /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(error.code)
+      ? error.code : undefined
+    console.error({event:'support.request.failed', method:request.method, operation, code, status:500})
+    const diagnostic = request.method === 'GET' && operation !== 'authentication' && code
+      ? ` Support ${operation} (${code}).` : ''
+    response.status(500).json({ error: 'The support service could not complete this request.' + diagnostic })
   }
 }

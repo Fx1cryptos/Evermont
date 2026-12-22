@@ -99,18 +99,19 @@ async function getMessage(id: string, accessToken: string): Promise<GmailFullMes
   }
 }
 
-async function findVerifiedMember(client: SupabaseClient, email: string): Promise<string | null> {
+export async function findVerifiedMember(client: SupabaseClient, email: string): Promise<string | null> {
   const { data: profiles, error } = await client.from('profiles')
     .select('id,email')
     .ilike('email', escapeLikeValue(email))
     .limit(2)
   if (error) throw new Error('Member email lookup failed')
+  if (profiles?.length !== 1) return null
   const profile = (profiles || []).find(row => row.email?.trim().toLowerCase() === email)
   if (!profile) return null
 
   const { data, error: authError } = await client.auth.admin.getUserById(profile.id)
   const authUser = data.user
-  if (authError || !authUser?.email || authUser.email.trim().toLowerCase() !== email || !authUser.email_confirmed_at) {
+  if (authError || authUser?.id !== profile.id || !authUser?.email || authUser.email.trim().toLowerCase() !== email || !authUser.email_confirmed_at) {
     return null
   }
   return authUser.id

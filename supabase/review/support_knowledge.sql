@@ -86,7 +86,7 @@ begin new.handling_floor=new.turn_counter; new.handling_changed_at=clock_timesta
 drop trigger if exists track_support_handling_change on public.support_conversations;
 create trigger track_support_handling_change before update on public.support_conversations for each row
  when(old.assistant_resumed is distinct from new.assistant_resumed or old.human_requested is distinct from new.human_requested or old.assigned_to is distinct from new.assigned_to
-      or (old.status in ('resolved','closed')) is distinct from (new.status in ('resolved','closed')))
+      or (old.status in ('resolved','closed','resolved_successfully')) is distinct from (new.status in ('resolved','closed','resolved_successfully')))
  execute function public.track_support_handling_change();
 -- Even a repeated explicit "return to AI" invalidates work started before that decision.
 drop trigger if exists explicit_support_handling_decision on public.support_conversations;
@@ -149,7 +149,7 @@ language sql stable security invoker set search_path='' as $$
  select c.id,c.user_id,m.id from public.support_messages m join public.support_conversations c on c.id=m.conversation_id
  where m.assistant_claimed_at <= now()-interval '1 minute' and m.sender_role='member' and not m.is_internal
  and m.sender_id=c.user_id and m.turn_number>c.handling_floor
- and not c.human_requested and c.assigned_to is null and c.status not in ('resolved','closed')
+ and not c.human_requested and c.assigned_to is null and c.status not in ('resolved','closed','resolved_successfully')
  and not exists(select from public.support_messages n where n.conversation_id=c.id and not n.is_internal
  and n.turn_number>m.turn_number)
  order by m.assistant_claimed_at limit 10;
@@ -182,7 +182,7 @@ create or replace function public.guard_support_email_turn() returns trigger lan
 declare ticket public.support_conversations%rowtype;
 begin
  select * into strict ticket from public.support_conversations where id=new.conversation_id for update;
- if ticket.status in ('resolved','closed') or
+ if ticket.status in ('resolved','closed','resolved_successfully') or
     (new.sender_role='support' and ((ticket.assistant_resumed and not ticket.human_requested)
       or (ticket.assigned_to is not null and ticket.assigned_to is distinct from new.sender_id))) then
    raise exception using errcode='PT409',message='Email turn no longer eligible';

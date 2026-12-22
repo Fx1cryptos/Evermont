@@ -1,3 +1,4 @@
+import { SupportConnectionStatus } from '@/components/member/SupportBadge'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
 import React, { useRef, useState } from 'react'
@@ -14,6 +15,7 @@ const labels: Record<SupportStatus, string> = {
   pending_member: 'Waiting on you',
   pending_support: 'Awaiting Human Support',
   resolved: 'Resolved',
+  resolved_successfully: 'Resolved Successfully',
   closed: 'Closed',
 }
 export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
@@ -69,6 +71,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           <strong className="mb-2 block text-2xl font-semibold text-white">Your private inbox</strong>Ask a
           question, follow a request, or reach your member support team.
         </p>
+        <SupportConnectionStatus />
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={creating} aria-pressed={showForm && human} onClick={() => { setHuman(true); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0504AA]"><Headphones size={16} /> Chat with EVERMONT Support</button>
           <button type="button" disabled={creating} aria-pressed={showForm && !human} onClick={() => { setHuman(false); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl border border-[#C9A227] px-4 py-3 text-sm font-semibold"><MessageCircle size={16} /> Ask EVERMONT AI</button>

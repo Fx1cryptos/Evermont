@@ -10,3 +10,7 @@ export const complaintSubject = (category: ComplaintCategory, subject: string) =
 export function isHumanComplaint(subject: unknown): boolean {
   return typeof subject === 'string' && complaintCategories.some(category => subject.startsWith(category + ': '))
 }
+
+export function isTerminalCase(status: unknown): boolean {
+  return status === 'closed' || status === 'resolved' || status === 'resolved_successfully'
+}

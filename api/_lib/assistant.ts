@@ -1,4 +1,4 @@
-import { isHumanComplaint } from '../../shared/supportCategories.js'
+import { isHumanComplaint, isTerminalCase } from '../../shared/supportCategories.js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type Article = { topic: string; keywords: string; answer: string }
@@ -75,7 +75,7 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     (isHumanComplaint(conversation.subject) && !conversation.assistant_resumed) ||
     conversation.human_requested ||
     conversation.assigned_to ||
-    ['resolved', 'closed'].includes(conversation.status)
+    isTerminalCase(conversation.status)
   )
     return false
   const { data: turns, error: readError } = await client
@@ -83,6 +83,7 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
     .select('id,body,sender_role')
     .eq('conversation_id', ticket)
     .eq('is_internal', false)
+    // Select the same latest visible turn as the fenced claim/completion RPCs.
     .order('turn_number', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
