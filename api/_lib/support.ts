@@ -20,6 +20,7 @@ export type AuthenticatedSupportUser = {
   id: string
   email?: string
   role?: SupportRole
+  roleUnavailable?: boolean
 }
 
 const viewRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'OPERATIONS', 'SUPPORT'])
@@ -67,6 +68,7 @@ export async function authenticateSupportUser(
   return {
     id: data.user.id,
     email: data.user.email ?? undefined,
+    roleUnavailable: Boolean(roleError),
     role: !roleError && roleRow?.role ? roleRow.role as SupportRole : undefined,
   }
 }

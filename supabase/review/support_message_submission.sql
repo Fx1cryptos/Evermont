@@ -32,7 +32,7 @@ begin
   end if;
   if ticket_id is null then
     insert into public.support_conversations(user_id,subject) values(owner_id,trim(p_subject)) returning id into ticket_id;
-  elsif not exists(select 1 from public.support_conversations where id=ticket_id and user_id=owner_id and status not in ('resolved','closed')) then
+  elsif not exists(select 1 from public.support_conversations where id=ticket_id and user_id=owner_id and status::text not in ('resolved','closed','resolved_successfully')) then
     raise exception 'Support conversation unavailable';
   end if;
   insert into public.support_messages(conversation_id,sender_id,sender_role,body,is_internal,client_request_id)

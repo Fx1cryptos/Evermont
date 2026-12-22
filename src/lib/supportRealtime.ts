@@ -10,17 +10,35 @@ export function subscribeToInbox(client: SupabaseClient, topic: string | undefin
     if (!active || timer) return
     timer = setTimeout(() => { timer = undefined; if (active) refresh() }, 150)
   }
-  const channel = client.channel(topic.trim(), {config:{private:true}})
-    .on('broadcast', {event:'*'}, invalidate)
-    .subscribe(status => {
-      if (!active) return
+  let channel: ReturnType<SupabaseClient['channel']> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let delay = 1000
+  const join = () => {
+    if (!active) return
+    const current = client.channel(topic.trim(), {config:{private:true}})
+    channel = current
+    current.on('broadcast', {event:'*'}, () => {
+      if (current === channel) invalidate()
+    }).subscribe(status => {
+      if (!active || current !== channel) return
       connected?.(status === 'SUBSCRIBED')
-      if (status === 'SUBSCRIBED') invalidate()
+      if (status === 'SUBSCRIBED') {
+        delay = 1000
+        invalidate() // Catch up on events missed while disconnected.
+      } else if (status === 'CLOSED') {
+        // The SDK retries transient errors itself, but a closed channel is final.
+        channel = undefined
+        retry = setTimeout(join, delay)
+        delay = Math.min(30000, delay * 2)
+      }
     })
+  }
+  join()
   return () => {
     active = false
     clearTimeout(timer)
-    void client.removeChannel(channel)
+    clearTimeout(retry)
+    if (channel) void client.removeChannel(channel)
   }
 }
 

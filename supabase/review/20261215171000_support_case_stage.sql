@@ -3,7 +3,8 @@ begin;
 create table public.support_case_history (
   revision bigint generated always as identity primary key,
   conversation_id uuid not null references public.support_conversations(id),
-  actor uuid not null, changed_at timestamptz not null default clock_timestamp(),
+  actor uuid, actor_kind text not null default 'user',
+  check ((actor_kind='user' and actor is not null) or (actor_kind='assistant' and actor is null)), changed_at timestamptz not null default clock_timestamp(),
   previous_stage text not null, stage text not null check(stage in ('pending','reviewing','undergoing_verification','resolved','resolved_successfully')),
   previous_assignee uuid, resulting_assignee uuid,
   previous_human boolean, resulting_human boolean,
@@ -23,7 +24,9 @@ begin
      (new.status,new.assigned_to,to_jsonb(new)->'human_requested',to_jsonb(new)->'assistant_resumed',new.case_revision)
     then return new; end if;
   if not exists(select from public.support_case_history h where h.conversation_id=old.id
-    and h.revision=new.case_revision and h.revision>coalesce(old.case_revision,0) and h.actor=auth.uid()
+    and h.revision=new.case_revision and h.revision>coalesce(old.case_revision,0) and (h.actor=auth.uid() or (auth.uid() is null and current_setting('role')='service_role'
+      and ((h.actor_kind='assistant' and h.reason in ('Assistant handoff','Assistant limit'))
+        or (h.actor_kind='user' and h.reason in ('Staff reply','Member turn')))))
     and h.previous_status=old.status and h.resulting_status=new.status
     and h.previous_assignee is not distinct from old.assigned_to
     and h.resulting_assignee is not distinct from new.assigned_to
@@ -40,7 +43,7 @@ for each row execute function public.check_support_transition();
 -- Return only the current stage to the owner. Never project staff history or identities to members.
 create function public.support_case_stage(p_id uuid) returns table(stage text,revision bigint)
 language sql stable security definer set search_path=pg_catalog as $$
-  select case when h.resulting_status=c.status or (h.stage not in ('resolved','resolved_successfully') and c.status not in ('resolved','closed')) then h.stage else c.status::text end,coalesce(h.revision,0)
+  select case when h.resulting_status=c.status or (h.stage not in ('resolved','resolved_successfully') and c.status::text not in ('resolved','closed','resolved_successfully')) then h.stage else c.status::text end,coalesce(h.revision,0)
   from public.support_conversations c left join lateral (
     select stage,revision,resulting_status from public.support_case_history where conversation_id=c.id order by revision desc limit 1
   ) h on true where c.id=p_id and ((c.user_id=auth.uid() and public.support_member_session()) or public.is_support_view_staff());
@@ -63,7 +66,7 @@ begin
   was_resumed:=(to_jsonb(ticket)->>'assistant_resumed')::boolean;
   human:=was_human; resumed:=was_resumed; assignee:=ticket.assigned_to;
   if p_route in ('handoff','ai','human','assign') then
-    if ticket.status in ('closed','resolved','resolved_successfully') then return null; end if;
+    if ticket.status::text in ('closed','resolved','resolved_successfully') then return null; end if;
     mapped:=ticket.status;
     p_stage:=case when current_stage.stage in ('reviewing','undergoing_verification')
       then current_stage.stage else 'pending' end;

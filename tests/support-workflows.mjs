@@ -757,6 +757,18 @@ test('authenticated inbox, admin reply and member retrieval with Google unavaila
  assert.deepEqual((await supportService.listMessages(member,ticket)).data.map(m=>m.body),['Synthetic question','Synthetic answer'])
  await supportService.submit(crypto.randomUUID(),ticket,null,'Member follow-up')
  assert.equal(rows.at(-1).body,'Member follow-up')
+ const concurrent = {...reply,requestId:crypto.randomUUID(),message:'One response'}
+ const results = await Promise.all([request('POST',concurrent),request('POST',concurrent)])
+ assert.deepEqual(results.map(r=>r.code).sort(),[200,201])
+ assert.equal(rows.filter(r=>r.id===concurrent.requestId).length,1)
+ for(const status of ['closed','resolved','resolved_successfully']){
+   conversation.status=status
+   const before=rows.length
+   assert.equal((await request('POST',concurrent)).code,200)
+   assert.equal((await request('POST',{...reply,requestId:crypto.randomUUID()})).code,409)
+   assert.ok((await supportService.sendMessage(member,ticket,'Blocked')).error)
+   assert.equal(rows.length,before)
+ }
  staff=false
  assert.equal((await request('GET')).code,403)
  assert.equal((await request('POST',{action:'reply',conversationId:ticket,message:'Denied'})).code,403)
@@ -1128,7 +1140,7 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
   await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
  assert.ok(await call('GET')>=400);assert.equal(writes,0)
  const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice]}
- role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
+ for(role of ['OPERATIONS','COMPLIANCE','READ_ONLY']){assert.equal(await call('POST',receipt),403);assert.equal(writes,0)}
  role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
 })
 

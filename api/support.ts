@@ -1,3 +1,4 @@
+import { isTerminalCase } from '../shared/supportCategories.js'
 import { staffConversation, verifiedRecipient } from './_lib/staffConversation.js'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getBearerToken, authenticateSupportUser, canManageSupport, canViewSupport, getQueryString, getString, getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
@@ -183,7 +184,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       const { data: conversation, error: ticketError } = await client.from('support_conversations')
-        .select('id,user_id')
+        .select('id,user_id,status')
         .eq('id', conversationId)
         .maybeSingle()
       if (ticketError) throw ticketError
@@ -205,7 +206,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       }
 
       if (['notify','handoff','read','assistant'].includes(action || '')) {
-        if (conversation.user_id !== user.id) {
+        if (user.roleUnavailable || user.role || conversation.user_id !== user.id) {
           response.status(403).json({ error: 'You cannot process notifications for another member.' })
           return
         }
@@ -270,7 +271,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
           response.status(201).json({message:{id:note.data}}); return
         }
         operation = 'staff reply'
-        const { data, error } = await client.from('support_messages').insert({
+        // A lost acknowledgement can be retried even after subsequent closure.
+        const terminal = isTerminalCase(conversation.status)
+        const { data, error } = terminal ? {data:null,error:null} : await client.from('support_messages').insert({
           id: requestId,
           conversation_id: conversationId,
           sender_id: user.id,
@@ -280,7 +283,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           read_by_member: false,
           read_by_support: true,
         }).select('id,created_at').single()
-        if (error?.code === '23505') {
+        if (terminal || error?.code === '23505') {
           const prior = await client.from('support_messages').select('id,created_at,body')
             .eq('id',requestId).eq('conversation_id',conversationId).eq('sender_id',user.id)
             .eq('sender_role','support').eq('is_internal',false).maybeSingle()
@@ -288,7 +291,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           if (prior.data?.body === message) {
             response.status(200).json({conversationId,message:{id:prior.data.id,created_at:prior.data.created_at}}); return
           }
-          response.status(409).json({error:'Reply request conflicts with a previous submission.'}); return
+          response.status(409).json({error:terminal ? 'Reopen the case before replying.' : 'Reply request conflicts with a previous submission.'}); return
         }
         if (error) throw error
         console.info({event:'support.staff_reply.saved'})

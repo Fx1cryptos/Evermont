@@ -1,3 +1,4 @@
+import { isTerminalCase } from '../../shared/supportCategories.js'
 import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { findVerifiedMember } from './gmailSync.js'
@@ -17,7 +18,7 @@ export async function staffConversation(client: SupabaseClient, owner: string, s
   const latest = await cases.select('id,status').eq('user_id',owner).eq('subject',subject)
     .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle()
   if (latest.error) throw latest.error
-  if (latest.data && !['resolved','closed'].includes(latest.data.status)) return latest.data.id as string
+  if (latest.data && !isTerminalCase(latest.data.status)) return latest.data.id as string
   const hex = createHash('sha256').update(JSON.stringify(['staff-case',owner,subject,latest.data?.id])).digest('hex')
   const id = `${hex.slice(0,8)}-${hex.slice(8,12)}-8${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`
   const result = await client.from('support_conversations').insert({id,user_id:owner,subject})

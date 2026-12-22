@@ -1,6 +1,7 @@
+import { isTerminalCase } from '../../shared/supportCategories'
 import { supabase } from '@/lib/supabase'
 
-export type SupportStatus = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
+export type SupportStatus = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'resolved_successfully' | 'closed'
 export type SupportConversation = {
   id: string
   subject: string
@@ -129,7 +130,7 @@ export const supportService = {
     const conversation = await this.getConversation(userId, conversationId)
     if (conversation.error || !conversation.data)
       return { error: conversation.error || new Error('Conversation not found') }
-    if (['closed', 'resolved'].includes(conversation.data.status))
+    if (isTerminalCase(conversation.data.status))
       return { error: new Error('This conversation is closed.') }
     return this.submit(requestId, conversationId, null, body)
   },

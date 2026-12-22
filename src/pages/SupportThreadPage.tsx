@@ -2,7 +2,7 @@ import { usePageVisible } from '@/hooks/usePageVisible'
 import { useSWRConfig } from 'swr'
 import { SupportCaseStage } from '@/components/SupportCaseStage'
 import { SupportConnectionStatus } from '@/components/member/SupportBadge'
-import { isHumanComplaint } from '../../shared/supportCategories'
+import { isHumanComplaint, isTerminalCase } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, Send, Headphones } from 'lucide-react'
@@ -43,17 +43,22 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     const unread = data.messages.filter(m => m.sender_role !== 'member' && !m.read_by_member).map(m => m.id)
     if (!unread.length) return
     let active = true
+    let retry: ReturnType<typeof setTimeout> | undefined
     const acknowledge = async () => {
       for (let i = 0; active && i < unread.length; i += 100) {
-        if (!await memberAction(id, 'read', unread.slice(i, i + 100))) return
+        if (!await memberAction(id, 'read', unread.slice(i, i + 100))) {
+          if (active) retry = setTimeout(run, 15000)
+          return
+        }
       }
       if (active) await refresh(key => Array.isArray(key) && key[1] === owner &&
         ['member-unread','support-list'].includes(key[0]))
     }
-    void acknowledge().catch(() => undefined)
-    return () => { active = false }
+    const run = () => { void acknowledge().catch(() => undefined) }
+    run()
+    return () => { active = false; clearTimeout(retry) }
   }, [visible, id, owner, data, error, refresh])
-  const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
+  const closed = isTerminalCase(data?.conversation.status)
   const assistantMode = data && !closed && data.conversation.human_requested === false && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
@@ -69,6 +74,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     event.preventDefault()
     if (!draft.trim() || sending.current || busy || closed) return
     sending.current = true
+    setNotice('Sending message…')
     setBusy(true)
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
@@ -77,6 +83,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
       attempt.current = null
       setDraft('')
       setNotice('Message saved.')
+      void refresh(['support-list', owner]).catch(() => undefined)
       void mutate().catch(() => undefined)
     } catch {
       setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')

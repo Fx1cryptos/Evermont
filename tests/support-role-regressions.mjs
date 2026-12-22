@@ -62,3 +62,40 @@ test('missing topic, channel interruption and cleanup report honest polling stat
   signal('SUBSCRIBED');signal('CHANNEL_ERROR');signal('SUBSCRIBED');close();signal('CLOSED')
   assert.deepEqual(states,[false,false,true,false,true])
 })
+
+test('private inbox rejoins after closure, catches up once and ignores retired channels', async t => {
+  const {subscribeToInbox}=await import('../src/lib/supportRealtime.ts')
+  t.mock.timers.enable({apis:['setTimeout']})
+  const channels=[]
+  let reads=0
+  const client={
+    channel(topic,options){
+      assert.equal(topic,'member:fixture')
+      assert.equal(options.config.private,true)
+      const channel={
+        on(kind,filter,callback){this.event=callback;return this},
+        subscribe(callback){this.signal=callback;return this}
+      }
+      channels.push(channel)
+      return channel
+    }
+  }
+  const stop=subscribeToInbox(client,'member:fixture',()=>reads++)
+  channels[0].signal('SUBSCRIBED')
+  t.mock.timers.tick(150)
+  channels[0].signal('CLOSED')
+  channels[0].signal('CLOSED')
+  t.mock.timers.tick(1000)
+  assert.equal(channels.length,2)
+  channels[1].signal('SUBSCRIBED')
+  channels[1].event()
+  channels[1].event()
+  t.mock.timers.tick(150)
+  assert.equal(reads,2)
+  channels[0].event()
+  channels[1].signal('CLOSED')
+  stop()
+  t.mock.timers.tick(30000)
+  assert.equal(reads,2)
+  assert.equal(channels.length,2)
+})

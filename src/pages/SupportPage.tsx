@@ -15,6 +15,7 @@ const labels: Record<SupportStatus, string> = {
   pending_member: 'Waiting on you',
   pending_support: 'Awaiting Human Support',
   resolved: 'Resolved',
+  resolved_successfully: 'Resolved Successfully',
   closed: 'Closed',
 }
 export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
