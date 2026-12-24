@@ -898,6 +898,43 @@ test('staff alerts retry temporary Gmail failures and reconcile an accepted send
   assert.ok(writes.every((row) => !('payload' in row)))
 })
 
+test('public staff reply email links to the authenticated conversation without copying message content',async()=>{
+ const {deliverSupportNotification}=await load('/api/_lib/notifications.ts')
+ const {supportMailbox}=await load('/api/_lib/gmail.ts')
+ for(const key of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN'])env(key,'fixture')
+ env('GMAIL_FROM_EMAIL',supportMailbox);env('SUPPORT_NOTIFICATION_EMAIL',supportMailbox)
+ env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ const messageId='55555555-5555-4555-8555-555555555555'
+ const received='2026-12-08T10:12:00.000Z'
+ let sentBody=''
+ transport=async(url,opt)=>{
+  if(url.hostname==='oauth2.googleapis.com')return json({access_token:'fixture'})
+  if(url.pathname.endsWith('/profile'))return json({emailAddress:supportMailbox})
+  if(url.pathname.endsWith('/send')){
+   const raw=Buffer.from(JSON.parse(opt.body).raw,'base64url').toString()
+   assert.match(raw,/^To: member@example\.invalid$/m)
+   sentBody=Buffer.from(raw.split('\r\n\r\n')[1],'base64').toString()
+   return json({id:'sent-reply',threadId:'thread'})
+  }
+  if(url.pathname.endsWith('/auth/v1/admin/users/'+member))return json({id:member,email:'member@example.invalid',email_confirmed_at:'2026-01-01'})
+  if(url.pathname.endsWith('/support_conversations'))return json({user_id:member,subject:'Private support question',priority:'normal',status:'open',gmail_thread_id:null})
+  if(url.pathname.endsWith('/support_messages')){
+   if(opt.method==='PATCH')return json([])
+   if(url.searchParams.get('id')==='eq.'+messageId)return json({id:messageId,body:'Private body with account 12345678',created_at:received,is_internal:false,sender_role:'support'})
+   return json(null)
+  }
+  if(url.pathname.endsWith('/support_notification_outbox'))return json({id:notice})
+  assert.fail('unexpected notification request '+url.pathname)
+ }
+ const ok=await deliverSupportNotification(client,{id:notice,conversation_id:ticket,message_id:messageId,
+  event_type:'support_reply',created_at:received,locked_at:received,attempt_count:1,payload:{}})
+ assert.equal(ok,true)
+ assert.match(sentBody,new RegExp('/support/'+ticket))
+ assert.match(sentBody,new RegExp('Reference: '+ticket))
+ assert.match(sentBody,new RegExp('Received: '+received))
+ assert.doesNotMatch(sentBody,/Private body|12345678/)
+})
+
 test('published article revisions ground contextual follow-ups; sensitive and unknown turns escalate', async()=>{
  const { approvedAnswer } = await load('/api/_lib/assistant.ts')
  env('GEMINI_API_KEY','fixture');env('GEMINI_MODEL','gemini-fixture')
