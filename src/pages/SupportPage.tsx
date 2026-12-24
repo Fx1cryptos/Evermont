@@ -43,9 +43,10 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   )
   const owner = user?.id
   const refresh = inbox.mutate
+  const conversationKey = (inbox.data ?? []).map(row=>row.id).join(',')
   useEffect(() => {
-    if (owner) return watchSupport(supabase,{owner},() => { void refresh().catch(() => undefined) })
-  },[owner,refresh])
+    if (owner) return watchSupport(supabase,{owner,tickets:conversationKey ? conversationKey.split(',') : []},() => { void refresh().catch(() => undefined) })
+  },[conversationKey,owner,refresh])
   const rows = inbox.data || []
   const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
   const create = async (event: React.FormEvent) => {

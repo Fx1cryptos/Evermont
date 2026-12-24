@@ -125,6 +125,35 @@ test('member post uses restricted inserts; hidden or foreign messages are never 
   assert.ok((await supportService.sendMessage('another', ticket, 'No')).error)
   assert.equal(saved.length, 2)
 })
+
+test('member support notice count and recent messages use only owned conversations and public staff replies',async()=>{
+ const {supportService}=await load('/src/services/supportService.ts')
+ const urls=[]
+ transport=async(url,opt)=>{
+  urls.push({url,opt})
+  if(url.pathname.endsWith('/support_conversations')){
+   assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+   return json([{id:ticket,subject:'Card question'}])
+  }
+  assert.ok(url.pathname.endsWith('/support_messages'))
+  assert.equal(url.searchParams.get('conversation_id'),'in.('+ticket+')')
+  assert.equal(url.searchParams.get('is_internal'),'eq.false')
+  assert.equal(url.searchParams.get('sender_role'),'in.(support,system)')
+  if(opt.method==='HEAD'){
+  return new Response(null,{status:200,headers:{'content-range':'*/1'}})
+  }
+  return json([
+   {id:notice,conversation_id:ticket,sender_role:'support',body:'We received your question.',created_at:'2026-01-02T00:00:00Z',read_by_member:false},
+   {id:'44444444-4444-4444-8444-444444444444',conversation_id:ticket,sender_role:'system',body:'A specialist is assigned.',created_at:'2026-01-01T00:00:00Z',read_by_member:true},
+  ])
+ }
+ const result=await supportService.getMemberNotices(member)
+ assert.equal(result.error,null)
+ assert.equal(result.unreadCount,1)
+ assert.deepEqual(result.data.map(message=>message.subject),['Card question','Card question'])
+ assert.equal(result.data[0].body,'We received your question.')
+ assert.equal(urls.filter(item=>item.url.pathname.endsWith('/support_messages')).length,2)
+})
 test('Gemini only receives topic labels and returns approved content; provider failure leaves ordinary support intact', async () => {
   const articles=[{topic:'activation',keywords:'activate,activation',answer:'Open Activation for your current requirements.'}]
   const { approvedAnswer } = await load('/api/_lib/assistant.ts')

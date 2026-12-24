@@ -24,6 +24,7 @@ import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
 import { supportRequest } from '@/services/adminSupportRequest'
+import { useSupportTyping } from '@/hooks/useSupportTyping'
 
 type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
@@ -124,6 +125,7 @@ const InboxWorkspace: React.FC = () => {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [actionError, setActionError] = useState('')
+  const typingState = useSupportTyping(id, Boolean(id && canManageSupport && !note))
 
   const { data: gmailStatus, error: gmailError, mutate: refreshGmailStatus } = useSWR<GmailStatus>(
     canManageSupport && user ? ['support-gmail-status',user.id] : null,
@@ -219,6 +221,7 @@ const InboxWorkspace: React.FC = () => {
       })
       if (!receipt.message?.id || (!note && receipt.message.id !== replyAttempt.current.key)) throw new Error('Reply not confirmed')
       replyAttempt.current = null
+      typingState.stop()
       setReply('')
       void Promise.all([refreshDetail(), refreshInbox()]).catch(() => undefined)
     } catch {
@@ -394,7 +397,8 @@ const InboxWorkspace: React.FC = () => {
                 {actionError && <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"><AlertCircle size={14} className="mt-0.5 shrink-0" />{actionError}</div>}
                 {canManageSupport && <form onSubmit={sendReply}>
                   <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">{note ? 'Internal note · staff only' : 'Reply to member'}</label><label className="my-2 flex gap-2 text-sm"><input type="checkbox" checked={note} onChange={e => setNote(e.target.checked)} /> Internal note</label>
-                  <textarea disabled={working} id="support-reply" value={reply} onChange={event => setReply(event.target.value)} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
+                  <textarea disabled={working} id="support-reply" value={reply} onChange={event => { setReply(event.target.value); if (!note) typingState.typing() }} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
+                  {typingState.otherTyping && !note && <p role="status" className="mt-2 text-xs text-[#0504AA]">Member is typing…</p>}
                   <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
                 </form>}
               </div>

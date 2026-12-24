@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-type Scope = { staffId: string } | { owner: string; ticket?: string }
+type Scope = { staffId: string } | { owner: string; ticket?: string; tickets?: string[] }
 
 // Never merge event payloads into the UI. Read through the existing authorized queries.
 export function watchSupport(client: SupabaseClient, scope: Scope, refresh: () => void) {
@@ -19,8 +19,13 @@ export function watchSupport(client: SupabaseClient, scope: Scope, refresh: () =
   for (const event of ['INSERT', 'UPDATE'] as const) {
     channel.on('postgres_changes', {event, schema:'public', table:'support_conversations',
       ...(!staff && {filter:scope.ticket ? 'id=eq.'+scope.ticket : 'user_id=eq.'+scope.owner})}, invalidate)
-    if (staff || scope.ticket) channel.on('postgres_changes', {event, schema:'public', table:'support_messages',
-      ...(!staff && {filter:'conversation_id=eq.'+scope.ticket})}, invalidate)
+    if (staff) channel.on('postgres_changes', {event, schema:'public', table:'support_messages'}, invalidate)
+    else {
+      const tickets = scope.ticket ? [scope.ticket] : [...new Set(scope.tickets ?? [])]
+      for (const ticket of tickets) channel.on('postgres_changes', {
+        event,schema:'public',table:'support_messages',filter:'conversation_id=eq.'+ticket,
+      },invalidate)
+    }
   }
   channel.subscribe(status => { if (status === 'SUBSCRIBED') invalidate() })
   return () => {

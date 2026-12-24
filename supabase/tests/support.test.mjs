@@ -2,6 +2,45 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {PGlite} from '@electric-sql/pglite'
+
+test('typing realtime policy restricts private broadcasts to the conversation owner and support viewers',async()=>{
+ const db=new PGlite()
+ const file=f=>readFileSync(f,'utf8')
+ try{
+  await db.exec(`create role anon;create role authenticated;create schema auth;create schema realtime;
+   create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.uid')::uuid $$;
+   create function realtime.topic() returns text language sql stable as $$ select current_setting('test.topic') $$;
+   create table admin_roles(user_id uuid primary key,role text);
+   create table support_conversations(id uuid primary key,user_id uuid not null);
+   create table support_messages(id uuid primary key default gen_random_uuid(),conversation_id uuid,sender_id uuid,sender_role text,is_internal boolean,body text);
+   create table realtime.messages(id bigint generated always as identity,topic text,extension text,event text,payload jsonb);
+   grant usage on schema auth,realtime to authenticated;grant select on admin_roles,support_conversations to authenticated;grant select,insert on support_messages to authenticated;alter table support_messages enable row level security;
+   grant select,insert on realtime.messages to authenticated;alter table realtime.messages enable row level security;
+   alter table support_conversations enable row level security;alter table admin_roles enable row level security;
+   create policy roles_self on admin_roles for select to authenticated using(user_id=auth.uid());`)
+  await db.exec(file('supabase/migrations/20261124120000_support_staff_reply_permissions.sql'))
+  await db.exec('create policy conversation_owner_or_staff on support_conversations for select to authenticated using(user_id=auth.uid() or public.is_support_view_staff())')
+  await db.exec(file('supabase/migrations/20261208120000_support_typing_realtime.sql'))
+  const owner=crypto.randomUUID(),other=crypto.randomUUID(),staff=crypto.randomUUID(),ticket=crypto.randomUUID()
+  await db.query('insert into support_conversations values($1,$2)',[ticket,owner])
+  await db.query('insert into admin_roles values($1,$2)',[staff,'OPERATIONS'])
+  const topic='support-typing:'+ticket
+  const session=async(uid)=>{await db.exec('reset role');await db.query("select set_config('test.uid',$1,false)",[uid]);await db.query("select set_config('test.topic',$1,false)",[topic]);await db.exec('set role authenticated')}
+  await session(owner)
+  await db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}])
+  await session(other)
+  assert.equal((await db.query('select count(*)::int as n from realtime.messages')).rows[0].n,0)
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}]))
+  await session(staff)
+  assert.equal((await db.query('select count(*)::int as n from realtime.messages')).rows[0].n,1)
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true,body:'private'}]))
+  await db.exec('reset role')
+  await db.query("select set_config('test.uid',$1,false)",[other])
+  await db.query("select set_config('test.topic',$1,false)",[topic])
+  await db.exec('set role authenticated')
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}]))
+ }finally{await db.close()}
+})
 test('database role matrix, private notes, handoff notification and article publication',async()=>{
  const db=new PGlite()
  try {

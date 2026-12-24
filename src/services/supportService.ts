@@ -22,6 +22,9 @@ export type SupportMessage = {
   body: string
   created_at: string
 }
+export type MemberSupportNotice = Pick<SupportMessage,
+  'id' | 'conversation_id' | 'sender_role' | 'body' | 'created_at' | 'read_by_member'> &
+  { subject: string }
 
 export async function memberAction(
   conversationId: string,
@@ -57,6 +60,51 @@ export function submissionFailure(error: unknown): string {
 }
 
 export const supportService = {
+  async getMemberNotices(userId: string, pageSize = 200) {
+    const conversations: Array<{id:string;subject:string}> = []
+    for (let start = 0; ; start += pageSize) {
+      const {data,error} = await supabase.from('support_conversations')
+        .select('id,subject').eq('user_id',userId)
+        .order('updated_at',{ascending:false}).range(start,start+pageSize-1)
+      if (error) return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds:[] as string[],error}
+      const page = data ?? []
+      conversations.push(...page)
+      if (page.length < pageSize) break
+    }
+    const conversationIds = conversations.map(conversation=>conversation.id)
+    if (!conversations.length) return {data:[] as MemberSupportNotice[],unreadCount:0,conversationIds,error:null}
+
+    const subjects = new Map(conversations.map(conversation=>[conversation.id,conversation.subject]))
+    const unreadCounts:number[] = []
+    const recent:MemberSupportNotice[] = []
+    for (let start = 0; start < conversations.length; start += 100) {
+      const ids = conversations.slice(start,start+100).map(conversation=>conversation.id)
+      const [unread,messages] = await Promise.all([
+        supabase.from('support_messages').select('id',{count:'exact',head:true})
+          .in('conversation_id',ids).eq('is_internal',false)
+          .in('sender_role',['support','system']).eq('read_by_member',false),
+        supabase.from('support_messages')
+          .select('id,conversation_id,sender_role,body,created_at,read_by_member')
+          .in('conversation_id',ids).eq('is_internal',false)
+          .in('sender_role',['support','system'])
+          .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(20),
+      ])
+      if (unread.error || unread.count === null || messages.error)
+        return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds,error:unread.error || messages.error}
+      unreadCounts.push(unread.count)
+      recent.push(...(messages.data ?? []).map(message=>({
+        ...(message as Omit<MemberSupportNotice,'subject'>),
+        subject:subjects.get(message.conversation_id) ?? 'Support conversation',
+      })))
+    }
+    recent.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id))
+    return {data:recent.slice(0,20),unreadCount:unreadCounts.reduce((sum,count)=>sum+count,0),conversationIds,error:null}
+  },
+  async markMemberNoticeRead(userId: string, conversationId: string, messageId: string) {
+    const owned = await this.getConversation(userId,conversationId)
+    if (owned.error || !owned.data) return false
+    return memberAction(conversationId,'read',[messageId])
+  },
   async listConversations(userId: string) {
     const { data, error } = await supabase
       .from('support_conversations')

@@ -5,12 +5,14 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, Send, Headphones } from 'lucide-react'
 import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
+import { useSupportTyping } from '@/hooks/useSupportTyping'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
 import { supabase } from '@/lib/supabase'
 import { submissionFailure, memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
+  const typingState = useSupportTyping(id, true)
   const location = useLocation()
   const attempt = useRef<{ draft: string; key: string } | null>(null)
   const sending = useRef(false)
@@ -67,6 +69,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
       if (result.error) throw result.error
       if (result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
+      typingState.stop()
       setDraft('')
       setNotice('Message saved.')
       void mutate().catch(() => undefined)
@@ -174,11 +177,12 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 id="reply"
                 className="rounded-xl border p-3"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => { setDraft(e.target.value); typingState.typing() }}
                 maxLength={4000}
                 rows={3}
                 required
               />
+              {typingState.otherTyping && <p role="status" className="text-xs text-[#0504AA]">Support is typing…</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <small>Never share passwords, PINs or sign-in codes.</small>
                 <button

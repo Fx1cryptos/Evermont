@@ -21,7 +21,7 @@ test('a staff user can follow an unread inbox row, reply, and reopen the selecte
     '@/contexts/AuthContext': "const user={id:'staff'}; export const useAuth=()=>({user})",
     '@/components/admin/AdminLayout': 'export const AdminLayout=({children})=>children',
     '@/lib/supportRealtime': 'export const subscribeToInbox=()=>()=>{}',
-    '@/lib/supabase': 'export const supabase={}',
+    '@/lib/supabase': 'export const supabase={channel:()=>({on(){return this},subscribe(){return this},send:async()=>{}}),removeChannel:async()=>{}}',
     '@/services/adminSupportRequest': 'export const supportRequest=(...args)=>globalThis.__inboxRequest(...args)',
   }
   let receipt=false, submissions=0
