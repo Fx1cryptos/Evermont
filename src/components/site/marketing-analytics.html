@@ -23,6 +23,15 @@
       gtag('config', 'G-YMT8BC6X9V')
     </script>
 
+<script>
+      window.addEventListener('message', function(event) {
+        if (event.source !== window.parent || event.data?.type !== 'evermont_public_analytics') return
+        var allowed = ['campaign_impression', 'popup_impression', 'popup_dismiss', 'membership_cta', 'account_opening_cta']
+        if (typeof event.data.name !== 'string' || allowed.indexOf(event.data.name) === -1) return
+        window.dataLayer = window.dataLayer || []
+        window.dataLayer.push({ event: event.data.name })
+      })
+    </script>
 </head><body>    <!-- Google Tag Manager (noscript) -->
     <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NDSVHBPC" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <!-- End Google Tag Manager (noscript) --></body></html>

@@ -1,45 +1,48 @@
 import React, { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
-import { LOGO_PATH, SITE_NAME, SITE_POSITIONING, SITE_SHORT_NAME } from '@/config/site'
+import { SITE_NAME } from '@/config/site'
+import { SeasonalAnnouncement, SeasonalPopup, trackPublicEvent } from './ChristmasCampaign'
+
+const PORTAL = 'https://app.evermontcredit.online'
 
 export const PRIMARY_NAV = [
-  { label: 'Banking', to: '/services/checking' },
-  { label: 'Loans', to: '/loans' },
-  { label: 'Wealth', to: '/services/wealth' },
-  { label: 'Security', to: '/security' },
-  { label: 'About', to: '/about' },
-  { label: 'Contact', to: '/contact' },
+  { label: 'Home', to: '/' },
+  { label: 'About Us', to: '/about' },
+  { label: 'Services', to: '/services/checking' },
+  { label: 'Wealth Management', to: '/services/wealth' },
+  { label: 'Digital Assets', to: '/services/digital-assets' },
+  { label: 'Resources', to: '/resources' },
+  { label: 'Contact Us', to: '/contact' },
 ]
 
-const linkClass = ({ isActive }: { isActive: boolean }) => `transition-colors hover:text-[#0504AA] ${isActive ? 'text-[#0504AA]' : ''}`
+const linkClass = ({ isActive }: { isActive: boolean }) => `public-nav-link transition-colors ${isActive ? 'is-active' : ''}`
 
 export const SiteHeader: React.FC = () => {
   const [open, setOpen] = useState(false)
-  return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
-        <Link to="/" className="flex items-center gap-3" aria-label={`${SITE_NAME} home`}>
-          <img src={LOGO_PATH} alt={`${SITE_NAME} logo`} width={44} height={44} className="h-11 w-11 rounded-xl object-contain" />
-          <span className="text-lg font-bold tracking-[-0.04em] text-[#101533]">{SITE_SHORT_NAME}</span>
-          <span className="hidden border-l border-slate-200 pl-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C9A227] sm:block">{SITE_POSITIONING}</span>
+  return <>
+    <header className="public-header sticky top-0 z-40">
+      <SeasonalAnnouncement />
+      <div className="public-header__inner mx-auto flex max-w-7xl items-center justify-between px-5 py-3 lg:px-8">
+        <Link to="/" className="shrink-0" aria-label={`${SITE_NAME} home`}>
+          <img src="/images/evermont-wordmark-navy.svg" alt="Evermont Credit Union — Private Wealth. Personal Service." width="220" height="48" className="h-11 w-auto" />
         </Link>
-        <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex" aria-label="Primary navigation">
+        <nav className="hidden items-center gap-5 text-xs font-semibold xl:flex" aria-label="Primary navigation">
           {PRIMARY_NAV.map(item => <NavLink key={item.to} to={item.to} className={linkClass}>{item.label}</NavLink>)}
         </nav>
-        <div className="hidden items-center gap-3 sm:flex">
-          <Link to="/login" className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#0504AA] transition-colors hover:bg-blue-50">Sign In</Link>
-          <Link to="/membership" className="rounded-full bg-[#0504AA] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition hover:bg-[#0807c8]">Membership Information</Link>
+        <div className="hidden items-center gap-2 xl:flex">
+          <a href={`${PORTAL}/login`} className="public-login-link">Member Login</a>
+          <a href={`${PORTAL}/register`} onClick={() => trackPublicEvent('account_opening_cta')} className="public-button public-button--small">Open an Account</a>
         </div>
-        <button type="button" className="rounded-lg p-2 text-[#0504AA] lg:hidden" onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
+        <button type="button" className="public-menu-button rounded-md p-2 xl:hidden" onClick={() => setOpen(!open)} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="public-mobile-nav">{open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}</button>
       </div>
-      {open && (
-        <nav className="flex flex-col gap-1 border-t border-slate-100 bg-white px-5 py-4 lg:hidden" aria-label="Mobile navigation">
-          {PRIMARY_NAV.map(item => <Link key={item.to} to={item.to} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-sm font-semibold text-slate-700 hover:bg-blue-50">{item.label}</Link>)}
-          <Link to="/login" onClick={() => setOpen(false)} className="mt-2 rounded-lg border border-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-[#0504AA]">Sign In</Link>
-          <Link to="/membership" onClick={() => setOpen(false)} className="rounded-lg bg-[#0504AA] px-3 py-3 text-center text-sm font-semibold text-white">Membership Information</Link>
-        </nav>
-      )}
+      {open && <nav id="public-mobile-nav" className="public-mobile-nav flex flex-col gap-1 px-5 py-3 xl:hidden" aria-label="Mobile navigation">
+        {PRIMARY_NAV.map(item => <Link key={item.to} to={item.to} onClick={() => setOpen(false)}>{item.label}</Link>)}
+        <Link to="/membership" onClick={() => setOpen(false)}>Explore Membership</Link>
+        <a href={`${PORTAL}/login`} onClick={() => setOpen(false)}>Member Login</a>
+        <a className="public-button" href={`${PORTAL}/register`} onClick={() => { trackPublicEvent('account_opening_cta'); setOpen(false) }}>Open an Account</a>
+      </nav>}
     </header>
-  )
+    <SeasonalPopup />
+  </>
 }

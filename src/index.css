@@ -80,3 +80,122 @@ textarea:focus {
 .private-shell .account-tile { border-top: 2px solid #0504aa; background: linear-gradient(135deg, white 65%, #f3f4fc); }
 
 @media (min-width:1024px){.private-shell > [data-sidebar-open="true"]{margin-left:264px}}
+
+/* Public marketing experience: midnight navy, champagne, ivory and quiet neutrals. */
+.public-site { background: #F7F5EF; color: #0B1930; }
+.public-site h1,.public-site h2,.public-site h3 { font-family: Georgia, 'Times New Roman', serif; }
+.public-header { background: rgb(255 255 255 / 96%); border-bottom: 1px solid rgb(11 25 48 / 12%); backdrop-filter: blur(14px); }
+.public-nav-link { color: #4E5A69; text-decoration: none; }
+.public-nav-link:hover,.public-nav-link.is-active { color: #0B1930; }
+.public-nav-link.is-active::after { content: ''; display: block; height: 1px; margin-top: 4px; background: #C8A96B; }
+.public-login-link { padding: .7rem .8rem; color: #0B1930; font-size: .8rem; font-weight: 650; }
+.public-menu-button { color: #0B1930; }
+.public-mobile-nav { border-top: 1px solid rgb(11 25 48 / 12%); background: #fff; }
+.public-mobile-nav > a:not(.public-button) { border-radius: .35rem; padding: .7rem .8rem; color: #0B1930; font-size: .9rem; font-weight: 600; }
+.public-mobile-nav > a:hover { background: #F7F5EF; }
+.public-button,.seasonal-button { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; border: 1px solid #0B1930; border-radius: 999px; background: #0B1930; padding: .82rem 1.2rem; color: #fff; font-size: .85rem; font-weight: 650; text-decoration: none; transition: background-color .2s ease, color .2s ease, transform .2s ease; }
+.public-button:hover,.seasonal-button:hover { transform: translateY(-1px); background: #C8A96B; border-color: #C8A96B; color: #0B1930; }
+.public-button--small { padding: .7rem 1rem; font-size: .78rem; }
+.public-footer { background: #0B1930; color: #F7F5EF; }
+.public-footer a { color: inherit; text-decoration: none; }
+.public-footer a:hover { color: #D6BA7A; }
+.public-footer .contact-channels a:first-child { background: #D6BA7A; color: #0B1930; }
+.public-footer .contact-channels a:not(:first-child) { color: #F7F5EF; }
+.public-site main > section:not(.seasonal-feature) { scroll-margin-top: 7rem; }
+.public-site main > section.bg-\[\#0504AA\] { background: #0B1930; }
+.public-site main > section.bg-\[\#101533\] { background: #0B1930; }
+.public-site main > section.bg-\[\#eef1ff\] { background: #F7F5EF; }
+.public-site main > section h1,.public-site main > section h2 { color: #0B1930; }
+.public-site main > section.bg-\[\#101533\] h1,.public-site main > section.bg-\[\#101533\] h2 { color: #F7F5EF; }
+.public-site main a:focus-visible,.public-header a:focus-visible,.seasonal-dialog a:focus-visible,.seasonal-dialog button:focus-visible { outline: 3px solid #C8A96B; outline-offset: 3px; }
+
+.seasonal-announcement { display: flex; align-items: center; justify-content: center; gap: .7rem; min-height: 38px; padding: .45rem 1rem; background: #0B1930; color: #F7F5EF; font-size: .73rem; letter-spacing: .01em; text-align: center; }
+.seasonal-announcement p { margin: 0; }
+.seasonal-announcement strong { color: #E0C98E; font-weight: 650; }
+.seasonal-announcement a { display: inline-flex; align-items: center; gap: .3rem; color: #E0C98E; font-weight: 650; white-space: nowrap; text-decoration: none; }
+.seasonal-announcement__spark { color: #D6BA7A; }
+.seasonal-feature { position: relative; isolation: isolate; display: grid; min-height: 580px; grid-template-columns: 1.05fr .95fr; align-items: center; gap: 2rem; overflow: hidden; padding: clamp(2rem,6vw,5.5rem) max(calc((100% - 80rem)/2), 5vw); background: #0B1930 url('/images/evermont-winter-campaign.webp') center 48%/cover no-repeat; color: #F7F5EF; }
+.seasonal-feature::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(90deg, rgb(11 25 48 / 94%) 0%, rgb(11 25 48 / 86%) 42%, rgb(11 25 48 / 42%) 100%); }
+.seasonal-feature::after { position: absolute; z-index: -1; inset: -150% 0; content: ''; pointer-events: none; opacity: .27; background-image: radial-gradient(1.4px 1.4px at 20% 30%, #fff 50%, transparent 100%), radial-gradient(1px 1px at 65% 45%, #E0C98E 50%, transparent 100%), radial-gradient(1.2px 1.2px at 83% 20%, #fff 50%, transparent 100%); background-size: 170px 180px, 230px 245px, 310px 320px; animation: seasonal-snow 24s linear infinite; }
+.seasonal-feature__copy { max-width: 660px; }
+.seasonal-feature__copy h1,.seasonal-feature__copy h2 { margin: .8rem 0 1rem; color: #F7F5EF !important; font-size: clamp(2.5rem,5vw,4.5rem); font-weight: 400; line-height: 1.06; letter-spacing: -.04em; }
+.seasonal-offer h2 { margin: .2rem 0; color: #E0C98E !important; font-size: 1.25rem; }
+.public-site [class*="bg-[#101533]"] { background-color: #0B1930 !important; }
+.public-site [class*="text-[#101533]"] { color: #0B1930 !important; }
+.public-site [class*="bg-[#f8fafc]"] { background-color: #F7F5EF !important; }
+.public-site [class*="hover:text-[#0504AA]"]:hover { color: #0B1930 !important; }
+.seasonal-feature__copy > p:not(.seasonal-kicker) { max-width: 600px; color: rgb(247 245 239 / 83%); font-size: 1rem; line-height: 1.75; }
+.seasonal-kicker { margin: 0 0 .7rem; color: #E0C98E; font-size: .72rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.seasonal-feature__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem; margin-top: 1.7rem; }
+.seasonal-feature .seasonal-button { background: #D6BA7A; border-color: #D6BA7A; color: #0B1930; }
+.seasonal-feature .seasonal-button:hover { background: #F7F5EF; border-color: #F7F5EF; }
+.seasonal-link { display: inline-flex; align-items: center; gap: .35rem; color: #F7F5EF; font-size: .86rem; font-weight: 600; }
+.seasonal-feature__greeting { display: flex; flex-direction: column; align-items: flex-end; color: #F7F5EF; font-family: Georgia,serif; font-size: clamp(1.3rem,2.7vw,2rem); line-height: 1.5; text-align: right; text-shadow: 0 2px 24px rgb(0 0 0 / 30%); }
+.seasonal-feature__greeting strong { color: #E0C98E; font-size: clamp(1.7rem,3.5vw,2.7rem); font-weight: 400; }
+.seasonal-feature__greeting p { margin-top: 1rem; font-family: Arial,sans-serif; font-size: .65rem; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; }
+.seasonal-offer { max-width: 560px; margin-top: 1.5rem; border-left: 2px solid #D6BA7A; padding: .2rem 0 .2rem 1rem; color: #F7F5EF; }
+.seasonal-offer h3 { margin: .2rem 0; color: #E0C98E; font-size: 1.25rem; }
+.seasonal-offer p { color: rgb(247 245 239 / 82%); font-size: .88rem; line-height: 1.65; }
+.seasonal-countdown { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; margin-top: .8rem; color: #F7F5EF; font-size: .7rem; }
+.seasonal-countdown span { display: flex; align-items: baseline; gap: .3rem; }
+.seasonal-countdown strong { color: #E0C98E; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.seasonal-expired { color: #E0C98E !important; }
+.seasonal-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 1rem; background: rgb(5 14 28 / 72%); backdrop-filter: blur(5px); animation: seasonal-fade-in .18s ease-out; }
+.seasonal-dialog { position: relative; display: grid; width: min(880px,100%); max-height: min(680px,calc(100dvh - 2rem)); grid-template-columns: .9fr 1.1fr; overflow-y: auto; border: 1px solid rgb(214 186 122 / 60%); border-radius: 1.1rem; background: #F7F5EF; color: #0B1930; box-shadow: 0 30px 100px rgb(0 0 0 / 34%); animation: seasonal-rise-in .25s ease-out; }
+.seasonal-dialog__art { min-height: 380px; background: #0B1930 url('/images/evermont-winter-campaign.webp') center/cover no-repeat; }
+.seasonal-dialog__content { align-self: center; padding: clamp(1.5rem,4vw,3rem); }
+.seasonal-dialog__content h2 { margin: .4rem 0 .8rem; font-size: clamp(1.8rem,3vw,2.5rem); font-weight: 400; line-height: 1.12; }
+.seasonal-dialog__content > p:not(.seasonal-kicker) { color: #4E5A69; font-size: .95rem; line-height: 1.7; }
+.seasonal-dialog__close { position: absolute; top: .75rem; right: .75rem; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgb(11 25 48 / 15%); border-radius: 50%; background: #F7F5EF; color: #0B1930; cursor: pointer; }
+.seasonal-dialog__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem; margin-top: 1.4rem; }
+.seasonal-dialog__login { color: #0B1930; font-size: .85rem; font-weight: 650; }
+@keyframes seasonal-snow { to { transform: translateY(65%); } }
+@keyframes seasonal-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes seasonal-rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 767px) {
+  .seasonal-announcement { flex-wrap: wrap; gap: .2rem .6rem; padding: .45rem .8rem; font-size: .68rem; }
+  .seasonal-announcement p span { display: none; }
+  .seasonal-feature { min-height: 600px; grid-template-columns: 1fr; align-content: center; gap: 2rem; background-position: 62% center; }
+  .seasonal-feature::before { background: linear-gradient(90deg, rgb(11 25 48 / 91%), rgb(11 25 48 / 72%)); }
+  .seasonal-feature__greeting { align-items: flex-start; font-size: 1.2rem; text-align: left; }
+  .seasonal-feature__greeting strong { font-size: 1.6rem; }
+  .seasonal-dialog { grid-template-columns: 1fr; }
+  .seasonal-dialog__art { min-height: 150px; }
+  .seasonal-dialog__content { padding: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-feature::after,.seasonal-backdrop,.seasonal-dialog { animation: none !important; }
+  .public-button,.seasonal-button { transition: none; }
+}
+
+.public-page-hero { border-bottom: 1px solid rgb(214 186 122 / 45%); background: linear-gradient(118deg,#0B1930,#152844 68%,#23344A); color: #F7F5EF; }
+.public-page-hero h1 { color: #F7F5EF !important; font-family: Georgia,serif; }
+.public-page-hero__eyebrow { color: #D6BA7A; font-size: .72rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.public-content-grid { align-content: start; }
+.public-content-card { background: #fff; box-shadow: 0 10px 34px rgb(11 25 48 / 4%); }
+.public-content-card h2 { color: #0B1930; font-family: Georgia,serif; }
+.public-content-card p,.public-content-card li { color: #4E5A69; line-height: 1.7; }
+.public-content-grid nav a { border-color: rgb(11 25 48 / 20%); color: #0B1930; }
+.public-content-grid nav a:hover { border-color: #C8A96B; }
+.public-page-cta { background: #0B1930; color: #F7F5EF; }
+.public-page-cta h2 { color: #F7F5EF; font-family: Georgia,serif; }
+.public-button--gold { border-color: #D6BA7A; background: #D6BA7A; color: #0B1930; }
+.public-button--gold:hover { border-color: #F7F5EF; background: #F7F5EF; color: #0B1930; }
+.public-outline-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgb(247 245 239 / 65%); border-radius: 999px; padding: .82rem 1.2rem; color: #F7F5EF; font-size: .85rem; font-weight: 650; text-decoration: none; }
+.public-outline-button:hover { border-color: #D6BA7A; color: #D6BA7A; }
+.public-site [class*="text-[#0504AA]"] { color: #0B1930 !important; }
+.public-site [class*="bg-[#0504AA]"] { background-color: #0B1930 !important; }
+.public-site [class*="border-[#0504AA]"] { border-color: #0B1930 !important; }
+.public-site [class*="text-[#C9A227]"],.public-site [class*="text-[#f1d56f]"],.public-site [class*="text-[#8d6e0c]"] { color: #9A7B42 !important; }
+.public-site [class*="bg-[#C9A227]"] { background-color: #D6BA7A !important; }
+.public-site [class*="bg-[#eef1ff]"],.public-site [class*="bg-[#edf1ff]"],.public-site [class*="bg-[#fffaf0]"],.public-site [class*="bg-[#fff8df]"] { background-color: #F7F5EF !important; }
+.public-site [class*="border-[#C9A227]"] { border-color: #C8A96B !important; }
+.public-site main > section.bg-\[\#101533\] [class*="text-[#f1d56f]"] { color: #D6BA7A !important; }
+.seasonal-feature--evermont { background-image: url('/images/member-consultation.jpeg'); }
+.seasonal-feature--evermont::before { background: linear-gradient(90deg, rgb(11 25 48 / 91%), rgb(11 25 48 / 38%)); }
+.seasonal-feature--evermont::after { display: none; }
+.seasonal-feature__greeting--brand img { width: min(300px,100%); }
+@media (max-width: 767px) {
+  .public-footer .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .public-footer .grid > div:first-child { grid-column: 1 / -1; }
+}

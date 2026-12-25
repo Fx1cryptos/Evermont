@@ -6,7 +6,7 @@ import { Seo } from '@/components/Seo'
 import { SITE_NAME } from '@/config/site'
 
 export const NotFoundPage: React.FC = () => (
-  <div className="flex min-h-screen flex-col bg-[#f8fafc] text-[#101533]">
+  <div className="public-site flex min-h-screen flex-col bg-[#F7F5EF] text-[#0B1930]">
     <Seo title={`Page not found | ${SITE_NAME}`} description="The page you requested could not be found." noindex />
     <SiteHeader />
     <main className="mx-auto flex max-w-3xl flex-1 flex-col items-start justify-center px-5 py-24">
