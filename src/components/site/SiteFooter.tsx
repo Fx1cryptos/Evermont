@@ -2,38 +2,33 @@ import { ContactChannels, CONTACT_EMAIL } from './ContactChannels'
 import React from 'react'
 import marketingTags from './marketing-analytics.html?raw'
 import { Link } from 'react-router-dom'
-import { LOGO_PATH, SITE_NAME, SITE_TAGLINE, SITE_TAGLINE_SECOND, SUPPORT_EMAIL } from '@/config/site'
+import { SITE_NAME, SUPPORT_EMAIL } from '@/config/site'
 
 const columns = [
-  { heading: 'Banking', links: [['Checking', '/services/checking'], ['Savings', '/services/savings'], ['Credit Cards', '/credit-cards'], ['Digital Assets', '/services/digital-assets']] },
-  { heading: 'Borrow & Plan', links: [['Loans', '/loans'], ['Personal Loans', '/loans/personal'], ['Auto Loans', '/loans/auto'], ['Retirement & 401(k)', '/retirement'], ['Private Wealth', '/services/wealth'], ['Investments', '/services/investments']] },
-  { heading: 'Company', links: [['Membership', '/membership'], ['About Us', '/about'], ['Contact', '/contact'], ['Security', '/security'], ['Member Sign In', '/login']] },
-  { heading: 'Legal', links: [['Privacy', '/privacy'], ['Terms', '/terms'], ['Disclosures', '/disclosures'], ['Accessibility', '/accessibility']] },
+  { heading: 'Services', links: [['Checking', '/services/checking'], ['Savings', '/services/savings'], ['Loans & Credit', '/loans'], ['Payments & Transfers', '/transfers-payments'], ['Mortgages (education)', '/mortgages'], ['Wealth Management', '/services/wealth'], ['Digital Assets', '/services/digital-assets'], ['Financial Resources', '/resources']] },
+  { heading: 'Membership', links: [['Explore Membership', '/membership'], ['Open an Account', '/open-account'], ['About EVERMONT', '/about'], ['Contact Us', '/contact']] },
+  { heading: 'Trust & Safety', links: [['Security', '/security'], ['Privacy Policy', '/privacy'], ['Terms of Use', '/terms'], ['Disclosures', '/disclosures'], ['Accessibility', '/accessibility']] },
 ]
 
-export const SiteFooter: React.FC = () => (
-  <footer className="border-t border-slate-200 bg-white">
-    <div className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
-      <div className="grid gap-10 border-b border-slate-200 pb-10 md:grid-cols-[1.2fr_repeat(4,1fr)]">
-        <div>
-          <img src={LOGO_PATH} alt={`${SITE_NAME} logo`} width={48} height={48} className="h-12 w-12 rounded-xl object-contain" />
-          <p className="mt-4 max-w-xs text-sm leading-6 text-slate-500">{SITE_TAGLINE}</p>
-          <p className="mt-1 max-w-xs text-sm leading-6 text-slate-500">{SITE_TAGLINE_SECOND}</p>
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-3 inline-block text-sm font-semibold text-[#0504AA] hover:underline">{SUPPORT_EMAIL}</a><p className="my-3 break-words">{CONTACT_EMAIL}</p><ContactChannels/>
-        </div>
-        {columns.map(col => (
-          <div key={col.heading}>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#C9A227]">{col.heading}</p>
-            <ul className="mt-4 flex flex-col gap-3 text-sm text-slate-500">
-              {col.links.map(([label, to]) => <li key={to}><Link to={to} className="hover:text-[#0504AA]">{label}</Link></li>)}
-            </ul>
-          </div>
-        ))}
+export const SiteFooter: React.FC = () => <footer className="public-footer">
+  <div className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
+    <div className="grid gap-10 border-b border-white/15 pb-10 md:grid-cols-[1.25fr_repeat(3,1fr)]">
+      <div>
+        <img src="/images/evermont-wordmark-white.svg" alt="Evermont Credit Union — Private Wealth. Personal Service." width="220" height="48" className="h-12 w-auto" />
+        <p className="mt-5 max-w-sm text-sm leading-7 text-white/70">Private Wealth. Personal Service. Explore our member-first financial education and eligibility information.</p>
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-4 inline-block text-sm font-semibold text-[#D6BA7A] hover:underline">{SUPPORT_EMAIL}</a>
+        <p className="my-2 text-sm text-white/70">{CONTACT_EMAIL}</p>
+        <ContactChannels />
       </div>
-      <div className="flex flex-col gap-3 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-        <p>© {new Date().getFullYear()} {SITE_NAME}. All rights reserved.</p>
-      </div>
+      {columns.map(col => <div key={col.heading}>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#D6BA7A]">{col.heading}</p>
+        <ul className="mt-4 flex flex-col gap-3 text-sm text-white/70">{col.links.map(([label, to]) => <li key={to}><Link to={to} className="hover:text-white">{label}</Link></li>)}</ul>
+      </div>)}
     </div>
-    {import.meta.env.PROD && <iframe hidden title="Public site analytics" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={marketingTags} />}
-  </footer>
-)
+    <div className="flex flex-col gap-3 pt-6 text-xs text-white/55 sm:flex-row sm:items-center sm:justify-between">
+      <p>© {new Date().getFullYear()} {SITE_NAME}. All rights reserved.</p>
+      <p>Prototype for demonstration. Not a chartered bank. Not FDIC or NCUA insured. No real money movement.</p>
+    </div>
+  </div>
+  {import.meta.env.PROD && <iframe hidden title="Public site analytics" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={marketingTags} onLoad={event => { event.currentTarget.dataset.analyticsReady = 'true' }} />}
+</footer>

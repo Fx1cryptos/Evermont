@@ -3,14 +3,14 @@ export const SITE_NAME = 'Evermont Credit Union'
 /** Short form for tight spaces such as logo text. */
 export const SITE_SHORT_NAME = 'Evermont'
 /** How the credit union is positioned. Not a claim of a banking charter. */
-export const SITE_POSITIONING = 'Private Wealth Banking'
-export const SITE_TAGLINE = 'Where Private Wealth Is Protected.'
-export const SITE_TAGLINE_SECOND = 'Built on Integrity. Guided by Excellence.'
+export const SITE_POSITIONING = 'Private Wealth. Personal Service.'
+export const SITE_TAGLINE = 'Private Wealth. Personal Service.'
+export const SITE_TAGLINE_SECOND = 'Clarity, care, and a personal approach.'
 export const SITE_URL = 'https://evermontcredit.online'
 export const SUPPORT_EMAIL = 'support@evermontcredit.online'
 export const INFO_EMAIL = 'info@evermontcredit.online'
-export const LOGO_PATH = '/images/evermont-logo.jpeg'
-export const OG_IMAGE = `${SITE_URL}/images/evermont-logo.jpeg`
+export const LOGO_PATH = '/images/evermont-wordmark-navy.svg'
+export const OG_IMAGE = `${SITE_URL}/images/evermont-social.svg`
 export const DISCLAIMER = 'Prototype for demonstration. Not a chartered bank. Not FDIC or NCUA insured. No real money movement.'
 
 export const absoluteUrl = (path = '/') => `${SITE_URL}${path === '/' ? '/' : path}`
@@ -21,6 +21,10 @@ export interface PublicRoute { path: string; title: string; description: string 
 export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: '/', title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: `${SITE_NAME} is a private-wealth and digital banking prototype: checking, savings, lending and planning education presented with clarity and care.` },
   { path: '/membership', title: `Membership & Eligibility | ${SITE_NAME}`, description: 'Explore eligibility, invitations and private wealth membership inquiries at EVERMONT Credit Union.' },
+  { path: '/open-account', title: `Open an Account | ${SITE_NAME}`, description: 'Continue to the official EVERMONT member portal to explore account opening.' },
+  { path: '/resources', title: `Financial Resources | ${SITE_NAME}`, description: 'Explore financial education and resources on borrowing, savings, retirement, security and digital assets.' },
+  { path: '/mortgages', title: `Mortgage Education | ${SITE_NAME}`, description: 'Learn about common mortgage terms and questions to ask before considering a home loan.' },
+  { path: '/transfers-payments', title: `Payments & Transfers | ${SITE_NAME}`, description: 'Read general guidance about payment and transfer safety, timing and fraud awareness.' },
   { path: '/about', title: `About ${SITE_NAME}`, description: `Learn about ${SITE_NAME}, our approach to private wealth, and the principles behind this digital banking prototype.` },
   { path: '/contact', title: `Contact ${SITE_NAME}`, description: `Reach the ${SITE_NAME} team by email for general questions, member portal help, and feedback.` },
   { path: '/security', title: `Security at ${SITE_NAME}`, description: `How ${SITE_NAME} approaches account security, authentication, privacy and fraud awareness.` },

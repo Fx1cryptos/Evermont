@@ -11,6 +11,7 @@ export const Seo: React.FC<SeoProps> = ({ title, description, path, noindex, jso
       <title>{title}</title>
       {description && <meta name="description" content={description} />}
       <meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'} />
+      {!noindex && <><link rel="icon" type="image/svg+xml" href="/images/evermont-favicon.svg" /><link rel="apple-touch-icon" href="/images/evermont-mobile-icon.svg" /><meta name="theme-color" content="#0B1930" /></>}
       {url && !noindex && <link rel="canonical" href={url} />}
       <meta property="og:type" content="website" />
       <meta property="og:site_name" content={SITE_NAME} />

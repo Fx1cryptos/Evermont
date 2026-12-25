@@ -14,7 +14,43 @@ export const PAGES: Record<string, PageContent> = {
       { heading: 'What happens next?', body: 'If invited, you may submit a membership application. Approval is a separate decision before onboarding. An invitation does not guarantee acceptance.' },
       { heading: 'Inside the portal', bullets: ['Review your own account activity and recent activity reports.', 'Continue private conversations with member support.', 'Use EVERMONT AI for general portal guidance.'] },
       { heading: 'Does an inquiry open an account?', body: 'No. It opens a conversation with our team and does not create a banking account or transfer funds.' },
-    ], related: [['About Us','/about'],['Help & Support','/support']],
+    ], related: [['About Us','/about'],['Help & Support','/support']], cta: true,
+  },
+  '/open-account': {
+    eyebrow: 'Membership', heading: 'Continue to the official member portal.',
+    intro: 'Account opening and member sign-in are handled in EVERMONT’s separate member portal. The public website does not collect banking credentials or sensitive financial information.',
+    sections: [
+      { heading: 'A separate, secure experience', body: 'Continue to the official member portal to review its current registration and onboarding workflow. Eligibility and account availability are subject to the portal’s verified terms.' },
+      { heading: 'Before you continue', bullets: ['Confirm the address is app.evermontcredit.online.', 'Never share your password or one-time sign-in code with anyone.', 'Do not submit sensitive financial details through public website forms.'] },
+    ], related: [['Membership information', '/membership'], ['Security', '/security']], cta: true,
+  },
+  '/resources': {
+    eyebrow: 'Financial resources', heading: 'Clear information for considered decisions.',
+    intro: 'Explore general financial education across everyday money, borrowing, retirement planning, security and digital assets. This material is educational and does not replace advice from a qualified professional.',
+    sections: [
+      { heading: 'Borrowing and credit', body: 'Learn about common personal and auto loan considerations, credit card terms and questions to ask before borrowing.' },
+      { heading: 'Saving and retirement', body: 'Review savings fundamentals and general retirement planning concepts, including 401(k) basics.' },
+      { heading: 'Digital assets and security', body: 'Understand volatility, custody considerations, account security and common fraud warning signs.' },
+      { heading: 'Important', body: `${DISCLAIMER} Educational content is not financial, legal, tax or investment advice.` },
+    ], related: [['Loans & credit', '/loans'], ['Retirement', '/retirement'], ['Digital assets', '/services/digital-assets'], ['Security', '/security']],
+  },
+  '/transfers-payments': {
+    eyebrow: 'Payments and transfers', heading: 'Know what to review before moving money.',
+    intro: 'This public guide covers general payment and transfer considerations. It does not initiate transactions or confirm availability of any particular payment service.',
+    sections: [
+      { heading: 'Review the details', bullets: ['Confirm the recipient and destination information independently.', 'Understand any timing, fees or limits before authorizing a transaction.', 'Use only the official member portal for account-specific actions.'] },
+      { heading: 'Stay alert to fraud', body: 'Be cautious of urgent payment requests and never share passwords or one-time codes. Contact the intended recipient using a known, trusted channel.' },
+      { heading: 'Availability', body: 'The public website does not move money. Sign in to the separate member portal to review its available services and terms.' },
+    ], related: [['Security', '/security'], ['Contact', '/contact']],
+  },
+  '/mortgages': {
+    eyebrow: 'Home financing education', heading: 'Understand the questions before a home loan.',
+    intro: 'This page offers general mortgage education only. It does not represent an EVERMONT mortgage product, application, rate quote or approval.',
+    sections: [
+      { heading: 'Common mortgage terms', bullets: ['Principal and interest are components of a mortgage payment.', 'Taxes, insurance, fees and other costs can affect the total payment.', 'Loan terms, eligibility and rates vary by lender and borrower.'] },
+      { heading: 'Questions to ask a lender', bullets: ['What is the total cost over the full term?', 'Which closing costs and fees apply?', 'How are rate changes and payment schedules handled?'] },
+      { heading: 'Availability', body: `${SITE_NAME} does not advertise or quote mortgage products through this prototype. Consult a qualified lender about your circumstances.` },
+    ], related: [['Loans & credit', '/loans'], ['Financial resources', '/resources']],
   },
   '/about': {
     eyebrow: `About ${n}`, heading: 'Private Wealth Banking, Defined by Trust and Exclusivity.',
