@@ -4,7 +4,7 @@ import test from 'node:test'
 import { createServer } from 'vite'
 
 // Load the same NodeNext .js -> TypeScript module graph as the API contract tests.
-const loader = await createServer({configFile:false,envFile:false,server:{middlewareMode:true,hmr:false,watch:null}})
+const loader = await createServer({configFile:false,envFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null}})
 const { canManageSupport, canViewSupport } = await loader.ssrLoadModule('/api/_lib/support.ts')
 await loader.close()
 

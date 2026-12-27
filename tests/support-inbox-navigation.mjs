@@ -47,7 +47,7 @@ test('a staff user can follow an unread inbox row, reply, and reopen the selecte
       return {conversations:receipt?[]:[thread]}
     }
   }
-  const server=await createServer({configFile:false,envFile:false,server:{middlewareMode:true,hmr:false,watch:null},
+  const server=await createServer({configFile:false,envFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},
     resolve:{alias:[...Object.keys(fixtures).map(find=>({find,replacement:'virtual:'+find})),{find:'@',replacement:resolve('src')}]},
     plugins:[{name:'staff-fixtures',resolveId:id=>id.startsWith('virtual:')?'\0'+id:null,
       load:id=>id.startsWith('\0virtual:')?fixtures[id.slice(9)]:null}]})
