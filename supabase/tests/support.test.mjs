@@ -2,6 +2,45 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {PGlite} from '@electric-sql/pglite'
+
+test('typing realtime policy restricts private broadcasts to the conversation owner and support viewers',async()=>{
+ const db=new PGlite()
+ const file=f=>readFileSync(f,'utf8')
+ try{
+  await db.exec(`create role anon;create role authenticated;create schema auth;create schema realtime;
+   create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.uid')::uuid $$;
+   create function realtime.topic() returns text language sql stable as $$ select current_setting('test.topic') $$;
+   create table admin_roles(user_id uuid primary key,role text);
+   create table support_conversations(id uuid primary key,user_id uuid not null);
+   create table support_messages(id uuid primary key default gen_random_uuid(),conversation_id uuid,sender_id uuid,sender_role text,is_internal boolean,body text);
+   create table realtime.messages(id bigint generated always as identity,topic text,extension text,event text,payload jsonb);
+   grant usage on schema auth,realtime to authenticated;grant select on admin_roles,support_conversations to authenticated;grant select,insert on support_messages to authenticated;alter table support_messages enable row level security;
+   grant select,insert on realtime.messages to authenticated;alter table realtime.messages enable row level security;
+   alter table support_conversations enable row level security;alter table admin_roles enable row level security;
+   create policy roles_self on admin_roles for select to authenticated using(user_id=auth.uid());`)
+  await db.exec(file('supabase/migrations/20261124120000_support_staff_reply_permissions.sql'))
+  await db.exec('create policy conversation_owner_or_staff on support_conversations for select to authenticated using(user_id=auth.uid() or public.is_support_view_staff())')
+  await db.exec(file('supabase/migrations/20261208120000_support_typing_realtime.sql'))
+  const owner=crypto.randomUUID(),other=crypto.randomUUID(),staff=crypto.randomUUID(),ticket=crypto.randomUUID()
+  await db.query('insert into support_conversations values($1,$2)',[ticket,owner])
+  await db.query('insert into admin_roles values($1,$2)',[staff,'OPERATIONS'])
+  const topic='support-typing:'+ticket
+  const session=async(uid)=>{await db.exec('reset role');await db.query("select set_config('test.uid',$1,false)",[uid]);await db.query("select set_config('test.topic',$1,false)",[topic]);await db.exec('set role authenticated')}
+  await session(owner)
+  await db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}])
+  await session(other)
+  assert.equal((await db.query('select count(*)::int as n from realtime.messages')).rows[0].n,0)
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}]))
+  await session(staff)
+  assert.equal((await db.query('select count(*)::int as n from realtime.messages')).rows[0].n,1)
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true,body:'private'}]))
+  await db.exec('reset role')
+  await db.query("select set_config('test.uid',$1,false)",[other])
+  await db.query("select set_config('test.topic',$1,false)",[topic])
+  await db.exec('set role authenticated')
+  await assert.rejects(db.query('insert into realtime.messages(topic,extension,event,payload) values($1,\'broadcast\',\'typing\',$2)',[topic,{typing:true}]))
+ }finally{await db.close()}
+})
 test('database role matrix, private notes, handoff notification and article publication',async()=>{
  const db=new PGlite()
  try {
@@ -46,6 +85,11 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  const file=f=>readFileSync(f,'utf8')
  await db.exec(file('supabase/tests/fixtures/support_base_schema.sql'))
  for(const f of ['supabase/migrations/20261121130000_support_gmail_inbox.sql','supabase/review/member_support.sql','supabase/review/support_message_submission.sql','supabase/migrations/20261124120000_support_staff_reply_permissions.sql','supabase/review/support_knowledge.sql']) await db.exec(file(f))
+ await db.exec(file('supabase/migrations/20261225131000_support_private_client_boundary.sql'))
+ await db.exec('create publication supabase_realtime')
+ for(let i=0;i<2;i++) await db.exec(file('supabase/review/support_realtime.sql'))
+ assert.deepEqual((await db.query("select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename")).rows.map(r=>r.tablename),['support_conversations','support_messages'])
+
  const member=crypto.randomUUID(),staff=crypto.randomUUID(),other=crypto.randomUUID(),req=crypto.randomUUID()
  const session=async(id,role)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role '+role)}
  await db.query("insert into admin_roles values($1,'ADMIN')",[staff])
@@ -67,6 +111,10 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  await session('','service_role')
  await db.query("update support_notification_outbox set status='failed' where conversation_id=$1",[ticket])
  assert.ok((await db.query("select id from support_notification_outbox where conversation_id=$1 and status='failed'",[ticket])).rows.length)
+ await session(staff,'authenticated')
+ assert.equal((await db.query('select id from support_conversations')).rows.length,1)
+ assert.equal((await db.query('select body from support_messages')).rows.length,3)
+ assert.equal((await db.query('select id from support_messages where is_internal')).rows.length,0)
  await session(member,'authenticated')
  const visible=(await db.query('select sender_role,body from support_messages order by turn_number')).rows
  assert.deepEqual(visible.map(m=>m.sender_role),['member','system','support'])
@@ -74,6 +122,39 @@ test('atomic member -> AI -> human -> reply -> follow-up with isolated PostgreSQ
  assert.equal((await db.query('select status from support_conversations')).rows[0].status,'pending_support')
  await session(other,'authenticated');assert.equal((await db.query('select id from support_messages')).rows.length,0)
  await assert.rejects(submit(crypto.randomUUID(),ticket,null,'Other member'))
+ const second=await submit(crypto.randomUUID(),null,'Question: access','Private B')
+ for(const [actor,own,foreign] of [[member,ticket,second],[other,second,ticket]]){
+   await session(actor,'authenticated')
+   assert.deepEqual((await db.query('select id from support_conversations')).rows,[{id:own}])
+   assert.equal((await db.query('select * from support_messages where conversation_id=$1 or is_internal',[foreign])).rows.length,0)
+   const post=(target,sender,role)=>db.query("insert into support_messages(conversation_id,sender_id,sender_role,body,is_internal) values($1,$2,$3,'forged',false)",[target,sender,role])
+   await assert.rejects(post(foreign,actor,'member'))
+   await assert.rejects(post(own,staff,'member'))
+   await assert.rejects(post(own,actor,'support'))
+   await assert.rejects(db.exec('update support_messages set read_by_support=true'))
+ }
+ await session('', 'service_role')
+ await db.exec('reset role')
+ // Simulate drift that adds overly broad grants and permissive policies.
+ await db.exec(`grant select,insert,update,delete on support_messages,support_conversations to authenticated;
+   create policy fixture_legacy_messages on support_messages to authenticated using (true) with check (true);
+   create policy fixture_legacy_tickets on support_conversations to authenticated using (true) with check (true);`)
+ for (const [actor, foreign] of [[member,second],[other,ticket]]) {
+   await session(actor,'authenticated')
+   assert.equal((await db.query('select * from support_messages where conversation_id=$1 or is_internal',[foreign])).rows.length,0)
+   assert.equal((await db.query('update support_messages set body=$1 returning id',['denied'])).rows.length,0)
+   assert.equal((await db.query('delete from support_messages returning id')).rows.length,0)
+   await assert.rejects(db.query("insert into support_conversations(user_id,subject) values($1,'forged')",[actor===member?other:member]))
+ }
+ await session(member,'authenticated')
+ const incoming=async()=>Number((await db.query("select count(*) as n from support_messages where not is_internal and not read_by_member and sender_role in ('support','system')")).rows[0].n)
+ assert.equal(await incoming(),2)
+ const reply=(await db.query("select id from support_messages where sender_role='support'")).rows[0].id
+ await session('','service_role')
+ const mark=()=>db.query("update support_messages set read_by_member=true where conversation_id=$1 and id=$2 and not is_internal and sender_role in ('support','system')",[ticket,reply])
+ await Promise.all([mark(),mark()])
+ await session(member,'authenticated')
+ assert.equal(await incoming(),1)
  await session('','service_role')
  const follow=(await db.query("select id from support_messages where body='Thank you'")).rows[0].id
  assert.equal(await claim(follow),false)
