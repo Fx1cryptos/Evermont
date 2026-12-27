@@ -54,7 +54,16 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
     assert.equal(staging.config.define['import.meta.env.VITE_SUPABASE_URL'], JSON.stringify(url(stagingRef)))
     assert.equal(staging.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(''))
     const review = await configure('preview',stagingRef,keyFor(stagingRef),{...preview,EVERMONT_REVIEW_BALANCE_WORKSPACE:'true'})
-    assert.equal(review.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'],'true')
+    assert.equal(review.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'],JSON.stringify('true'))
+    for (const value of ['', 'false', 'TRUE', '1', ' true ', 'unexpected']) {
+      const disabled = await configure('preview', stagingRef, keyFor(stagingRef), {
+        ...preview, EVERMONT_REVIEW_BALANCE_WORKSPACE:value,
+      })
+      assert.equal(disabled.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'], undefined)
+    }
+    delete process.env.EVERMONT_REVIEW_BALANCE_WORKSPACE
+    const missing = await loadConfigFromFile(build, 'vite.config.ts', undefined, 'silent')
+    assert.equal(missing.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'], undefined)
     const enabled = await configure('preview', stagingRef, keyFor(stagingRef), {
       ...preview, EVERMONT_GITHUB_OAUTH_ORIGIN: origin,
     })
