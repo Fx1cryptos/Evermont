@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useSWRConfig } from 'swr'
+import { verifyStaffFactor } from '@/lib/staffVerification'
 import { supportRequest } from '@/services/adminSupportRequest'
 
 export function MemberCreditsPanel({member}: {member:string}) {
@@ -11,6 +12,7 @@ export function MemberCreditsPanel({member}: {member:string}) {
   const [notice,setNotice]=useState('')
   const [error,setError]=useState('')
   const request=useRef<{id:string;draft:string}|null>(null)
+  const code=useRef<HTMLInputElement>(null)
   const sending=useRef(false)
   async function post(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -24,6 +26,9 @@ export function MemberCreditsPanel({member}: {member:string}) {
     setError('')
     setNotice('')
     try {
+      const otp=code.current?.value.trim() ?? ''
+      if (code.current) code.current.value=''
+      await verifyStaffFactor(otp)
       const result=await supportRequest<{changed:boolean}>('/api/admin-center?view=credits&action=post',{
         method:'POST',body:JSON.stringify({member,operation,units:amount,reason:reason.trim(),request:request.current.id}),
       })
@@ -49,6 +54,9 @@ export function MemberCreditsPanel({member}: {member:string}) {
       </select></label>
       <label className="grid gap-1 text-sm">Units (negative to subtract)<input className="rounded-lg border p-2" required type="number" min={-1000000} max={1000000} step={1} value={units} onChange={e=>setUnits(e.target.value)}/></label>
       <label className="grid gap-1 text-sm sm:col-span-2">Reason<textarea className="rounded-lg border p-2" required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <label className="grid gap-1 text-sm">Authenticator code (if not already verified)
+        <input ref={code} className="rounded-lg border p-2" type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" />
+      </label>
       <button type="submit" className="justify-self-start rounded-xl bg-[#0504AA] px-4 py-2 font-semibold text-white">{busy?'Posting…':'Review credit operation'}</button>
     </fieldset></form>
     {notice&&<p className="mt-3" role="status">{notice}</p>}

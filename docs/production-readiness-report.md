@@ -26,7 +26,21 @@ Super Admin plus MFA for funded mutations; three separate actors, independently 
 
 Vercel login unavailable. Portal READY is owner-reported. Public project failure is consistent with absent explicit VITE_SUPABASE_URL in its build scope or wrong source/root. Check both project assignments separately; no environment changes.
 
-## Local evidence
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:78cbd534e1c501439dbcc6d014277bd6a1071abe9e1ec36bd4267a296c489159 -->
+
+## Credits assurance follow-up to c575f3c93f85cde7270b96472c3e91b38001f941
+
+Issue, adjust and revoke now require an authenticated Super Admin with a verified factor and matching AAL2 bearer claims at the API. The panel supports authenticator step-up. The service-only RPC and all migrations are unchanged. See security-review.md for the trust boundary.
+
+Fresh local npm run checks: lint, type-check, test:portal (117 passed), test:db (22 passed), test:support (72 passed within portal), build (offline production mode) all exited 0. An initial type-check exited 2; restricting the new factor field to the authentication result preserved the existing Gmail caller. Tests use synthetic Auth transport and disposable PostgreSQL, not hosted identities. No live Credits posted.
+
+Still blocked: confirm hosted factor visibility, token refresh after step-up, expiry, revocation, direct API denials, service-only execution and audit consistency in authorized staging. Confirm historical migration state and resolve MIGRATIONS_FAILED before any release.
+
+## Earlier baseline evidence
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Node 24.22.3, npm 11.19.1, isolated checkout, synthetic transport/health fixtures and PGlite only. No results carried over from the previous baseline.
 

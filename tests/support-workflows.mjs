@@ -1566,12 +1566,19 @@ test('member counts incoming messages, including multiple replies in one thread,
   await assert.rejects(supportService.incomingCount(member))
 })
 
+// Supabase SDK getClaims uses the Auth user endpoint for symmetric tokens.
+// Only the synthetic transport treats these fixture tokens as authenticated.
+function creditSession(aal='aal2',sub=member,exp=Math.floor(Date.now()/1000)+300) {
+  return [{alg:'HS256',typ:'JWT'},{sub,aal,role:'authenticated',exp},'fixture']
+    .map(value=>Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
+}
+
 test('legacy staff endpoint disabled; credit mutations take the actor from verified auth and reject revoked authority',async()=>{
   const handler=(await load('/api/admin-center.ts')).default
   env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
   let role='SUPER_ADMIN',writes=0
   transport=async(url,opts)=>{
-    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member,factors:[{status:'verified'}]})
     if(url.pathname.endsWith('/admin_roles'))return json(role?[{role}]:[])
     const body=JSON.parse(opts.body)
     assert.equal(body.p_actor,member)
@@ -1581,7 +1588,7 @@ test('legacy staff endpoint disabled; credit mutations take the actor from verif
   }
   const invoke=async(method,view,body)=>{
     const res={status(n){this.code=n;return this},setHeader(){},json(){}}
-    await handler({method,query:{view,action:'post'},body,headers:{authorization:'Bearer fixture'}},res)
+    await handler({method,query:{view,action:'post'},body,headers:{authorization:'Bearer '+creditSession()}},res)
     return res.code
   }
   const grant={target:ticket,role:'SUPPORT',reason:'Fixture grant',p_actor:notice}
@@ -1593,6 +1600,49 @@ test('legacy staff endpoint disabled; credit mutations take the actor from verif
   assert.equal(await invoke('PATCH','staff',grant),405)
   assert.equal(await invoke('POST','credits',credit),403)
   assert.equal(writes,1)
+})
+
+test('direct Credits posts require the authenticated Super Admin session, AAL2 and an enrolled factor',async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin)
+  env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  const calls=[]
+  async function post(operation,{token=creditSession(),role='SUPER_ADMIN',factors=[{status:'verified'}],invalid=false}={}) {
+    transport=async(url,opts)=>{
+      if(url.pathname.endsWith('/auth/v1/user')) {
+        assert.equal(new Headers(opts.headers).get('authorization'),'Bearer '+token)
+        return invalid ? json({message:'Invalid session'},401) : json({id:member,factors})
+      }
+      if(url.pathname.endsWith('/admin_roles')) {
+        assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+        return json(role?[{role}]:[])
+      }
+      calls.push([url.pathname,JSON.parse(opts.body)])
+      return json(true)
+    }
+    const res={status(n){this.code=n;return this},setHeader(){},json(){}}
+    const body={operation,member:ticket,units:operation==='revoke'?-1:1,request:crypto.randomUUID(),reason:'Approved reward',
+      actor:ticket,p_actor:ticket,role:'SUPER_ADMIN',aal:'aal2',hasVerifiedFactor:true}
+    await handler({method:'POST',query:{view:'credits',action:'post'},headers:{authorization:'Bearer '+token},body},res)
+    return res.code
+  }
+  for(const operation of ['issue','adjust','revoke']) {
+    const before=calls.length
+    for(const context of [{token:creditSession('aal1')},{token:creditSession('aal2',ticket)},
+      {factors:[]},{factors:[{status:'unverified'}]},{role:'ADMIN'},{role:null}]) {
+      assert.equal(await post(operation,context),403)
+    }
+    assert.equal(await post(operation,{invalid:true}),401)
+    assert.ok([401,403].includes(await post(operation,{token:creditSession('aal2',member,1)})))
+    assert.equal(calls.length,before,'denials must never reach a write or audit endpoint')
+    assert.equal(await post(operation),200)
+    assert.equal(calls.length,before+1)
+    const [path,args]=calls[before]
+    assert.equal(path,'/rest/v1/rpc/post_evermont_credits')
+    assert.equal(args.p_actor,member)
+    assert.equal(args.p_operation,operation)
+    assert.equal(args.p_member,ticket)
+  }
 })
 
 test('dashboard recorded activity excludes tagged samples before pagination; real zero remains a record',async()=>{

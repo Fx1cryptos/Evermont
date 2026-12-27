@@ -50,7 +50,7 @@ export function getBearerToken(request: RequestLike): string | null {
 export async function authenticateSupportUser(
   client: SupabaseClient,
   request: RequestLike,
-): Promise<AuthenticatedSupportUser | null> {
+): Promise<(AuthenticatedSupportUser & { hasVerifiedFactor: boolean }) | null> {
   const token = getBearerToken(request)
   if (!token) return null
   const { data, error } = await client.auth.getUser(token)
@@ -65,6 +65,7 @@ export async function authenticateSupportUser(
   return {
     id: data.user.id,
     email: data.user.email ?? undefined,
+    hasVerifiedFactor: data.user.factors?.some(factor => factor.status === 'verified') ?? false,
     role: !roleError && roleRow?.role ? roleRow.role as SupportRole : undefined,
   }
 }

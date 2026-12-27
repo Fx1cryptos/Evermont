@@ -11,7 +11,8 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
   const searching = req.method === 'POST' && req.query?.action === 'search' && ['members','transactions','register'].includes(getQueryString(req,'view') || '')
   const creditPost = req.method === 'POST' && getQueryString(req,'view') === 'credits' && getQueryString(req,'action') === 'post'
   if (req.method !== 'GET' && !searching && !creditPost) return res.status(405).json({error:'Read-only endpoint.'})
-  if (!getBearerToken(req)) return res.status(401).json({error:'Sign in required.'})
+  const token = getBearerToken(req)
+  if (!token) return res.status(401).json({error:'Sign in required.'})
   try {
     const db = getSupabaseAdmin()
     const actor = await authenticateSupportUser(db, req)
@@ -19,6 +20,12 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (actor.role !== 'SUPER_ADMIN') return res.status(403).json({error:'Verified Super Admin access required.'})
     const view = getQueryString(req,'view')
     if (creditPost) {
+      // The RPC runs as service_role. Verify the original session here, never its service JWT.
+      const verified = await db.auth.getClaims(token)
+      if (verified.error || verified.data?.claims.sub !== actor.id ||
+          verified.data.claims.aal !== 'aal2' || !actor.hasVerifiedFactor) {
+        return res.status(403).json({error:'A verified authenticator and multi-factor sign-in are required to change Credits.'})
+      }
       const body = req.body as { member?: unknown; request?: unknown; operation?: unknown; units?: unknown; reason?: unknown } | null
       const target = body?.member
       const request = body?.request

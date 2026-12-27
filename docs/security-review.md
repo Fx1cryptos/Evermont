@@ -7,7 +7,21 @@
 - Support: API verifies bearer and current staff role. Member receipts scoped to owned tickets and visible IDs. RLS restricts direct access; internal notes via authorized management only. OPERATIONS view only; SUPPORT, ADMIN and SUPER_ADMIN management. Scoped realtime invalidates cached queries. AI uses topic signals and approved content with human handoff; validate provider redaction and cost settings before use. Staff-role API requires SUPER_ADMIN, verified AAL2 and expected role; audit and existing owner protection retained. No alternate management endpoint.
 - ADMIN account opening and funding permissions intentionally removed from UI and corrected in forward SQL. Reports follow existing Super Admin API. Preview gate is not authorization. Credits service requires Super Admin and reason, checks nonnegative units and retries; never money. Hosted policy and role-revocation verification outstanding.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7532bc71119f795bbf98243fedc0c7f3d40ef43fd040703867a88269cd26b1dd -->
+
+## Credits: assurance at the API boundary
+
+For issue, adjust and revoke, admin-center authenticates the original bearer with Supabase getUser, looks up that user's current SUPER_ADMIN role and requires a verified factor from the Auth user record. It verifies the same bearer with getClaims, requires matching subject and aal2, and supplies only the authenticated ID as actor. A challenge in the panel helps TOTP users step up; the server does not accept identity or assurance assertions from form fields. Missing factor information fails closed. AAL2 is session assurance, not per-operation approval or proof of a fresh challenge.
+
+The service-role RPC cannot derive the end user's assurance from its own JWT. Keep post_evermont_credits service-only and the key confined to trusted servers. Its role lock, member lock, request binding, nonnegative check and transactional audit remain in place. Every future service caller must enforce the same guard. Credits are noncash and never posted to funded accounts.
+
+Comparison: the December 27 proposal gates opening, settlement verification, financial decisions, posting and reversals through require_financial_operator in an end-user claims context. Staff role changes check matching subject and AAL2 at the API before a service RPC. Neither path separately checks current factor enrollment like Credits. Verify revocation latency, factor removal, effective grants and gateway claim validation in staging. No migration or provider configuration change for this correction.
+
 ## Dependency audit
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Original portal main lock, npm audit --json exit 1: 2 critical, 8 high, 3 moderate affected package entries (including propagated findings). The separate homepage lock was unavailable. Below are direct advisory records as reported by npm, then dependency paths including propagated entries. Scope classifies dependency trees, not proof of browser reachability.
 

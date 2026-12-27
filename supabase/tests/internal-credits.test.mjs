@@ -17,8 +17,14 @@ test('internal credits are owner-visible, append-only, idempotent and isolated f
   for(const id of [actor,member,other]) await db.query('insert into profiles values($1)',[id])
   await db.query("insert into admin_roles values($1,'SUPER_ADMIN')",[actor])
   const post=(a,id,op,units)=>db.query('select post_evermont_credits($1,$2,$3,$4,$5,$6) as posted',[a,member,id,op,units,'fixture'])
-  await db.exec('set role service_role')
+  const counts=async()=> (await db.query(`select
+    (select count(*)::int from evermont_credit_entries) as entries,
+    (select count(*)::int from audit_logs where status='success') as audits`)).rows[0]
+  await db.exec(`set request.jwt.claims='{"role":"service_role"}'; set role service_role`)
   await assert.rejects(post(member,request,'issue',5),{code:'42501'})
+  await db.exec('reset role')
+  assert.deepEqual(await counts(),{entries:0,audits:0})
+  await db.exec('set role service_role')
   assert.deepEqual((await post(actor,request,'issue',5)).rows,[{posted:true}])
   assert.deepEqual((await post(actor,request,'issue',5)).rows,[{posted:false}])
   await assert.rejects(post(actor,request,'issue',6),{code:'23505'})
@@ -35,5 +41,13 @@ test('internal credits are owner-visible, append-only, idempotent and isolated f
   await assert.rejects(db.exec('select reason from evermont_credit_entries'),{code:'42501'})
   await db.exec('reset role')
   assert.equal((await db.query('select count(*)::int as n from audit_logs')).rows[0].n,2)
+  assert.deepEqual(await counts(),{entries:2,audits:2})
+  assert.deepEqual((await db.query('select staff_id,action,status from audit_logs where resource_id=$1',[request])).rows,
+    [{staff_id:actor,action:'evermont_credits_issue',status:'success'}])
+  await db.query("update admin_roles set role='ADMIN' where user_id=$1",[actor])
+  await db.exec('set role service_role')
+  await assert.rejects(post(actor,crypto.randomUUID(),'adjust',1),{code:'42501'})
+  await db.exec('reset role')
+  assert.deepEqual(await counts(),{entries:2,audits:2})
  } finally {await db.close()}
 })
