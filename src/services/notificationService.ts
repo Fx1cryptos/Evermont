@@ -53,15 +53,10 @@ export const notificationService = {
         .eq('user_id', userId)
         .eq('read', false)
 
-      if (error) {
-        console.warn('Failed to fetch unread count:', error)
-        return 0
-      }
-
-      return count || 0
-    } catch (error) {
-      console.error('Error fetching unread count:', error)
-      return 0
+      if (error || count == null) throw new Error()
+      return count
+    } catch {
+      throw new Error('Unread count is unavailable.')
     }
   },
 

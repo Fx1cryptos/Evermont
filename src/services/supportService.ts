@@ -10,7 +10,7 @@ export type SupportConversation = {
   assistant_resumed?: boolean
   human_requested?: boolean
   assigned_to?: string | null
-  unread?: { id: string }[]
+  unread?: { count: number }[]
   support_messages?: Pick<SupportMessage, 'body' | 'sender_role' | 'read_by_member'>[]
 }
 export type SupportMessage = {
@@ -22,6 +22,9 @@ export type SupportMessage = {
   body: string
   created_at: string
 }
+export type MemberSupportNotice = Pick<SupportMessage,
+  'id' | 'conversation_id' | 'sender_role' | 'body' | 'created_at' | 'read_by_member'> &
+  { subject: string }
 
 export async function memberAction(
   conversationId: string,
@@ -44,33 +47,104 @@ export async function memberAction(
   }
 }
 
+// Report known rejections only. A lost connection or unknown completion status
+// can arrive after commit; preserve the request key in either case.
+export function submissionFailure(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error &&
+      typeof error.code === 'string' && /^(?:22...|23...|42501|P0001)$/.test(error.code)) {
+    return error.code === '42501'
+      ? 'Your message was not saved. Support rejected the write for this account. Your draft is here.'
+      : 'Your message was not saved. The database rejected the submission. Your draft is here.'
+  }
+  return 'Delivery could not be confirmed. Your draft is here. Please try sending again.'
+}
+
 export const supportService = {
+  async getMemberNotices(userId: string, pageSize = 200) {
+    const conversations: Array<{id:string;subject:string}> = []
+    for (let start = 0; ; start += pageSize) {
+      const {data,error} = await supabase.from('support_conversations')
+        .select('id,subject').eq('user_id',userId)
+        .order('updated_at',{ascending:false}).range(start,start+pageSize-1)
+      if (error) return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds:[] as string[],error}
+      const page = data ?? []
+      conversations.push(...page)
+      if (page.length < pageSize) break
+    }
+    const conversationIds = conversations.map(conversation=>conversation.id)
+    if (!conversations.length) return {data:[] as MemberSupportNotice[],unreadCount:0,conversationIds,error:null}
+
+    const subjects = new Map(conversations.map(conversation=>[conversation.id,conversation.subject]))
+    const unreadCounts:number[] = []
+    const recent:MemberSupportNotice[] = []
+    for (let start = 0; start < conversations.length; start += 100) {
+      const ids = conversations.slice(start,start+100).map(conversation=>conversation.id)
+      const [unread,messages] = await Promise.all([
+        supabase.from('support_messages').select('id',{count:'exact',head:true})
+          .in('conversation_id',ids).eq('is_internal',false)
+          .in('sender_role',['support','system']).eq('read_by_member',false),
+        supabase.from('support_messages')
+          .select('id,conversation_id,sender_role,body,created_at,read_by_member')
+          .in('conversation_id',ids).eq('is_internal',false)
+          .in('sender_role',['support','system'])
+          .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(20),
+      ])
+      if (unread.error || unread.count === null || messages.error)
+        return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds,error:unread.error || messages.error}
+      unreadCounts.push(unread.count)
+      recent.push(...(messages.data ?? []).map(message=>({
+        ...(message as Omit<MemberSupportNotice,'subject'>),
+        subject:subjects.get(message.conversation_id) ?? 'Support conversation',
+      })))
+    }
+    recent.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id))
+    return {data:recent.slice(0,20),unreadCount:unreadCounts.reduce((sum,count)=>sum+count,0),conversationIds,error:null}
+  },
+  async markMemberNoticeRead(userId: string, conversationId: string, messageId: string) {
+    const owned = await this.getConversation(userId,conversationId)
+    if (owned.error || !owned.data) return false
+    return memberAction(conversationId,'read',[messageId])
+  },
+  async incomingCount(owner: string) {
+    const result = await supabase.from('support_messages')
+      .select('id,support_conversations!inner(user_id)', { head: true, count: 'exact' })
+      .eq('support_conversations.user_id', owner)
+      .eq('is_internal', false).eq('read_by_member', false).in('sender_role', ['support','system'])
+    if (result.error || result.count === null) throw Error('Message count unavailable')
+    return result.count
+    },
   async listConversations(userId: string) {
-    const { data, error } = await supabase
-      .from('support_conversations')
-      .select(
-        'id,subject,status,created_at,updated_at,support_messages(body,sender_role,read_by_member),unread:support_messages(id)',
-      )
-      .eq('user_id', userId)
-      .eq('unread.is_internal', false)
-      .eq('unread.read_by_member', false)
-      .neq('unread.sender_role', 'member')
-      .limit(1, { referencedTable: 'unread' })
-      .eq('support_messages.is_internal', false)
-      .order('turn_number',{referencedTable:'support_messages',ascending:false,nullsFirst:false})
-      .order('created_at', { referencedTable: 'support_messages', ascending: false })
-      .limit(1, { referencedTable: 'support_messages' })
-      .order('updated_at', { ascending: false })
-    return { data: (data || []) as SupportConversation[], error }
+    const rows: SupportConversation[] = []
+    for (;;) {
+      const { data, error } = await supabase
+        .from('support_conversations')
+        .select(
+          'id,subject,status,created_at,updated_at,support_messages(body,sender_role,read_by_member),unread:support_messages(count)',
+        )
+        .eq('user_id', userId)
+        .eq('unread.is_internal', false)
+        .eq('unread.read_by_member', false)
+        .in('unread.sender_role', ['support','system'])
+        .eq('support_messages.is_internal', false)
+        .order('created_at', { referencedTable: 'support_messages', ascending: false })
+        .order('id', { referencedTable: 'support_messages', ascending: false })
+        .limit(1, { referencedTable: 'support_messages' })
+        .order('updated_at', { ascending: false })
+        .order('id').range(rows.length, rows.length + 99)
+      if (error || !data?.length) return { data: rows, error }
+      rows.push(...data as SupportConversation[])
+      if (data.length < 100) return { data: rows, error: null }
+    }
   },
   async getConversation(userId: string, id: string) {
-    const { data, error } = await supabase
-      .from('support_conversations')
-      .select('id,subject,status,human_requested,assistant_resumed,assigned_to ,created_at,updated_at')
-      .eq('id', id)
-      .eq('user_id', userId)
-      .maybeSingle()
-    return { data: data as SupportConversation | null, error }
+    const baseFields = 'id,subject,status,assigned_to,created_at,updated_at'
+    const read = (fields: string) => supabase.from('support_conversations')
+      .select(fields).eq('id', id).eq('user_id', userId).maybeSingle()
+    let result = await read(baseFields + ',human_requested,assistant_resumed')
+    // Older installations support staff messaging without the AI handoff columns.
+    if (result.error?.code === '42703') result = await read(baseFields)
+    const { data, error } = result
+    return { data: data as unknown as SupportConversation | null, error }
   },
   async listMessages(userId: string, conversationId: string) {
     const conversation = await this.getConversation(userId, conversationId)
@@ -87,7 +161,7 @@ export const supportService = {
         .select('id,conversation_id,sender_role,body,created_at,read_by_member,read_by_support')
         .eq('conversation_id', conversationId)
         .eq('is_internal', false)
-        .order('turn_number',{ascending:true,nullsFirst:true}).order('created_at')
+        .order('created_at')
         .order('id')
         .range(start, start + size - 1)
       if (error) return { data: [], error }

@@ -57,6 +57,10 @@ const mapTransactionRow = (row: Parameters<typeof mapLedgerRow>[0] & {user_id?: 
   return {...toActivity(mapLedgerRow({...row, member_id:row.user_id, entry_type:row.entry_type || side})), source:'transactions' as const}
 }
 
+function isIllustrativeRecord(row: {is_demo?: unknown; is_sample?: unknown; isSample?: unknown}) {
+  return [row.is_demo,row.is_sample,row.isSample].some(value=>value != null && value !== false)
+}
+
 /** Ledger rows win when the same id is present in both tables. */
 export function mergeActivity(ledger: LedgerActivity[], transactions: LedgerActivity[]): LedgerActivity[] {
   const byId = new Map<string, LedgerActivity>()
@@ -176,6 +180,21 @@ function calculateDemoHistory(accountId: string, rows: LedgerActivity[]): DemoAc
 }
 
 export const transactionService = {
+  async getHistoryPage(owner: string, filters: {
+    page:number; account:string|null; search:string; status:string|null; side:string|null;
+    from:string|null; until:string|null; sort:string
+  }) {
+    const {data,error} = await supabase.rpc('member_activity_page',{
+      p_page:filters.page,p_account:filters.account,p_search:filters.search,p_status:filters.status,
+      p_side:filters.side,p_from:filters.from,p_until:filters.until,p_sort:filters.sort,
+    })
+    if (error || !Array.isArray(data) || data.length > 11 || data.some(r=>r.member_id !== owner ||
+      !['ledger_entries','transactions'].includes(r.source))) throw Error('History unavailable')
+    return { more:data.length > 10, rows:data.slice(0,10).map(row=>({
+      ...toActivity(mapLedgerRow(row)),source:row.source as 'ledger_entries'|'transactions',
+    })) }
+  },
+
   /**
    * Member activity comes from public.ledger_entries and public.transactions.
    * Where an id exists in both, the ledger row is kept. An empty result stays empty.
@@ -208,7 +227,10 @@ export const transactionService = {
             throw new Error('Unable to load transaction history.')
           }
           if (!data?.length) break
-          for (const row of data) entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          for (const row of data) {
+            if ((table==='ledger_entries' ? row.member_id : row.user_id) !== userId) throw Error('Unable to load transaction history.')
+            if (!isIllustrativeRecord(row)) entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          }
           offset += data.length
           if (count == null ? data.length < size : offset >= count) break
         }
@@ -282,11 +304,11 @@ export const transactionService = {
     }
 
     if (data && data.member_id !== userId) throw new Error('Unable to load transaction.')
-    if (data) return toActivity(mapLedgerRow(data))
+    if (data) return isIllustrativeRecord(data) ? null : toActivity(mapLedgerRow(data))
     const legacy = await supabase.from('transactions').select('*').eq('id',transactionId).eq('user_id',userId).maybeSingle()
     if (legacy.error && !['42P01','PGRST205'].includes(legacy.error.code)) throw new Error('Unable to load transaction.')
     if (legacy.data && legacy.data.user_id !== userId) throw new Error('Unable to load transaction.')
-    return legacy.data ? mapTransactionRow(legacy.data) : null
+    return legacy.data && !isIllustrativeRecord(legacy.data) ? mapTransactionRow(legacy.data) : null
   },
 
   /**

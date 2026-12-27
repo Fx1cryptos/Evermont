@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
 import { createClient } from '@supabase/supabase-js'
+import * as router from 'react-router-dom'
 
 let transport
 const origin = 'http://127.0.0.1:1'
@@ -16,6 +17,7 @@ const member = '11111111-1111-4111-8111-111111111111',
   ticket = '22222222-2222-4222-8222-222222222222',
   notice = '33333333-3333-4333-8333-333333333333'
 global.__client = client
+global.__portalTestRouter = router
 const server = await createServer({
   configFile: false,
   envFile: false,
@@ -24,14 +26,15 @@ const server = await createServer({
   resolve: {
     alias: [
       { find: '@/lib/supabase', replacement: 'virtual:client' },
+      { find: 'react-router-dom', replacement: 'virtual:member-test-router' },
       { find: '@', replacement: resolve('src') },
     ],
   },
   plugins: [
     {
       name: 'fixture',
-      resolveId: (id) => (id === 'virtual:client' ? '\0client' : null),
-      load: (id) => (id === '\0client' ? 'export const supabase=globalThis.__client;export const isSupabaseConfigured=true;' : null),
+      resolveId: (id) => (id === 'virtual:client' ? '\0client' : id === 'virtual:member-test-router' ? '\0member-test-router' : null),
+      load: (id) => (id === '\0client' ? 'export const supabase=globalThis.__client;export const isSupabaseConfigured=true;' : id === '\0member-test-router' ? 'export const { Link, NavLink, useLocation } = globalThis.__portalTestRouter;' : null),
     },
   ],
 })
@@ -43,6 +46,7 @@ function env(key, value) {
 after(async () => {
   global.fetch = originalFetch
   delete global.__client
+  delete global.__portalTestRouter
   for (const [key, value] of saved) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
@@ -124,6 +128,35 @@ test('member post uses restricted inserts; hidden or foreign messages are never 
   assert.ok((await supportService.listMessages('another', ticket)).error)
   assert.ok((await supportService.sendMessage('another', ticket, 'No')).error)
   assert.equal(saved.length, 2)
+})
+
+test('member support notice count and recent messages use only owned conversations and public staff replies',async()=>{
+ const {supportService}=await load('/src/services/supportService.ts')
+ const urls=[]
+ transport=async(url,opt)=>{
+  urls.push({url,opt})
+  if(url.pathname.endsWith('/support_conversations')){
+   assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+   return json([{id:ticket,subject:'Card question'}])
+  }
+  assert.ok(url.pathname.endsWith('/support_messages'))
+  assert.equal(url.searchParams.get('conversation_id'),'in.('+ticket+')')
+  assert.equal(url.searchParams.get('is_internal'),'eq.false')
+  assert.equal(url.searchParams.get('sender_role'),'in.(support,system)')
+  if(opt.method==='HEAD'){
+  return new Response(null,{status:200,headers:{'content-range':'*/1'}})
+  }
+  return json([
+   {id:notice,conversation_id:ticket,sender_role:'support',body:'We received your question.',created_at:'2026-01-02T00:00:00Z',read_by_member:false},
+   {id:'44444444-4444-4444-8444-444444444444',conversation_id:ticket,sender_role:'system',body:'A specialist is assigned.',created_at:'2026-01-01T00:00:00Z',read_by_member:true},
+  ])
+ }
+ const result=await supportService.getMemberNotices(member)
+ assert.equal(result.error,null)
+ assert.equal(result.unreadCount,1)
+ assert.deepEqual(result.data.map(message=>message.subject),['Card question','Card question'])
+ assert.equal(result.data[0].body,'We received your question.')
+ assert.equal(urls.filter(item=>item.url.pathname.endsWith('/support_messages')).length,2)
 })
 test('Gemini only receives topic labels and returns approved content; provider failure leaves ordinary support intact', async () => {
   const articles=[{topic:'activation',keywords:'activate,activation',answer:'Open Activation for your current requirements.'}]
@@ -306,6 +339,9 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
     calls = 0
   const replies = []
   transport = async (url, opt) => {
+    if(url.pathname.endsWith('/support_ai_settings')) return json([])
+    if(url.pathname.endsWith('/support_ai_usage')) return json(null,201)
+
     if (url.hostname === 'generativelanguage.googleapis.com') {
       calls++
       return healthy ? json({ candidates: [{ content: { parts: [{ text: 'security' }] } }] }) : json({}, 503)
@@ -315,6 +351,7 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
       return json([{ id: ticket, human_requested: human, status: 'open' }])
     }
     if (url.pathname.endsWith('/support_messages')) {
+      assert.equal(url.searchParams.get('order'),'created_at.desc,id.desc')
       assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
       assert.equal(url.searchParams.get('is_internal'), 'eq.false')
       return json([{ id: notice, sender_role: 'member', body: 'Security question' }])
@@ -458,7 +495,7 @@ test('member views read 18 authorized demo rows across pages and preserve proven
       assert.equal(url.searchParams.get('user_id'),'eq.'+member)
       return json([{id:'owned',user_id:member}])
     }
-    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'recorded'}])
+    if(secondaryStatus && url.pathname.endsWith('/ledger_entries')) return json([{...rows[0],id:'flagged'}, {...rows[0],id:'recorded',is_demo:false,description:'Recorded deposit'}])
     if(!url.pathname.endsWith('/demo_ledger_entries')) return json([])
     if(secondaryStatus) return json({code:secondaryStatus===403?'42501':'unavailable'},secondaryStatus)
     assert.equal(url.searchParams.get('member_id'),'eq.'+member)
@@ -674,6 +711,9 @@ test('missing Gemini configuration requests human support for the owned active t
   env('GEMINI_MODEL','')
   let handoffs=0
   transport=async(url,opt)=>{
+    if(url.pathname.endsWith('/support_ai_settings')) return json([])
+    if(url.pathname.endsWith('/support_ai_usage')) return json(null,201)
+
     if(url.pathname.endsWith('/claim_support_assistant')) return json(true)
     if(url.pathname.endsWith('/complete_support_assistant')) {
       const args=JSON.parse(opt.body)
@@ -862,6 +902,43 @@ test('staff alerts retry temporary Gmail failures and reconcile an accepted send
   assert.ok(writes.every((row) => !('payload' in row)))
 })
 
+test('public staff reply email links to the authenticated conversation without copying message content',async()=>{
+ const {deliverSupportNotification}=await load('/api/_lib/notifications.ts')
+ const {supportMailbox}=await load('/api/_lib/gmail.ts')
+ for(const key of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN'])env(key,'fixture')
+ env('GMAIL_FROM_EMAIL',supportMailbox);env('SUPPORT_NOTIFICATION_EMAIL',supportMailbox)
+ env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ const messageId='55555555-5555-4555-8555-555555555555'
+ const received='2026-12-08T10:12:00.000Z'
+ let sentBody=''
+ transport=async(url,opt)=>{
+  if(url.hostname==='oauth2.googleapis.com')return json({access_token:'fixture'})
+  if(url.pathname.endsWith('/profile'))return json({emailAddress:supportMailbox})
+  if(url.pathname.endsWith('/send')){
+   const raw=Buffer.from(JSON.parse(opt.body).raw,'base64url').toString()
+   assert.match(raw,/^To: member@example\.invalid$/m)
+   sentBody=Buffer.from(raw.split('\r\n\r\n')[1],'base64').toString()
+   return json({id:'sent-reply',threadId:'thread'})
+  }
+  if(url.pathname.endsWith('/auth/v1/admin/users/'+member))return json({id:member,email:'member@example.invalid',email_confirmed_at:'2026-01-01'})
+  if(url.pathname.endsWith('/support_conversations'))return json({user_id:member,subject:'Private support question',priority:'normal',status:'open',gmail_thread_id:null})
+  if(url.pathname.endsWith('/support_messages')){
+   if(opt.method==='PATCH')return json([])
+   if(url.searchParams.get('id')==='eq.'+messageId)return json({id:messageId,body:'Private body with account 12345678',created_at:received,is_internal:false,sender_role:'support'})
+   return json(null)
+  }
+  if(url.pathname.endsWith('/support_notification_outbox'))return json({id:notice})
+  assert.fail('unexpected notification request '+url.pathname)
+ }
+ const ok=await deliverSupportNotification(client,{id:notice,conversation_id:ticket,message_id:messageId,
+  event_type:'support_reply',created_at:received,locked_at:received,attempt_count:1,payload:{}})
+ assert.equal(ok,true)
+ assert.match(sentBody,new RegExp('/support/'+ticket))
+ assert.match(sentBody,new RegExp('Reference: '+ticket))
+ assert.match(sentBody,new RegExp('Received: '+received))
+ assert.doesNotMatch(sentBody,/Private body|12345678/)
+})
+
 test('published article revisions ground contextual follow-ups; sensitive and unknown turns escalate', async()=>{
  const { approvedAnswer } = await load('/api/_lib/assistant.ts')
  env('GEMINI_API_KEY','fixture');env('GEMINI_MODEL','gemini-fixture')
@@ -938,15 +1015,27 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
    if(url.pathname.endsWith('/admin_roles'))return json([{role}])
    if(url.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
-   if(url.pathname.endsWith('/support_conversations'))return json([row])
+   if(url.pathname.endsWith('/support_conversations')){
+     if(url.searchParams.get('select')?.includes('latest:')){
+       assert.match(url.searchParams.get('select'), /matching:support_messages\(\)/)
+       assert.equal(url.searchParams.get('matching'),'not.is.null')
+       for(const key of ['sender_role','is_internal','read_by_support']) assert.equal(url.searchParams.get('matching.'+key),url.searchParams.get('unread.'+key))
+       for(const [field,value] of Object.entries({sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false'})) assert.equal(url.searchParams.get('unread.'+field),value)
+       assert.equal(url.searchParams.get('latest.order'),'created_at.desc,id.desc')
+       assert.equal(url.searchParams.get('subject'),'like.Cards: %')
+       assert.equal(url.searchParams.get('assigned_to'),'eq.'+member)
+     }
+     return json([row])
+   }
    if(url.pathname.endsWith('/support_messages')){
     assert.equal(opt.method,'GET')
+    assert.equal(url.searchParams.get('order'),'created_at.asc,id.asc')
     assert.equal(url.searchParams.get('is_internal'),role==='OPERATIONS'?'eq.false':null)
     return json(role==='OPERATIONS'?[{body:'Public'}]:[{body:'Public'},{body:'Private',is_internal:true}])
    }
    return json([])
   }
-  for(const query of [{},{id:ticket}]){
+  for(const query of [{category:'Cards',assignment:'mine',unread:'1'},{id:ticket}]){
    const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
    assert.equal(res.code,200)
@@ -1112,16 +1201,19 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
   if(u.pathname.endsWith('/admin_roles'))return json([{role}])
   if(u.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
   if(u.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
-  assert.ok(u.pathname.endsWith('/support_messages'))
-  if(opt.method==='GET')return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
-  assert.equal(opt.method,'PATCH');writes++
-  for(const [key,v] of Object.entries({conversation_id:'eq.'+ticket,sender_role:'eq.member',is_internal:'eq.false',read_by_support:'eq.false',id:'in.('+notice+')'}))assert.equal(u.searchParams.get(key),v)
+  if(opt.method==='GET'){
+   assert.ok(u.pathname.endsWith('/support_messages'))
+   return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
+  }
+  assert.ok(u.pathname.endsWith('/rpc/mark_staff_support_read'))
+  assert.equal(opt.method,'POST');writes++
+  assert.deepEqual(JSON.parse(opt.body),{p_actor:member,p_ticket:ticket,p_messages:[notice]})
   return json(null)
  }
  const call=async(method,body)=>{const res={status(n){this.code=n;return this},json(){},setHeader(){}}
   await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
  assert.ok(await call('GET')>=400);assert.equal(writes,0)
- const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice]}
+ const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice],p_actor:ticket}
  role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
  role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
 })
@@ -1138,11 +1230,19 @@ test('rendered transaction rows retain individual provenance and disclose illust
  }
 })
 
+test('unverified transaction amounts, balances and status are explicitly marked',async()=>{
+ const {TransactionHistoryRow}=await load('/src/components/member/TransactionHistoryRow.tsx')
+ const {createElement}=await import('react'),{renderToStaticMarkup}=await import('react-dom/server')
+ const row={id:'unverified',entryType:'deposit',createdAt:'2026-01-01',description:'Activity',displayAmount:'',amount:null,debit:null,credit:null,balanceAfter:null,direction:'unknown',status:''}
+ const html=renderToStaticMarkup(createElement(TransactionHistoryRow,{row,account:{currency:'USD'},open:true,toggle(){}}))
+ assert.ok((html.match(/PENDING VERIFICATION/g)||[]).length>=6)
+})
+
 test('latest recorded window is applied after ledger precedence across both tables',async()=>{
  const {transactionService}=await load('/src/services/transactionService.ts')
  const row=(id,day)=>({id,member_id:member,user_id:member,account_id:'a',created_at:'2026-01-0'+day+'T00:00:00Z',entry_type:'deposit',amount:'1'})
  transport=async u=>{
-  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1)]:[row('x',3),row('y',2)]
+  const rows=u.pathname.endsWith('/ledger_entries')?[row('x',1),{...row('sample',5),is_demo:true}]:[row('x',3),row('y',2)]
   return json(rows.slice(0,Number(u.searchParams.get('limit'))))
  }
  assert.deepEqual((await transactionService.getTransactions(member,{limit:1})).map(r=>r.id),['y'])
@@ -1201,6 +1301,16 @@ test('command center requires a fresh verified Super Admin role before any insti
   assert.equal(reads,0)
   assert.equal((await call(headers,query)).code,200)
   assert.equal(reads,1)
+  for(const [view,table,column] of [['members','profiles','id'],['accounts','accounts','user_id']]){
+    transport=async url=>{
+      if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+      if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+      assert.ok(url.pathname.endsWith('/'+table));assert.equal(url.searchParams.get(column),'eq.'+ticket)
+      return json([])
+    }
+    assert.equal((await call(headers,{view,member:ticket})).code,200)
+  }
+
 })
 
 test('institutional totals exclude illustrative data and compensating entries; unavailable aggregates stay null',async()=>{
@@ -1280,4 +1390,317 @@ test('disabled aggregates use exact, single-response totals and reject incomplet
   assert.deepEqual(await readCurrencyTotals(client,'checking'),[{currency:'EUR',total:'3.25'},{currency:'USD',total:'10.06'}])
   total=201;assert.equal(await readCurrencyTotals(client,'checking'),null)
   code='42501';assert.equal(await readCurrencyTotals(client,'checking'),null);assert.equal(reads,2)
+})
+
+test('notification queue verifies administrators and fetches one bounded page without mailbox probes', async () => {
+  const {default:handler} = await load('/api/automation-health.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  let role='SUPPORT', reads=0
+  transport=async url=>{
+    if (url.pathname.endsWith('/auth/v1/user')) return json({id:member})
+    if (url.pathname.endsWith('/admin_roles')) return json([{role}])
+    assert.ok(url.pathname.endsWith('/support_notification_outbox'))
+    assert.equal(url.searchParams.get('status'),'eq.pending')
+    assert.equal(url.searchParams.get('offset'),'25')
+    assert.equal(url.searchParams.get('limit'),'26')
+    assert.ok(!url.searchParams.get('select').includes('payload'))
+    reads++
+    return json(Array.from({length:26},(_,i)=>({id:String(i),status:'pending'})))
+  }
+  async function run(page='1') {
+    const response={status(code){this.code=code;return this},json(body){this.body=body},setHeader(){}}
+    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'queue',status:'pending',page}},response)
+    return response
+  }
+  assert.equal((await run()).code,403)
+  role='ADMIN'
+  assert.equal((await run('-1')).code,400)
+  assert.equal(reads,0)
+  const result=await run()
+  assert.equal(result.code,200)
+  assert.equal(result.body.more,true)
+  assert.equal(result.body.jobs.length,25)
+  assert.equal(reads,1)
+})
+
+test('member reopens a saved thread on a schema without AI handoff columns', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  transport = async url => {
+    const p = url.searchParams
+    if (url.pathname.endsWith('/support_conversations')) {
+      assert.equal(p.get('id'), 'eq.'+ticket)
+      assert.equal(p.get('user_id'), 'eq.'+member)
+      if (p.get('select').includes('human_requested')) return json({code:'42703',message:'missing handoff column'},400)
+      return json([{id:ticket}])
+    }
+    assert.equal(p.get('conversation_id'),'eq.'+ticket)
+    assert.equal(p.get('is_internal'),'eq.false')
+    assert.equal(p.get('order'),'created_at.asc,id.asc')
+    return json([{id:notice,body:'Persisted staff reply'}])
+  }
+  const result = await supportService.listMessages(member,ticket)
+  assert.equal(result.error,null)
+  assert.equal(result.data[0].body,'Persisted staff reply')
+})
+
+test('provider outage tries one fallback with approved references only',async()=>{
+ const {approvedAnswer}=await load('/api/_lib/assistant.ts')
+ env('GEMINI_MODEL','gemini-fixture');env('GEMINI_API_KEY','fixture')
+ env('OPENAI_MODEL','fixture-model');env('OPENAI_API_KEY','fixture')
+ const calls=[],usage=[]
+ transport=async(url,opt)=>{
+  calls.push(url.hostname)
+  assert.ok(!opt.body.includes('private detail'))
+  return calls.length===1?json({},503):json({choices:[{message:{content:'statements'}}],usage:{total_tokens:12}})
+ }
+ const routing={primary_provider:'gemini',fallback_provider:'openai',instructions:'',min_matches:1,escalation_terms:'freeze'}
+ const refs=[{topic:'statements',keywords:'statements',answer:'Approved statement guidance.'}]
+ assert.equal(await approvedAnswer(['statements private detail'],refs,routing,async u=>usage.push(u)),refs[0].answer)
+ assert.deepEqual(calls,['generativelanguage.googleapis.com','api.openai.com'])
+ assert.deepEqual(usage.map(x=>x.result),['error','ok']);assert.equal(usage[1].tokens,12)
+ assert.match(await approvedAnswer(['freeze statements'],refs,routing),/agent/)
+ assert.equal(calls.length,2)
+})
+
+test('Anthropic and loopback Ollama accept only approved labels, configured source categories and model overrides',async()=>{
+ const {approvedAnswer}=await load('/api/_lib/assistant.ts')
+ env('ANTHROPIC_API_KEY','fixture')
+ for(const provider of ['anthropic','ollama']){
+  const routing={primary_provider:provider,fallback_provider:'off',models:{[provider]:'test:local'},instructions:'',min_matches:1,escalation_terms:'',enabled_categories:'guides',response_style:'courteous'}
+  const refs=[{topic:'navigation',category:'Guides',keywords:'navigate',answer:'Open your account menu.'}]
+  transport=async(url,opt)=>{
+   assert.equal(url.hostname,provider==='ollama'?'127.0.0.1':'api.anthropic.com')
+   const args=JSON.parse(opt.body);assert.equal(args.model,'test:local')
+   assert.ok(!opt.body.includes('private question'))
+   return json(provider==='ollama'?{message:{content:'navigation'}}:{content:[{text:'navigation'}]})
+  }
+  assert.match(await approvedAnswer(['navigate private question'],refs,routing),/^Thank you.*Open your account menu\.$/)
+  assert.match(await approvedAnswer(['navigate'],refs,{...routing,enabled_categories:'other'}),/agent/)
+ }
+})
+test('staff role API rejects a non-owner before checking a requested target role',async()=>{
+ const handler=(await load('/api/staff-role.ts')).default
+ env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ transport=async(url)=>{
+  if(url.pathname.endsWith('/user'))return json({id:member})
+  if(url.pathname.endsWith('/admin_roles'))return json([{role:'ADMIN'}])
+  throw Error('Unexpected privileged request')
+ }
+ const res={status(n){this.code=n;return this},json(){},setHeader(){}}
+ await handler({method:'POST',headers:{authorization:'Bearer fixture'},body:{role:'SUPER_ADMIN'}},res)
+ assert.equal(res.code,403)
+})
+
+
+test('AI fails closed on legacy handling schema; SQL rejections and lost acknowledgements have distinct notices', async () => {
+  const {assistMember}=await load('/api/_lib/assistant.ts')
+  const {submissionFailure}=await load('/src/services/supportService.ts')
+  let reads=0
+  transport=async url=>{
+    reads++;assert.ok(url.pathname.endsWith('/support_conversations'))
+    return json({code:'42703',message:'column missing'},400)
+  }
+  assert.equal(await assistMember(client,ticket,member),false)
+  assert.equal(reads,1)
+  assert.match(submissionFailure({code:'42501'}),/not saved.*this account/)
+  assert.match(submissionFailure({code:'23514'}),/not saved.*database/)
+  assert.match(submissionFailure(new Error('Timeout')),/could not be confirmed/)
+  assert.match(submissionFailure({code:'08007'}),/could not be confirmed/)
+})
+
+test('scheduled worker exposes partial delivery failure after saving the retry state',async()=>{
+ const handler=(await load('/api/support-worker.ts')).default
+ env('SUPABASE_URL',origin);env('VERCEL_ENV','test');env('VITE_SUPABASE_URL','')
+ delete process.env.STAGING_SUPABASE_PROJECT_REF
+ env('SUPABASE_SERVICE_ROLE_KEY','fixture');env('CRON_SECRET','fixture');env('SUPPORT_OVERDUE_HOURS','')
+ let claims=0,recorded=false
+ transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/claim_support_notifications'))return json(claims++?[]:[{id:notice,event_type:'support_message',attempt_count:1,locked_at:'2026-01-01T00:00:00Z'}])
+  assert.ok(url.pathname.endsWith('/support_notification_outbox'));const patch=JSON.parse(opt.body)
+  assert.equal(patch.status,'failed');assert.ok(Date.parse(patch.available_at)>Date.now())
+  assert.equal(url.searchParams.get('status'),'eq.processing');recorded=true;return json([{id:notice}])
+ }
+ const response={status(code){this.code=code;return this},setHeader(){},json(body){this.body=body}}
+ await handler({method:'GET',headers:{authorization:'Bearer fixture'}},response)
+ assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
+})
+
+test('outbox recovery uses its durable source ID even when another message sorts first',async()=>{
+ const {assistMember}=await load('/api/_lib/assistant.ts')
+ let claimed=[]
+ transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,human_requested:false,status:'open'}])
+  if(url.pathname.endsWith('/support_messages'))return json([{id:ticket,sender_role:'support',body:'Earlier reply'},
+   {id:notice,sender_role:'member',body:'Follow up'}])
+  assert.ok(url.pathname.endsWith('/claim_support_assistant'))
+  claimed.push(JSON.parse(opt.body).p_message);return json(false) // SQL lease is authoritative
+ }
+ assert.equal(await assistMember(client,ticket,member,notice),false)
+ assert.deepEqual(claimed,[notice])
+})
+
+test('member counts incoming messages, including multiple replies in one thread, and rejects missing totals',async()=>{
+  const {supportService}=await load('/src/services/supportService.ts')
+  let unavailable=false
+  transport=async(url,opt)=>{
+    const p=url.searchParams
+    if(url.pathname.endsWith('/support_messages')){
+      assert.equal(opt.method,'HEAD')
+      assert.equal(p.get('support_conversations.user_id'),'eq.'+member)
+      assert.match(p.get('select'),/support_conversations!inner/)
+      assert.equal(p.get('sender_role'),'in.(support,system)')
+      assert.equal(p.get('is_internal'),'eq.false')
+      assert.equal(p.get('read_by_member'),'eq.false')
+      return new Response(null,{headers:unavailable?{}:{'content-range':'0-0/5'}})
+    }
+    assert.equal(p.get('user_id'),'eq.'+member)
+    assert.equal(p.get('unread.read_by_member'),'eq.false')
+    assert.equal(p.get('unread.is_internal'),'eq.false')
+    assert.equal(p.get('unread.sender_role'),'in.(support,system)')
+    assert.match(p.get('select'),/unread:support_messages\(count\)/)
+    return json([{id:ticket,unread:[{count:5}]}])
+  }
+  assert.equal(await supportService.incomingCount(member),5)
+  assert.equal((await supportService.listConversations(member)).data[0].unread[0].count,5)
+  unavailable=true
+  await assert.rejects(supportService.incomingCount(member))
+})
+
+test('legacy staff endpoint disabled; credit mutations take the actor from verified auth and reject revoked authority',async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  let role='SUPER_ADMIN',writes=0
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json(role?[{role}]:[])
+    const body=JSON.parse(opts.body)
+    assert.equal(body.p_actor,member)
+    assert.equal(body.p_target??body.p_member,ticket)
+    writes++
+    return json(true)
+  }
+  const invoke=async(method,view,body)=>{
+    const res={status(n){this.code=n;return this},setHeader(){},json(){}}
+    await handler({method,query:{view,action:'post'},body,headers:{authorization:'Bearer fixture'}},res)
+    return res.code
+  }
+  const grant={target:ticket,role:'SUPPORT',reason:'Fixture grant',p_actor:notice}
+  const credit={member:ticket,request:notice,operation:'issue',units:5,reason:'Fixture award',p_actor:notice}
+  assert.equal(await invoke('PATCH','staff',{...grant,role:'SUPER_ADMIN'}),405)
+  assert.equal(await invoke('PATCH','staff',grant),405)
+  assert.equal(await invoke('POST','credits',credit),200)
+  role=null
+  assert.equal(await invoke('PATCH','staff',grant),405)
+  assert.equal(await invoke('POST','credits',credit),403)
+  assert.equal(writes,1)
+})
+
+test('dashboard recorded activity excludes tagged samples before pagination; real zero remains a record',async()=>{
+ const {transactionService}=await load('/src/services/transactionService.ts')
+ transport=async url=>{
+   if(url.pathname.endsWith('/transactions'))return json([{id:notice,user_id:member,account_id:ticket,is_demo:true,amount:100}])
+   assert.ok(url.pathname.endsWith('/ledger_entries'))
+   return json([{id:notice,member_id:member,account_id:ticket,is_sample:true,amount:200},
+     {id:ticket,member_id:member,account_id:ticket,amount:3,credit:3,balance_after:0}])
+ }
+ const rows=await transactionService.getTransactions(member,{limit:1})
+ assert.deepEqual(rows.map(row=>[row.id,row.balanceAfter]),[[ticket,'0']])
+})
+
+test('login email replacement rejects bad input and binds the provider request to a fresh same-user password check',async()=>{
+ const {requestEmailChange}=await load('/src/lib/settingsEmail.ts')
+ const current={id:member,email:'current@example.invalid',email_confirmed_at:'now'}
+ let updates=0,accept=true
+ const portal={getUser:async()=>({data:{user:current}})}
+ const isolated={signInWithPassword:async()=>accept?{data:{user:current}}:{error:new Error('Invalid credentials')},
+  async updateUser(value,{emailRedirectTo}){
+    updates++
+    assert.deepEqual(value,{email:'replacement@example.invalid'})
+    assert.equal(emailRedirectTo,'https://fixture.invalid/auth/callback?intent=email-change')
+    return {data:{user:{...current,new_email:value.email}}}
+  }}
+ const before=globalThis.window
+ globalThis.window={location:{origin:'https://fixture.invalid'}}
+ const request=(email)=>requestEmailChange(portal,isolated,member,email,'fixture-password',()=>true)
+ await assert.rejects(request('bad address'),/valid/)
+ await assert.rejects(request(current.email),/different/)
+ accept=false
+ await assert.rejects(request('replacement@example.invalid'),/could not be verified/)
+ accept=true
+ await request(' REPLACEMENT@example.invalid ')
+ assert.equal(updates,1)
+ assert.equal(current.email,'current@example.invalid')
+ globalThis.window=before
+})
+
+test('public navigation reflects restored member identity without redirecting visitors into private routes',async()=>{
+ const React=(await import('react')).default
+ const {renderToString}=await import('react-dom/server')
+ const {StaticRouter}=router
+ const {SiteHeaderView}=await load('/src/components/site/SiteHeader.tsx')
+ const {authStorage,setRememberMe}=await load('/src/lib/authStorage.ts')
+ const oldWindow=globalThis.window
+ const makeStore=()=>{ const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}}
+ const shared=makeStore(),original=makeStore()
+ globalThis.window={localStorage:shared,sessionStorage:original}
+ const render=(path,signedIn,loading=false)=>renderToString(React.createElement(StaticRouter,{location:path},React.createElement(SiteHeaderView,{signedIn,loading})))
+ try {
+   setRememberMe(true)
+   authStorage.setItem('fixture-auth-token','persisted-session')
+   for(const path of ['/about','/','/services/savings','/faq']){
+     assert.match(render(path,!!authStorage.getItem('fixture-auth-token')),/href="\/dashboard"[^>]*>Member portal/)
+   }
+   globalThis.window={localStorage:shared,sessionStorage:makeStore()}
+   assert.equal(authStorage.getItem('fixture-auth-token'),'persisted-session')
+   assert.doesNotMatch(render('/about',false,true),/>Member Login</)
+   authStorage.removeItem('fixture-auth-token')
+   assert.match(render('/about',!!authStorage.getItem('fixture-auth-token')),/href="https:\/\/app\.evermontcredit\.online\/login"[^>]*>Member Login/)
+   setRememberMe(false)
+   globalThis.window.sessionStorage=original
+   authStorage.setItem('fixture-auth-token','tab-only')
+   assert.equal(authStorage.getItem('fixture-auth-token'),'tab-only')
+   globalThis.window.sessionStorage=makeStore()
+   assert.equal(authStorage.getItem('fixture-auth-token'),null)
+ }finally{if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow}
+})
+
+test('settings requires current password, a compliant replacement and matching confirmation',async()=>{
+ const {passwordChangeIssue}=await load('/src/utils/validation.ts')
+ assert.match(passwordChangeIssue('','Replacement1','Replacement1'),/current/)
+ assert.match(passwordChangeIssue('original','weak','weak'),/8 characters/)
+ assert.match(passwordChangeIssue('original','Replacement1','Replacement2'),/do not match/i)
+ assert.equal(passwordChangeIssue('original','Replacement1','Replacement1'),null)
+})
+
+test('contact delivery failure records a digest-scoped failure for the verified actor and leaks no code',async()=>{
+  const {default:handler}=await load('/api/member-contacts.ts')
+  env('SUPABASE_URL',origin); env('SUPABASE_SERVICE_ROLE_KEY','fixture-server')
+  env('EVERMONT_ENABLE_CONTACT_EMAIL','true');env('EVERMONT_CONTACT_EMAIL_ORIGIN','https://portal.invalid')
+  for(const key of ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN'])env(key,'fixture')
+  env('GMAIL_FROM_EMAIL','sender@example.invalid')
+  const writes=[]
+  let sends=0
+  transport=async(url,opts)=>{
+    if(url.pathname.endsWith('/auth/v1/user')) return json({id:member,email:'member@example.invalid',email_confirmed_at:'now'})
+    if(url.pathname.endsWith('/rpc/manage_member_contact')){
+      writes.push(JSON.parse(opts.body))
+      return new Response(null,{status:204})
+    }
+    if(url.hostname==='oauth2.googleapis.com')return json({access_token:'fixture'})
+    if(url.pathname.endsWith('/profile'))return json({emailAddress:'sender@example.invalid'})
+    if(url.pathname.endsWith('/messages/send')){ sends++;return json({},403) }
+    throw Error('Unexpected fixture request')
+  }
+  const res={setHeader(){},status(n){this.code=n;return this},json(body){this.body=body}}
+  const req={method:'POST',headers:{},body:{action:'request',email:'contact@example.invalid',p_member:ticket}}
+  await handler(req,res)
+  assert.equal(res.code,401)
+  req.headers.authorization='Bearer fixture'
+  await handler(req,res)
+  assert.equal(res.code,503)
+  assert.equal(sends,1)
+  assert.deepEqual(writes.map(w=>[w.p_member,w.p_action]),[[member,'request'],[member,'failed']])
+  assert.match(writes[0].p_digest,/^[a-f0-9]{64}$/)
+  assert.equal(writes[0].p_digest,writes[1].p_digest)
+  assert.doesNotMatch(JSON.stringify(res.body),/[a-f0-9]{64}|fixture/)
 })

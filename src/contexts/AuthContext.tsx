@@ -1,3 +1,4 @@
+import { PasswordChangeError } from '@/lib/settingsPassword'
 import { readAdminRole } from '@/services/adminRole'
 import { changeSettingsPassword } from '@/lib/settingsPassword'
 import { invalidateAuthAttempts, captureAttempt, guardedInstall } from '@/lib/authAttempt'
@@ -44,7 +45,7 @@ async function resolveMember(sessionUser: SessionUser): Promise<User> {
     result = await read()
   }
   if (result.error || result.data?.id !== sessionUser.id) throw Error('Member profile unavailable')
-  return memberFromRow(result.data)
+  return memberFromRow({ ...result.data, email: sessionUser.email ?? '' })
 }
 
 function authRedirect(path: string) {
@@ -218,9 +219,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       verifier = privatePasswordAuth()
       await changeSettingsPassword(supabase.auth,verifier,user?.id,captureAttempt().current,currentPassword,password)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Password update failed'
+      const message = err instanceof PasswordChangeError
+        ? err.message : 'Password update could not be confirmed. Check your connection and sign in again.'
       setError(message)
-      throw err
+      throw new Error(message)
     } finally { await verifier?.dispose() }
   }
 

@@ -9,6 +9,10 @@ export const useNotifications = (userId: string | undefined) => {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    setNotifications([])
+    setUnreadCount(0)
+    setError(null)
+    let active = true
     if (!userId) {
       setLoading(false)
       return
@@ -19,13 +23,14 @@ export const useNotifications = (userId: string | undefined) => {
         setLoading(true)
         setError(null)
         const data = await notificationService.getNotifications(userId)
+        if (!active) return
         setNotifications(data)
         const count = await notificationService.getUnreadCount(userId)
-        setUnreadCount(count)
+        if (active) setUnreadCount(count)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load notifications')
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load notifications')
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
@@ -33,7 +38,7 @@ export const useNotifications = (userId: string | undefined) => {
 
     // Poll for new notifications every 30 seconds
     const interval = setInterval(fetchNotifications, 30000)
-    return () => clearInterval(interval)
+    return () => { active=false; clearInterval(interval) }
   }, [userId])
 
   const markAsRead = async (notificationId: string) => {

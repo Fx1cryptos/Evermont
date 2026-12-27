@@ -11,6 +11,7 @@ const reports = {
   members: {title:'Member directory',cols:['first_name','last_name','email','created_at']},
   transactions:{title:'Financial operations · ledger postings',cols:['created_at','account_ref','reference_id','entry_type','category','amount','status']},
   requests:{title:'Service requests',cols:['created_at','service_type','status']},
+  credits:{title:'Internal credit operations',cols:['created_at','operation','units','reason','staff_id']},
   conversations:{title:'Support history',cols:['last_message_at','subject','status']},
   audit:{title:'Administrative audit history',cols:['timestamp','staff_id','action','resource_type','status']},
 }

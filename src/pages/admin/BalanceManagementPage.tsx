@@ -94,7 +94,7 @@ export function BalanceManagementPage() {
   const [selectedPending, setSelectedPending] = useState('')
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
-  const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && !!user
+  const enabled = role === 'SUPER_ADMIN' && !!user
   const [queuePage, setQueuePage] = useState(0)
   const queue = useSWR(
     enabled && path.includes('reconciliation')
@@ -252,7 +252,7 @@ export function BalanceManagementPage() {
           </h1>
         </header>
         {!enabled ? (
-          <p>ADMIN or Super Admin access required.</p>
+          <p>Super Admin access required.</p>
         ) : (
           <>
             {path.includes('reconciliation') && (
@@ -472,9 +472,9 @@ export function BalanceManagementPage() {
                       <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replace(/_/g, ' ')}</p>
                       <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
                       {intent.status==='pending' && <div className="mt-3 space-y-2">
-                        <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button>
+                        {intent.created_by===user?.id ? <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button> : <p>Only the original maker can attach settlement evidence.</p>}
                         <button type="button" className="text-rose-300 underline" disabled={busy || !pendingReason.trim()} onClick={()=>void cancelPendingIntent(intent)}>Cancel pending intent using the reason above</button>
-                        {selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
+                        {intent.created_by===user?.id && selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
                           <label>External settlement reference<input className={input+' block w-full'} required maxLength={180} value={pendingReference} onChange={e=>setPendingReference(e.target.value)}/></label>
                           <label>Evidence document identifier<input className={input+' block w-full'} required maxLength={500} value={pendingEvidence} onChange={e=>setPendingEvidence(e.target.value)}/></label>
                           <p className="text-xs text-slate-300 sm:col-span-2">Also enter a reason in the Funding reconciliation section below. A different staff member must independently verify the settlement, and a separate staff member must approve it.</p>
@@ -562,7 +562,7 @@ export function BalanceManagementPage() {
                           {['approve', 'reject'].map((a) => (
                             <button
                               key={a}
-                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && !r.verified)}
+                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && (!r.verified || r.verified_by === user?.id))}
                               className="underline"
                               onClick={() => void act(a, r.id)}
                             >

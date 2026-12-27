@@ -1,13 +1,15 @@
+import { watchSupport } from '@/lib/supportRealtime'
+import { supabase } from '@/lib/supabase'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
 import { complaintCategories, complaintSubject, type ComplaintCategory } from '../../shared/supportCategories'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import { MessageCircle, Headphones } from 'lucide-react'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
-import { supportService, type SupportStatus } from '@/services/supportService'
+import { submissionFailure, supportService, type SupportStatus } from '@/services/supportService'
 
 const labels: Record<SupportStatus, string> = {
   open: 'Open',
@@ -21,6 +23,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const navigate = useNavigate()
   const attempt = useRef<{ draft: string; key: string } | null>(null)
   const sending = useRef(false)
+  const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<ComplaintCategory>('General Enquiry')
   const [params] = useSearchParams()
@@ -39,8 +42,15 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     },
     { refreshInterval: 15000 },
   )
+  const owner = user?.id
+  const refresh = inbox.mutate
+  const conversationKey = (inbox.data ?? []).map(row=>row.id).join(',')
+  useEffect(() => {
+    if (owner) return watchSupport(supabase,{owner,tickets:conversationKey ? conversationKey.split(',') : []},() => { void refresh().catch(() => undefined) })
+  },[conversationKey,owner,refresh])
   const rows = inbox.data || []
-  const matches = rows.filter((row) => row.subject.toLowerCase().includes(search.trim().toLowerCase()))
+  const matches = rows.filter((row) => (status === 'all' || status === row.status || (status === 'unread' && row.unread?.[0]?.count)) &&
+    [row.subject, row.id, row.support_messages?.[0]?.body].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())))
   const create = async (event: React.FormEvent) => {
     event.preventDefault()
     if (sending.current || creating || !user || (human && !subject.trim()) || !body.trim()) return
@@ -53,10 +63,11 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const key = attempt.current.key
       const result = await supportService.submit(key, null, title, body)
-      if (result.error || typeof result.data !== 'string') throw new Error()
+      if (result.error) throw result.error
+      if (typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
-    } catch {
-      setError('Delivery could not be confirmed. Your draft is here. Please try sending again.')
+    } catch (error) {
+      setError(submissionFailure(error))
     } finally {
       sending.current = false
       setCreating(false)
@@ -131,10 +142,15 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           id="thread-search"
           type="search"
           className="rounded-xl border bg-white px-4 py-3"
-          placeholder="Search by subject"
+          placeholder="Search subject, ID or latest message"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <select aria-label="Filter conversations" className="rounded-xl border bg-white px-4 py-3" value={status} onChange={event => setStatus(event.target.value)}>
+          <option value="all">All conversations</option>
+          <option value="unread">Unread</option>
+          {Object.entries(labels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
         {inbox.error ? (
           <button className="p-4 text-left" onClick={() => void inbox.mutate()}>
             We could not load your conversations. Retry
@@ -151,13 +167,13 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-[#C9A227]"
             >
               <div className="flex items-start justify-between gap-4">
-                <div>
+                <div className="min-w-0 break-words">
                   <h2 className="font-semibold text-[#101533]">{row.subject}</h2>
                   <p className="line-clamp-1 break-all text-sm text-slate-600">
                     {row.support_messages?.[0]?.body}
                   </p>
-                  {Boolean(row.unread?.length) && (
-                    <small className="font-bold text-[#0504AA]">Unread reply</small>
+                  {Boolean(row.unread?.[0]?.count) && (
+                    <small className="font-bold text-[#0504AA]">{row.unread?.[0]?.count} unread</small>
                   )}
                   <p className="mt-1 text-xs text-slate-500">
                     Updated {new Date(row.updated_at).toLocaleString()}
@@ -184,6 +200,6 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
       <p className="mt-5 text-sm text-slate-600">For general membership questions, <a className="font-semibold text-[#0504AA] underline" href={`mailto:${CONTACT_EMAIL}`}>Chat Us by email</a>. Keep private account details in your secure conversation.</p>
     </>
   )
-  return embedded ? inboxContent : <PortalShell title="Messaging center" eyebrow="Member services">{inboxContent}</PortalShell>
+  return embedded ? inboxContent : <PortalShell title="Private Messaging Centre" eyebrow="Member services">{inboxContent}</PortalShell>
 }
 export default SupportPage

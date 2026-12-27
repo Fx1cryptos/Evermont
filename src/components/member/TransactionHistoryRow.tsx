@@ -8,7 +8,7 @@ export function TransactionHistoryRow({row,account,open,toggle}: {
   row: LedgerActivity; account?: Account; open: boolean; toggle: () => void
 }) {
   const money = (value: unknown) => activityMoney(value,account?.currency)
-  const posted = (value: string | null) => value == null ? '—' : money(value)
+  const posted = (value: string | null) => value == null ? 'PENDING VERIFICATION' : money(value)
   const credit = row.direction === 'credit'
   const debit = row.direction === 'debit'
   const DirectionIcon = credit ? ArrowDownLeft : debit ? ArrowUpRight : Minus
@@ -24,9 +24,9 @@ export function TransactionHistoryRow({row,account,open,toggle}: {
       </div>
       <p className="hidden text-sm capitalize text-slate-600 lg:block">{row.category || '—'}</p>
       <p className="hidden text-sm text-slate-600 lg:block">{account?.accountNumber ? maskAccount(account.accountNumber) : account?.accountType || 'Account'}</p>
-      <p className={`w-fit rounded-full px-3 py-1 text-xs font-semibold capitalize ${row.status === 'completed' ? 'bg-emerald-50 text-emerald-800' : row.status === 'pending' ? 'bg-amber-50 text-amber-900' : ['failed','reversed'].includes(row.status || '') ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-700'}`}>{row.status || '—'}</p>
+      <p className={`w-fit rounded-full px-3 py-1 text-xs font-semibold capitalize ${row.status === 'completed' ? 'bg-emerald-50 text-emerald-800' : row.status === 'pending' ? 'bg-amber-50 text-amber-900' : ['failed','reversed'].includes(row.status || '') ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-700'}`}>{row.status || 'PENDING VERIFICATION'}</p>
       <div className="flex items-center justify-between gap-3 lg:block lg:text-right">
-        <p className={`text-lg font-semibold ${credit ? 'text-emerald-700' : 'text-slate-900'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{money(row.displayAmount)}</p>
+        <p className={`text-lg font-semibold ${credit ? 'text-emerald-700' : 'text-slate-900'}`}>{row.displayAmount ? `${credit ? '+' : row.direction === 'debit' ? '−' : ''}${money(row.displayAmount)}` : 'PENDING VERIFICATION'}</p>
         <button type="button" aria-expanded={open} aria-controls={detailId} onClick={toggle} className="text-xs font-semibold text-[#0504AA] lg:mt-1">
           {open ? 'Hide details' : 'View details'}
         </button>

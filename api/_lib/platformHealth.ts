@@ -6,7 +6,7 @@ type Check = { state: State; detail: string }
 const unavailable = (detail: string): Check => ({state:'unavailable',detail})
 
 export async function geminiStatus(): Promise<Check> {
-  const key = process.env.GEMINI_API_KEY
+  const key = process.env.GEMINI_API_KEY?.trim()
   const model = process.env.GEMINI_MODEL
   if (!key || !model) return {state:'not_configured',detail:'Gemini configuration is incomplete.'}
   if (!/^gemini-[a-z0-9.-]+$/.test(model)) return unavailable('Model configuration is invalid.')

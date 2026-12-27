@@ -1,3 +1,4 @@
+import {useIncomingCount} from '@/hooks/useInbox'
 import React, { useEffect, useRef, useState } from 'react'
 import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, UserRound, WalletCards, X, Home } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -24,10 +25,11 @@ const groups = [
     { label: 'Notifications', to: '/alerts', icon: Bell },
     { label: 'Membership', to: '/membership', icon: WalletCards },
     { label: 'About Us', to: '/about', icon: Home },
-    { label: 'Profile & Security', to: ROUTES.PROFILE, icon: UserRound },
+    { label: 'Member profile', to: ROUTES.PROFILE, icon: UserRound },
+    { label: 'Security settings', to: ROUTES.SETTINGS, icon: UserRound },
   ] },
   { label: 'Support', items: [
-    { label: 'Help & Support', to: ROUTES.SUPPORT, icon: Headphones },
+    { label: 'Messages', to: ROUTES.SUPPORT, icon: Headphones },
   ] },
 ]
 
@@ -35,13 +37,13 @@ const navClass = ({ isActive }: { isActive: boolean }) => `flex min-h-10 items-c
 
 export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyebrow?: string }>> = ({ title, eyebrow = 'Member portal', children }) => {
   const { signOut, user } = useAuth()
+  const incoming = useIncomingCount(user?.id)
   const { unreadCount } = useNotifications(user?.id)
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [collapsed,setCollapsed] = useState(false)
   const drawer = useRef<HTMLDialogElement>(null)
-  const profileMenu = useRef<HTMLDetailsElement>(null)
   const handleSignOut = async () => { try { await signOut(); navigate(ROUTES.LOGIN, { replace: true }) } catch { /* AuthContext retains the error. */ } }
   const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Member'
 
@@ -56,7 +58,6 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
   }, [open])
 
   useEffect(() => {
-    if (profileMenu.current) profileMenu.current.open = false
     setOpen(false)
   }, [location.pathname, location.search])
 
@@ -77,7 +78,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
             ['ACH payments',to], ['Transfers','/services/transfer'], ['Wire transfers','/services/wire'], ['Pay bills','/services/bill-pay'], ['Check deposits','/services/check-deposit'], ['Mobile deposits','/services/mobile-deposit']
           ].map(([name,path]) => <NavLink key={path} to={path} className={navClass} onClick={onNavigate}>{name}</NavLink>)}</div>
         </details>
-      ) : <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}</NavLink>)}</div>
+      ) : <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}{to === ROUTES.SUPPORT && incoming != null && <span aria-live="polite">({incoming})</span>}</NavLink>)}</div>
     </div>
   ))
 
@@ -97,15 +98,15 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
       </div>
     </aside>
 
-    <header className="relative z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur " data-sidebar-open={!collapsed}>
+    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur " data-sidebar-open={!collapsed}>
       <div className="flex min-h-[68px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" className="hidden rounded-lg border p-2 lg:block" onClick={()=>setCollapsed(!collapsed)} aria-label="Toggle member navigation" aria-expanded={!collapsed}><Menu size={20}/></button>
           <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-slate-200 p-2 text-[#07142D] lg:hidden" aria-label="Open member navigation" aria-expanded={open}><Menu className="size-5" /></button>
-          <Link to={ROUTES.DASHBOARD} className="lg:hidden" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
+          <Link to={ROUTES.DASHBOARD} className="shrink-0" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
           <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span><details ref={profileMenu} className="relative" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus() } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}><summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full bg-[#07142D] text-sm font-bold text-white" aria-label="Member profile menu">{displayName.charAt(0).toUpperCase()}</summary><div className="private-surface absolute right-0 mt-2 grid w-48 p-2 text-sm"><Link className="p-3" to={ROUTES.PROFILE}>My profile</Link><Link className="p-3" to={ROUTES.SETTINGS}>Security settings</Link><button className="p-3 text-left" onClick={()=>void handleSignOut()}>Sign out</button></div></details></div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to={ROUTES.SUPPORT} aria-label={incoming == null ? 'Messages, count unavailable' : 'Messages, '+incoming+' unread'} className="flex gap-1 rounded-lg p-2 text-[#0504AA]"><Headphones size={20}/><span aria-live="polite">{incoming}</span></Link><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span></div>
       </div>
     </header>
 

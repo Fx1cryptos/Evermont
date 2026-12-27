@@ -9,7 +9,8 @@ const ledgerFields = 'id,account_id,member_id,created_at,reference_id,entry_type
 export default async function handler(req: RequestLike, res: ResponseLike) {
   setJsonHeaders(res, 'GET, POST')
   const searching = req.method === 'POST' && req.query?.action === 'search' && ['members','transactions','register'].includes(getQueryString(req,'view') || '')
-  if (req.method !== 'GET' && !searching) return res.status(405).json({error:'Read-only endpoint.'})
+  const creditPost = req.method === 'POST' && getQueryString(req,'view') === 'credits' && getQueryString(req,'action') === 'post'
+  if (req.method !== 'GET' && !searching && !creditPost) return res.status(405).json({error:'Read-only endpoint.'})
   if (!getBearerToken(req)) return res.status(401).json({error:'Sign in required.'})
   try {
     const db = getSupabaseAdmin()
@@ -17,6 +18,29 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (!actor) return res.status(401).json({error:'Session unavailable.'})
     if (actor.role !== 'SUPER_ADMIN') return res.status(403).json({error:'Verified Super Admin access required.'})
     const view = getQueryString(req,'view')
+    if (creditPost) {
+      const body = req.body as { member?: unknown; request?: unknown; operation?: unknown; units?: unknown; reason?: unknown } | null
+      const target = body?.member
+      const request = body?.request
+      const operation = body?.operation
+      const units = body?.units
+      const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+      if (typeof target !== 'string' || !uuid.test(target) || target.toLowerCase()===actor.id.toLowerCase()
+          || typeof request !== 'string' || !uuid.test(request)
+          || typeof operation !== 'string' || !['issue','adjust','revoke'].includes(operation)
+          || typeof units !== 'number' || !Number.isSafeInteger(units) || !units || Math.abs(units)>1000000
+          || (operation==='issue' && units<0) || (operation==='revoke' && units>0)
+          || !reason || reason.length>300) return res.status(400).json({error:'Invalid credit operation.'})
+      const result = await db.rpc('post_evermont_credits',{
+        p_actor:actor.id,p_member:target,p_request:request,p_operation:operation,p_units:units,p_reason:reason,
+      })
+      if (result.error?.code==='42501') return res.status(403).json({error:'Credit operation not authorized.'})
+      if (result.error?.code==='P0002') return res.status(404).json({error:'Profile not found.'})
+      if (result.error?.code==='23514') return res.status(409).json({error:'This adjustment would make the credit balance negative.'})
+      if (result.error?.code==='23505') return res.status(409).json({error:'This request was already used for a different adjustment.'})
+      if (result.error || typeof result.data!=='boolean') throw Error()
+      return res.status(200).json({changed:result.data})
+    }
     if (view === 'overview') {
       const count = (table:string) => db.from(table).select('id',{head:true,count:'exact'})
       const memberCount = () => db.from('profiles').select('id,admin_roles()',{count:'exact',head:true}).is('admin_roles',null)
@@ -50,17 +74,23 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
       return res.status(400).json({error:'Invalid search parameters.'})
     const query = (() => {
       switch (view) {
+        case 'credits':
+          return member ? db.from('evermont_credit_entries').select('id:request_id,operation,units,reason,staff_id,created_at')
+            .eq('member_id',member).order('created_at',{ascending:false}).order('request_id') : null
         case 'members': {
           const q = db.from('profiles').select(memberFields).is('admin_roles',null)
+          if (member) return q.eq('id',member).order('id')
           if (uuid.test(search)) return q.eq('id',search).order('id')
           const term = search.replace(/[^\p{L}\p{N}@+. -]/gu,' ').trim()
           if (search && !term) return null
           if (term) q.or(['email','first_name','last_name'].map(k=>k+'.ilike."*'+term+'*"').join(','))
           return q.order('created_at',{ascending:false}).order('id')
         }
-        case 'accounts':
-          return db.from('accounts').select('id,account_type,currency,balance::text,status,created_at')
+        case 'accounts': {
+          const q = db.from('accounts').select('id,account_type,currency,balance::text,status,created_at')
             .in('account_type',['checking','savings','money_market']).order('created_at',{ascending:false}).order('id')
+          return member ? q.eq('user_id',member) : q
+        }
         case 'register':
         case 'transactions': {
           const register = view === 'register'

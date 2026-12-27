@@ -91,3 +91,45 @@ test('the captured OAuth epoch cannot follow a newer competing attempt',()=>{
  invalidateAuthAttempts();const attempt=captureAttempt(),saved=attempt.epoch
  invalidateAuthAttempts();assert.equal(attempt.epoch,saved);assert.equal(attempt.current(),false)
 })
+
+test('password change reaches the authentication provider and the previous password no longer works',async()=>{
+  const {createClient}=await import('@supabase/supabase-js')
+  let activePassword='Original1',updates=0
+  const now=Math.floor(Date.now()/1000)
+  const jwt='e30.'+Buffer.from(JSON.stringify({sub:user.id,exp:now+3600,session_id:'fixture'})).toString('base64url')+'.fixture'
+  const fixtureFetch=async(input,init={})=>{
+    const path=new URL(input.url||input).pathname
+    const body=init.body?JSON.parse(init.body):{}
+    if(path.endsWith('/token')){
+      if(body.email!==user.email||body.password!==activePassword) return Response.json({code:'invalid_credentials',message:'Invalid credentials'},{status:400})
+      return Response.json({access_token:jwt,refresh_token:'fixture',expires_in:3600,token_type:'bearer',user})
+    }
+    if(path.endsWith('/user')&&init.method==='PUT'){
+      assert.equal(body.current_password,activePassword)
+      if (body.password.length<8) return Response.json({code:'weak_password',message:'Weak password'},{status:422})
+      activePassword=body.password;updates++
+      return Response.json(user)
+    }
+    throw Error('Unexpected fixture request')
+  }
+  const auth=()=>createClient('https://fixture.invalid','fixture',{auth:{persistSession:false,detectSessionInUrl:false,autoRefreshToken:false},global:{fetch:fixtureFetch}}).auth
+  const portal={getUser:async()=>({data:{user}})}
+  await assert.rejects(changeSettingsPassword(portal,auth(),user.id,()=>true,'wrong','Replacement1'),/could not be verified/)
+  await assert.rejects(changeSettingsPassword(portal,auth(),user.id,()=>true,'Original1','weak'),/Weak password/)
+  await changeSettingsPassword(portal,auth(),user.id,()=>true,'Original1','Replacement1')
+  assert.equal(updates,1)
+  assert.ok((await auth().signInWithPassword({email:user.email,password:'Original1'})).error)
+  assert.equal((await auth().signInWithPassword({email:user.email,password:'Replacement1'})).data.user.id,user.id)
+})
+
+test('password updates reject expired sessions, mismatched identities and unconfirmed provider results', async () => {
+ const portal={getUser:async()=>({data:{user}})}
+ const verifier={signInWithPassword:portal.getUser,updateUser:async()=>assert.fail('unexpected update')}
+ const change=(client,auth)=>changeSettingsPassword(client,auth,user.id,()=>true,'current','replacement')
+ await assert.rejects(change({getUser:async()=>({data:{user:null},error:Error('expired')})},verifier),/Sign in again/)
+ await assert.rejects(change(portal,{...verifier,signInWithPassword:async()=>({data:{user:{...user,id:'another'}}})}),/could not be verified/)
+ for(const [code,message] of [['insufficient_aal',/multi-factor/],['session_expired',/Sign in again/],['unexpected',/could not be confirmed/]]) {
+   await assert.rejects(change(portal,{...verifier,updateUser:async()=>({error:{code,message:'private provider detail'}})}),message)
+ }
+ await assert.rejects(change(portal,{...verifier,updateUser:async()=>({data:{user:null}})}),/session changed/)
+})

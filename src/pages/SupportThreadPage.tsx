@@ -1,15 +1,21 @@
+import {useVisibleReceipts} from '@/hooks/useVisibleReceipts'
+import {useCallback} from 'react'
+import {useSWRConfig} from 'swr'
+import { watchSupport } from '@/lib/supportRealtime'
 import { isHumanComplaint } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, Send, Headphones } from 'lucide-react'
 import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
+import { useSupportTyping } from '@/hooks/useSupportTyping'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
 import { supabase } from '@/lib/supabase'
-import { memberAction, supportService } from '@/services/supportService'
+import { submissionFailure, memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
+  const typingState = useSupportTyping(id, true)
   const location = useLocation()
   const attempt = useRef<{ draft: string; key: string } | null>(null)
   const sending = useRef(false)
@@ -33,30 +39,16 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
-  useEffect(() => {
-    const channel = supabase
-      .channel('thread-' + id)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'conversation_id=eq.' + id },
-        () => {
-          void mutate()
-        },
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [id, mutate])
-  useEffect(() => {
-    if (!data) return
-    const unread = data.messages
-      .filter((m) => m.sender_role !== 'member' && !m.read_by_member)
-      .map((m) => m.id)
-    for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
-  }, [id, data])
+  useEffect(() => watchSupport(supabase, {owner, ticket:id}, () => {
+    void mutate().catch(() => undefined)
+  }), [owner, id, mutate])
+  const { mutate: refresh } = useSWRConfig()
+  const transcript = useVisibleReceipts(error || data, "", useCallback(async ids => {
+    if (!await memberAction(id, 'read', ids)) throw Error('Receipt unavailable')
+    await Promise.all([mutate(), refresh(['member-unread', owner]), refresh(['support-list', owner])])
+  }, [id, owner, mutate, refresh]))
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
-  const assistantMode = data && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
+  const assistantMode = data && typeof data.conversation.human_requested === 'boolean' && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
@@ -75,13 +67,15 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const result = await supportService.submit(attempt.current.key, id, null, draft)
-      if (result.error || result.data !== id) throw new Error('Message not confirmed')
+      if (result.error) throw result.error
+      if (result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
+      typingState.stop()
       setDraft('')
       setNotice('Message saved.')
       void mutate().catch(() => undefined)
-    } catch {
-      setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')
+    } catch (error) {
+      setNotice(submissionFailure(error))
     } finally {
       sending.current = false
       setBusy(false)
@@ -115,7 +109,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
             <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
           </div>
-          {data && <p className="text-sm">{closed ? 'Conversation closed' : data.conversation.human_requested || data.conversation.assigned_to || (isHumanComplaint(data.conversation.subject) && !data.conversation.assistant_resumed) ? 'Human support' : 'EVERMONT AI Support'}</p>}
+          {data && <p className="text-sm">{closed ? 'Conversation closed' : assistantMode ? 'EVERMONT AI Support' : 'Human support'}</p>}
           {assistantMode && (
             <button
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 py-2 text-sm"
@@ -126,7 +120,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             </button>
           )}
         </header>
-        <div className="space-y-4 bg-slate-50 p-4 sm:p-7">
+        <div ref={transcript} className="space-y-4 bg-slate-50 p-4 sm:p-7">
           {error ? (
             <button onClick={() => void mutate()}>Unable to load this thread. Retry</button>
           ) : !data ? (
@@ -136,7 +130,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
           ) : (
             data.messages.map((m) => (
               <article
-                key={m.id}
+                key={m.id} data-unread={m.sender_role !== 'member' && !m.read_by_member ? m.id : undefined}
                 className={
                   'w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ' +
                   (m.sender_role === 'member'
@@ -184,11 +178,12 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 id="reply"
                 className="rounded-xl border p-3"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => { setDraft(e.target.value); typingState.typing() }}
                 maxLength={4000}
                 rows={3}
                 required
               />
+              {typingState.otherTyping && <p role="status" className="text-xs text-[#0504AA]">Support is typing…</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <small>Never share passwords, PINs or sign-in codes.</small>
                 <button

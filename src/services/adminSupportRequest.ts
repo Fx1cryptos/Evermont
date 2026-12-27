@@ -17,6 +17,9 @@ export async function supportRequest<T>(path: string, init: RequestInit = {}): P
       ...init.headers,
     },
   })
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('The staff API is unavailable on this site. Open the banking portal or contact your administrator.')
+  }
   const result = await response.json() as T & { error?: string }
   if (!response.ok) throw new Error(result.error || 'Support request failed.')
   return result

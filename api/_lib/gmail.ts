@@ -300,3 +300,25 @@ export async function sendSupportEmail(content: SupportEmailContent, retry = fal
   }
   return sendRawGmailMessage(context.accessToken,message)
 }
+
+/** Separate transactional purpose; no support ticket or inbox ingestion. */
+export async function sendSecondaryContactVerification(recipient: string, link: string, code: string) {
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient)) throw Error('Invalid recipient')
+  const context = await getGmailContext()
+  assertGmailSenderMatches(context)
+  const text = [
+    'Verify a secondary contact email for your Evermont account.',
+    'This address will not become a sign-in or recovery identity.',
+    link,
+    'If prompted, sign in with your existing address and paste this code in Settings:',
+    code,
+    'This code expires after 30 minutes. If you did not request it, ignore this message.',
+  ].join('\n')
+  const raw = [
+    `From: Evermont <${context.senderEmail}>`,`To: ${recipient}`,
+    'Subject: Verify your Evermont contact email','MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
+    Buffer.from(text,'utf8').toString('base64'),'',
+  ].join('\r\n')
+  await sendRawGmailMessage(context.accessToken,raw)
+}
