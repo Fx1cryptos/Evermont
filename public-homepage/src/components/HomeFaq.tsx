@@ -56,31 +56,23 @@ const faqs: FaqItem[] = [
   },
 ]
 
-const faqJsonLd = JSON.stringify({
-  '@context': 'https://schema.org',
-  '@type': 'FAQPage',
-  mainEntity: faqs.map(({ question, answer, links = [] }) => ({
-    '@type': 'Question',
-    name: question,
-    acceptedAnswer: {
-      '@type': 'Answer',
-      text: links.length ? `${answer} ${links.map((link) => link.label).join(', ')}.` : answer,
-    },
-  })),
-}).replace(/</g, '\\u003c')
-
 export const HomeFaq: React.FC = () => (
-  <section id="faq" className="bg-evermont-white" aria-labelledby="home-faq-title">
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd }} />
+  <section id="faq" className="scroll-mt-24 bg-evermont-white" aria-labelledby="home-faq-title">
     <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[.72fr_1.28fr] lg:gap-16 lg:px-12 lg:py-24">
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Frequently asked questions</p>
         <h2 id="home-faq-title" className="mt-3 max-w-md font-serif text-4xl leading-tight text-evermont-dark text-balance sm:text-5xl">Answers, before you ask.</h2>
         <p className="mt-5 max-w-md text-sm leading-7 text-evermont-muted">Clear information about membership, account access, support and digital assets. If your question is account-specific, the separate member portal and EVERMONT support are the right next steps.</p>
-        <Link to="/contact" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">
-          Ask a different question
+        <Link to="/faq" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">
+          See all frequently asked questions
           <ArrowUpRight className="size-4" aria-hidden="true" />
         </Link>
+        <div className="mt-4">
+          <Link to="/contact" className="inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">
+            Ask a different question
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
 
       <div className="border-t border-evermont-border">

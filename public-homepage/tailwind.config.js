@@ -18,6 +18,7 @@ export default {
           dark: '#0A1628',
           border: '#D9E1EC',
           muted: '#5E6878',
+          danger: '#B42318',
         },
       },
       fontFamily: {

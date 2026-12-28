@@ -14,7 +14,6 @@
     { "source": "/banking/digital-asset-lending", "destination": "/loans", "statusCode": 301 },
     { "source": "/mission", "destination": "/about", "statusCode": 301 },
     { "source": "/membership", "destination": "/open-account", "statusCode": 301 },
-    { "source": "/faq", "destination": "/resources", "statusCode": 301 },
     { "source": "/fraud-prevention", "destination": "/security", "statusCode": 301 },
     { "source": "/cryptocurrency", "destination": "/digital-assets", "statusCode": 301 }
   ],
@@ -24,6 +23,8 @@
     { "source": "/private-wealth", "destination": "/private-wealth.html" },
     { "source": "/services", "destination": "/services.html" },
     { "source": "/resources", "destination": "/resources.html" },
+    { "source": "/how-it-works", "destination": "/how-it-works.html" },
+    { "source": "/faq", "destination": "/faq.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/checking", "destination": "/checking.html" },
     { "source": "/savings", "destination": "/savings.html" },
@@ -62,6 +63,30 @@
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
+    },
+    {
+      "source": "/login",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/sign-in",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/register",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/signup",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/forgot-password",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/reset-password",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ]
 }

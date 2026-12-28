@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { AlertTriangle, ArrowRight, ArrowUpRight, Copy, ExternalLink, Eye, Network, RefreshCw, ShieldCheck } from 'lucide-react'
 import { BrandAssetImage } from '@/components/BrandAssetImage'
 import { PageMeta } from '@/components/PageMeta'
+import { Breadcrumbs } from '@/components/PageBanner'
 import { PublicChrome } from '@/components/PublicChrome'
 import { PublicProjectWallet } from '@/components/PublicProjectWallet'
 import { pageByPath } from '@/content/publicPages'
@@ -265,13 +266,9 @@ export const DigitalAssetsPage: React.FC = () => {
 
   return (
     <PublicChrome>
-      <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} jsonLd={seo.jsonLd} />
+      <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} imageWidth={seo.imageWidth} imageHeight={seo.imageHeight} jsonLd={seo.jsonLd} />
       <main id="main">
-        <nav aria-label="Breadcrumb" className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-3 text-xs text-evermont-muted sm:px-8 lg:px-12">
-          <Link to="/" className="font-semibold text-evermont-blue underline-offset-4 hover:underline">Home</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" className="truncate">{seo.title.split('|')[0].trim()}</span>
-        </nav>
+        <Breadcrumbs seo={seo} />
 
         <section className="relative isolate overflow-hidden bg-evermont-dark text-evermont-white" aria-labelledby="digital-assets-title">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_12%,rgba(5,4,170,.42),transparent_38%)]" aria-hidden="true" />

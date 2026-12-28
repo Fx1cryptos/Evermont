@@ -11,7 +11,7 @@ const seo = pageByPath('/')!
 
 export const HomePage: React.FC = () => (
   <PublicChrome>
-    <PageMeta title={seo.title} description={seo.description} path={seo.path} image="/images/brand/evermont-advisory-hero-1264.jpg" jsonLd />
+    <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} imageWidth={seo.imageWidth} imageHeight={seo.imageHeight} jsonLd />
     <main id="main">
       <HomeHero />
       <HomeWelcomeBanner />

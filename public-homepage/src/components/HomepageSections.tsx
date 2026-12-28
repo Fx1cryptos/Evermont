@@ -15,10 +15,12 @@ const trustPoints = [
 ] as const
 
 const services = [
-  { title: 'Current accounts', description: 'Banking designed to support your everyday financial needs.', href: '/checking', label: 'Explore current accounts', icon: WalletCards },
-  { title: 'Savings accounts', description: 'Explore savings solutions designed around your financial goals.', href: '/savings', label: 'Explore savings', icon: PiggyBank },
-  { title: 'Mortgages', description: 'Discover financing information for your property ambitions.', href: '/contact', label: 'Ask about mortgages', icon: Building2 },
-  { title: 'Loans and credit', description: 'Explore financing information and available credit services.', href: '/services', label: 'Explore financing', icon: CreditCard },
+  { title: 'Checking accounts', description: 'Everyday banking information, and the questions to confirm before relying on a checking account.', href: '/checking', label: 'Explore checking', icon: WalletCards },
+  { title: 'Savings accounts', description: 'A clear place to start for savings goals, with no unpublished rate or return stated here.', href: '/savings', label: 'Explore savings', icon: PiggyBank },
+  { title: 'Mortgages', description: 'General mortgage information and what to clarify before any application.', href: '/mortgages', label: 'Review mortgage information', icon: Building2 },
+  { title: 'Loans and credit', description: 'Borrowing considerations, digital-asset collateral risk and how to ask about availability.', href: '/loans', label: 'Review loans and credit', icon: Banknote },
+  { title: 'Cards', description: 'Card information, what is not published here and how to confirm current terms.', href: '/credit-card', label: 'Review card information', icon: CreditCard },
+  { title: 'Retirement', description: 'Educational planning information for a longer horizon, with no plan sponsorship claimed.', href: '/retirement', label: 'Review retirement information', icon: Landmark },
 ] as const
 
 const gettingStarted = [
@@ -31,19 +33,20 @@ const gettingStarted = [
 export const HomeHero: React.FC = () => (
   <section className="relative isolate overflow-hidden bg-evermont-dark text-evermont-white" aria-labelledby="home-title">
     {isWelcomeCampaignLive() && <div className="seasonal-snowfall" aria-hidden="true" />}
-    <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[.88fr_1.12fr] lg:gap-14 lg:px-12 lg:py-20">
+    <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 md:grid-cols-[.98fr_1.02fr] md:gap-8 lg:grid-cols-[.88fr_1.12fr] lg:gap-14 lg:px-12 lg:py-20">
       <div className="relative z-10">
         <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold"><span className="h-px w-9 bg-evermont-gold" />Private wealth. Personal service.</p>
-        <h1 id="home-title" className="mt-6 max-w-2xl font-serif text-[2.75rem] leading-[1.08] tracking-tight text-balance sm:text-6xl xl:text-7xl">Your Financial Future, Managed With Confidence.</h1>
+        <h1 id="home-title" className="mt-6 max-w-2xl font-serif text-[2.5rem] leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl xl:text-7xl">Your Financial Future, Managed With Confidence.</h1>
         <p className="mt-6 max-w-xl text-base leading-7 text-evermont-white/80 sm:text-lg sm:leading-8">Discover a more personal approach to banking, wealth management and modern financial services. Experience thoughtful financial solutions designed around your ambitions.</p>
+        <p className="mt-4 max-w-xl text-sm leading-6 text-evermont-white/70">Membership is subject to eligibility review and approval. Start with the information here, then confirm availability, terms and next steps directly.</p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <OpenAccountButton className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-evermont-lime px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-white" />
           <a href="#services" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-evermont-white/55 px-6 py-3 text-sm font-semibold text-evermont-white transition hover:border-evermont-gold hover:text-evermont-gold">Explore Our Services<ArrowRight className="size-4" aria-hidden="true" /></a>
         </div>
         <p className="mt-5 text-sm text-evermont-white/75">Already a member? <SignInLink className="font-semibold text-evermont-lime underline decoration-evermont-lime underline-offset-4 hover:text-evermont-white" /></p>
       </div>
-      <div className="relative min-h-[19rem] overflow-hidden rounded-[1.5rem] border border-evermont-white/15 sm:min-h-[26rem] lg:min-h-[34rem]">
-        <ResponsivePicture base="/images/brand/evermont-advisory-hero" widths={[640, 960, 1264]} width={1264} height={848} alt="Illustrative editorial photograph of a client and financial advisor having a private conversation in a contemporary office lounge; not an EVERMONT branch." sizes="(min-width: 1024px) 620px, 100vw" loading="eager" className="absolute inset-0 size-full object-cover object-[62%_center]" />
+      <div className="relative min-h-[19rem] overflow-hidden rounded-[1.5rem] border border-evermont-white/15 sm:min-h-[26rem] md:min-h-[25rem] lg:min-h-[34rem]">
+        <ResponsivePicture base="/images/brand/evermont-advisory-hero" widths={[640, 960, 1264]} width={1264} height={848} alt="Illustrative editorial photograph of a client and financial advisor having a private conversation in a contemporary office lounge; not an EVERMONT branch." sizes="(min-width: 1024px) 620px, 100vw" loading="eager" priority className="absolute inset-0 size-full object-cover object-[62%_center]" />
         <div className="absolute inset-0 bg-gradient-to-r from-evermont-dark/55 via-evermont-dark/10 to-transparent" aria-hidden="true" />
       </div>
     </div>
@@ -70,9 +73,9 @@ export const HomeServiceHighlights: React.FC = () => (
   <section id="services" className="scroll-mt-24 bg-evermont-light" aria-labelledby="home-services-title">
     <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20 lg:px-12 lg:py-24">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Banking services</p><h2 id="home-services-title" className="mt-3 max-w-2xl font-serif text-4xl leading-tight text-evermont-dark text-balance sm:text-5xl">Thoughtful financial services for every day.</h2></div><Link to="/services" className="inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue">View all services<ArrowRight className="size-4" aria-hidden="true" /></Link></div>
-      <p className="mt-5 max-w-2xl text-sm leading-7 text-evermont-muted">Product availability, eligibility and terms are confirmed directly. These pages provide information and do not represent a product offer or approval.</p>
-      <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {services.map(({ title, description, href, label, icon: Icon }) => <article key={title} className="flex min-h-64 flex-col rounded-2xl border border-evermont-border bg-evermont-white p-6 transition hover:-translate-y-1 hover:shadow-lg"><div className="flex size-12 items-center justify-center rounded-full bg-evermont-dark text-evermont-gold"><Icon className="size-5" aria-hidden="true" /></div><h3 className="mt-5 font-serif text-2xl text-evermont-dark">{title}</h3><p className="mt-3 flex-1 text-sm leading-6 text-evermont-muted">{description}</p><Link to={href} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">{label}<ArrowRight className="size-4" aria-hidden="true" /></Link></article>)}
+      <p className="mt-5 max-w-2xl text-sm leading-7 text-evermont-muted">Explore each service page for what it covers, how it works and what to confirm. Product availability, eligibility and terms are confirmed directly. These pages provide information and do not represent a product offer or approval.</p>
+      <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {services.map(({ title, description, href, label, icon: Icon }) => <article key={title} className="flex min-h-60 flex-col rounded-2xl border border-evermont-border bg-evermont-white p-6 transition hover:-translate-y-1 hover:shadow-lg"><div className="flex size-12 items-center justify-center rounded-full bg-evermont-dark text-evermont-gold"><Icon className="size-5" aria-hidden="true" /></div><h3 className="mt-5 font-serif text-2xl text-evermont-dark">{title}</h3><p className="mt-3 flex-1 text-sm leading-6 text-evermont-muted">{description}</p><Link to={href} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">{label}<ArrowRight className="size-4" aria-hidden="true" /></Link></article>)}
       </div>
     </div>
   </section>
@@ -85,7 +88,11 @@ export const HomeMembershipCallout: React.FC = () => (
       <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {gettingStarted.map(({ title, description, icon: Icon, href, label }, index) => <li key={title} className="flex flex-col border-t border-evermont-border pt-5"><span className="inline-flex size-9 items-center justify-center rounded-full bg-evermont-dark text-sm font-semibold text-evermont-lime" aria-label={`Step ${index + 1}`}>{index + 1}</span><Icon className="ml-3 inline size-5 text-evermont-blue" aria-hidden="true" /><h3 className="mt-4 font-serif text-xl text-evermont-dark">{title}</h3><p className="mt-2 flex-1 text-sm leading-6 text-evermont-muted">{description}</p><Link to={href} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">{label}<ArrowRight className="size-4" aria-hidden="true" /></Link></li>)}
       </ol>
-      <OpenAccountButton className="mt-9 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-evermont-lime px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:brightness-95" />
+      <div className="mt-9 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <OpenAccountButton className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-evermont-lime px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:brightness-95" />
+        <Link to="/how-it-works" className="inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">See the full membership journey<ArrowRight className="size-4" aria-hidden="true" /></Link>
+        <Link to="/faq" className="inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">Read the FAQs<ArrowUpRight className="size-4" aria-hidden="true" /></Link>
+      </div>
     </div>
   </section>
 )

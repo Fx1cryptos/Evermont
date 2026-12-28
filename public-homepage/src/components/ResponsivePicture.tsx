@@ -8,6 +8,7 @@ type ResponsivePictureProps = {
   alt: string
   sizes: string
   loading?: 'eager' | 'lazy'
+  priority?: boolean
   className?: string
 }
 
@@ -19,9 +20,11 @@ export const ResponsivePicture: React.FC<ResponsivePictureProps> = ({
   alt,
   sizes,
   loading = 'lazy',
+  priority = false,
   className = '',
 }) => {
   const maxWidth = widths[widths.length - 1]
+  const priorityAttrs: Record<string, string> = priority ? { fetchpriority: 'high' } : {}
   return (
     <picture>
       <source type="image/avif" srcSet={widths.map((item) => `${base}-${item}.avif ${item}w`).join(', ')} sizes={sizes} />
@@ -33,6 +36,7 @@ export const ResponsivePicture: React.FC<ResponsivePictureProps> = ({
         height={height}
         loading={loading}
         decoding="async"
+        {...priorityAttrs}
         className={className}
       />
     </picture>

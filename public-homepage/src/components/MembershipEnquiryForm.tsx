@@ -3,6 +3,9 @@ import { SUPPORT_EMAIL } from '@/content/publicPages'
 
 const interests = ['Checking and savings', 'Private wealth', 'Digital assets', 'General membership question']
 
+const fieldClass = (invalid: boolean) =>
+  `mt-2 w-full rounded-xl border bg-evermont-white px-3.5 py-3 font-normal text-evermont-dark focus:border-evermont-blue focus-visible:outline-none ${invalid ? 'border-evermont-danger' : 'border-evermont-border'}`
+
 export const MembershipEnquiryForm: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [status, setStatus] = useState('')
@@ -33,29 +36,29 @@ export const MembershipEnquiryForm: React.FC = () => {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5 border border-slate-200 bg-white p-6 sm:p-8">
+    <form onSubmit={onSubmit} noValidate className="space-y-5 rounded-[1.75rem] border border-evermont-border bg-evermont-white p-6 sm:p-8">
       <div>
-        <h2 className="font-serif text-2xl text-[#111B32]">Send a membership enquiry</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">This is a limited, email-based enquiry—not an online application. Do not include financial or account information.</p>
+        <h3 className="font-serif text-2xl text-evermont-dark">Send a membership enquiry</h3>
+        <p className="mt-2 text-sm leading-6 text-evermont-muted">This is a limited, email-based enquiry — not an online application. Do not include financial or account information.</p>
       </div>
-      <label className="block text-sm font-semibold text-[#111B32]">Name
-        <input name="name" autoComplete="name" maxLength={100} required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'membership-name-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]" />
-        {errors.name && <span id="membership-name-error" className="mt-1 block text-sm font-normal text-red-700">{errors.name}</span>}
+      <label className="block text-sm font-semibold text-evermont-dark">Name
+        <input name="name" autoComplete="name" maxLength={100} required aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'membership-name-error' : undefined} onKeyDown={preventCompositionSubmit} className={fieldClass(Boolean(errors.name))} />
+        {errors.name && <span id="membership-name-error" className="mt-1 block text-sm font-normal text-evermont-danger">{errors.name}</span>}
       </label>
-      <label className="block text-sm font-semibold text-[#111B32]">Email
-        <input name="email" type="email" autoComplete="email" maxLength={254} required aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'membership-email-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]" />
-        {errors.email && <span id="membership-email-error" className="mt-1 block text-sm font-normal text-red-700">{errors.email}</span>}
+      <label className="block text-sm font-semibold text-evermont-dark">Email
+        <input name="email" type="email" autoComplete="email" maxLength={254} required aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'membership-email-error' : undefined} onKeyDown={preventCompositionSubmit} className={fieldClass(Boolean(errors.email))} />
+        {errors.email && <span id="membership-email-error" className="mt-1 block text-sm font-normal text-evermont-danger">{errors.email}</span>}
       </label>
-      <label className="block text-sm font-semibold text-[#111B32]">Area of interest
-        <select name="interest" defaultValue="" required aria-invalid={Boolean(errors.interest)} aria-describedby={errors.interest ? 'membership-interest-error' : undefined} onKeyDown={preventCompositionSubmit} className="mt-2 w-full rounded-sm border border-slate-300 px-3 py-3 font-normal focus:border-[#0504AA]">
+      <label className="block text-sm font-semibold text-evermont-dark">Area of interest
+        <select name="interest" defaultValue="" required aria-invalid={Boolean(errors.interest)} aria-describedby={errors.interest ? 'membership-interest-error' : undefined} onKeyDown={preventCompositionSubmit} className={fieldClass(Boolean(errors.interest))}>
           <option value="" disabled>Select an area</option>
           {interests.map((interest) => <option key={interest} value={interest}>{interest}</option>)}
         </select>
-        {errors.interest && <span id="membership-interest-error" className="mt-1 block text-sm font-normal text-red-700">{errors.interest}</span>}
+        {errors.interest && <span id="membership-interest-error" className="mt-1 block text-sm font-normal text-evermont-danger">{errors.interest}</span>}
       </label>
-      <p role="status" aria-live="polite" className="text-sm text-slate-600">{status}</p>
-      <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#0504AA] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1210C6]">Open email draft</button>
-      <p className="text-xs leading-5 text-slate-500">Submitting an enquiry or registering in the member portal does not automatically create an account or guarantee membership. Eligibility review and approval apply.</p>
+      <p role="status" aria-live="polite" className="text-sm leading-6 text-evermont-muted">{status}</p>
+      <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-full bg-evermont-blue px-6 py-3 text-sm font-semibold text-evermont-white transition hover:bg-evermont-dark">Open email draft</button>
+      <p className="text-xs leading-5 text-evermont-muted">Submitting an enquiry or registering in the member portal does not automatically create an account or guarantee membership. Eligibility review and approval apply.</p>
     </form>
   )
 }

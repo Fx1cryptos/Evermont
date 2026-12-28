@@ -1,26 +1,11 @@
+# EVERMONT Credit Union public website
+# Public, indexable pages are listed in the sitemap below.
 User-agent: *
 Allow: /
-Allow: /about
-Allow: /personal-banking
-Allow: /private-wealth
-Allow: /services
-Allow: /resources
-Allow: /contact
-Allow: /checking
-Allow: /savings
-Allow: /mortgages
-Allow: /credit-card
-Allow: /loans
-Allow: /retirement
-Allow: /open-account
-Allow: /security
-Allow: /privacy
-Allow: /terms
-Allow: /accessibility
-Allow: /disclosures
-Allow: /digital-assets
-Allow: /cryptocurrency
+
+# API endpoints and authenticated or account-related routes stay out of search results.
 Disallow: /api/
+Disallow: /admin
 Disallow: /login
 Disallow: /sign-in
 Disallow: /register
@@ -30,7 +15,6 @@ Disallow: /reset-password
 Disallow: /dashboard
 Disallow: /accounts
 Disallow: /account
-Disallow: /admin
 Disallow: /activation
 Disallow: /transactions
 Disallow: /profile

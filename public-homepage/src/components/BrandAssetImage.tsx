@@ -27,7 +27,6 @@ export const BrandAssetImage: React.FC<BrandAssetImageProps> = ({
   sizes,
 }) => {
   const details = brandAssetDetails[asset]
-  const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
 
   return (
@@ -36,14 +35,7 @@ export const BrandAssetImage: React.FC<BrandAssetImageProps> = ({
       style={{ aspectRatio: `${details.width} / ${details.height}` }}
       data-brand-asset={asset}
       data-brand-asset-cid={brandAssetCids[asset]}
-      data-asset-loaded={loaded}
     >
-      {!loaded && !failed && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-evermont-dark px-4 text-center text-evermont-white" aria-hidden="true">
-          <span className="font-serif text-lg font-semibold tracking-[0.18em]">EVERMONT</span>
-          <span className="text-xs text-evermont-white/70">Loading artwork</span>
-        </div>
-      )}
       {failed ? (
         <div role="img" aria-label={`${alt}. Image temporarily unavailable.`} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-evermont-dark px-4 text-center text-evermont-white">
           <span className="font-serif text-lg font-semibold tracking-[0.18em]">EVERMONT</span>
@@ -60,9 +52,8 @@ export const BrandAssetImage: React.FC<BrandAssetImageProps> = ({
             height={details.height}
             loading={loading}
             decoding="async"
-            className={`${imageClassName} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+            className={imageClassName}
             style={{ objectFit }}
-            onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
           />
         </picture>

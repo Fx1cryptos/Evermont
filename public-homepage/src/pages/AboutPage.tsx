@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { BrandAssetImage } from '@/components/BrandAssetImage'
 import { PageMeta } from '@/components/PageMeta'
+import { Breadcrumbs } from '@/components/PageBanner'
 import { PublicChrome } from '@/components/PublicChrome'
 import { pageByPath, REGISTER_URL } from '@/content/publicPages'
 
@@ -35,13 +36,9 @@ export const AboutPage: React.FC = () => {
 
   return (
     <PublicChrome>
-      <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} jsonLd={seo.jsonLd} />
+      <PageMeta title={seo.title} description={seo.description} path={seo.path} image={seo.image} imageWidth={seo.imageWidth} imageHeight={seo.imageHeight} jsonLd={seo.jsonLd} />
       <main id="main">
-        <nav aria-label="Breadcrumb" className="mx-auto flex max-w-7xl items-center gap-2 px-5 py-3 text-xs text-evermont-muted sm:px-8 lg:px-12">
-          <Link to="/" className="font-semibold text-evermont-blue underline-offset-4 hover:underline">Home</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" className="truncate">{seo.title.split('|')[0].trim()}</span>
-        </nav>
+        <Breadcrumbs seo={seo} />
 
         <section className="relative isolate overflow-hidden bg-evermont-dark text-evermont-white" aria-labelledby="about-title">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(5,4,170,.35),transparent_38%)]" aria-hidden="true" />
@@ -49,7 +46,7 @@ export const AboutPage: React.FC = () => {
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-evermont-gold">About EVERMONT Credit Union</p>
             <h1 id="about-title" className="mt-6 max-w-5xl font-serif text-5xl leading-[1.03] tracking-tight text-balance sm:text-6xl lg:text-7xl">Built on Integrity.<br className="hidden sm:block" /> Guided by Excellence.</h1>
             <div className="mt-8 flex max-w-4xl flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-              <p className="max-w-2xl text-base leading-7 text-evermont-white/82 sm:text-lg sm:leading-8">A considered approach to private wealth, financial information, digital access and responsible service — shaped around clarity, privacy and the confidence to take the next step.</p>
+              <p className="max-w-2xl text-base leading-7 text-evermont-white/85 sm:text-lg sm:leading-8">A considered approach to private wealth, financial information, digital access and responsible service — shaped around clarity, privacy and the confidence to take the next step.</p>
               <p className="shrink-0 border-l-2 border-evermont-gold pl-4 text-xs font-semibold uppercase tracking-[0.18em] text-evermont-gold lg:mb-1">Private Wealth.<br />Personal Service.</p>
             </div>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -67,7 +64,7 @@ export const AboutPage: React.FC = () => {
               className="w-full"
               imageClassName="size-full object-cover"
               objectFit="cover"
-              loading="eager"
+              loading="lazy"
               sizes="(min-width: 1152px) 1056px, 100vw"
             />
           </figure>

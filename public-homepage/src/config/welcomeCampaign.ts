@@ -19,7 +19,8 @@ export const welcomeCampaignConfig = {
   campaignId: (env.VITE_WELCOME_CAMPAIGN_ID ?? env.VITE_SEASONAL_GREETING_CAMPAIGN_ID)?.trim() || 'evermont-welcome-2026-2027',
   startAt,
   endAt,
-  autoOpenOn: ['/'] as readonly string[],
+  // The seasonal welcome opens only when a visitor chooses "View the welcome"; it never pops up on its own.
+  autoOpenOn: [] as readonly string[],
 }
 
 export const welcomeCampaignCopy = {
