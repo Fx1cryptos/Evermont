@@ -80,7 +80,7 @@ export const SettingsPage: React.FC = () => {
               <button type="button" aria-pressed={visible} className="justify-self-start text-sm font-semibold text-[#0504AA] underline" onClick={()=>setVisible(!visible)}>{visible?'Hide passwords':'Show passwords'}</button>
               <p className="text-sm text-slate-600" aria-live="polite">{next ? strongPasswordIssue(next) || 'Meets the portal password rules.' : 'Use at least eight characters, including uppercase, lowercase and a number.'}</p>
               {message && <p role={isError ? 'alert' : 'status'} className={`rounded-xl p-3 text-sm ${isError ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800'}`}>{message}</p>}
-              <button type="submit" disabled={saving} className="w-fit rounded-xl bg-[#0504AA] px-5 py-3 font-semibold text-white disabled:opacity-60">{saving ? 'Verifying...' : 'Update password'}</button>
+              <button type="submit" disabled={saving} className="member-action member-action--primary">{saving ? 'Verifying...' : 'Update password'}</button>
             </form>
           </section>
           <LoginEmailSettings key={user?.id} />

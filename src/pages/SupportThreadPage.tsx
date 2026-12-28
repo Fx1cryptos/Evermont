@@ -194,7 +194,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 <small>Never share passwords, PINs or sign-in codes.</small>
                 <button
                   disabled={busy || !draft.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0504AA] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                  className="member-action member-action--primary"
                 >
                   <Send size={15} /> {busy ? 'Working…' : 'Send message'}
                 </button>

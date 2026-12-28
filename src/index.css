@@ -263,3 +263,27 @@ textarea:focus {
   .winter-dialog[open] { animation:winter-welcome .24s ease-out; }
   @keyframes winter-welcome { from { opacity:0; transform:translateY(8px) } }
 }
+
+/* Member-only seasonal presentation and reusable actions. */
+.private-shell .member-winter-greeting {
+  position:relative; overflow:hidden; border:1px solid #a88943;
+  border-radius:1.25rem; padding:clamp(1.2rem,3vw,2rem);
+  background:radial-gradient(circle at 90% 10%,#1f5945 0,transparent 45%),linear-gradient(120deg,#102f28,#09231f);
+  color:#fffdf5; box-shadow:0 16px 32px -25px #09231f;
+}
+.member-winter-greeting h2 { font:500 clamp(1.4rem,3vw,2rem)/1.2 Georgia,serif; margin:.35rem 0 .6rem; }
+.member-winter-greeting p:not(.member-winter-eyebrow) { max-width:42rem; font-size:.9rem; line-height:1.6; }
+.member-winter-eyebrow { color:#f4d48b; font-size:.7rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.member-winter-stars { position:absolute; right:1rem; top:.8rem; color:#f4d48b; opacity:.8; font-size:1.1rem; }
+.private-shell .member-action {
+  display:inline-flex; align-items:center; gap:.5rem; min-height:2.75rem;
+  border:1px solid transparent; border-radius:.8rem; padding:.65rem 1rem;
+  font-size:.875rem; font-weight:700; transition:box-shadow .16s ease,transform .16s ease,background-color .16s ease;
+}
+.private-shell .member-action--primary { color:#fff; background:linear-gradient(135deg,#0504aa,#071c6e); box-shadow:0 8px 18px -12px #0504aa; }
+.private-shell .member-action--secondary { color:#05047d; background:#fff; border-color:#d7deed; }
+.private-shell .member-action:not(:disabled):hover { box-shadow:0 9px 22px -12px #07142d; }
+.private-shell .member-action:not(:disabled):active { transform:translateY(1px); }
+.private-shell .member-action:focus-visible { outline:3px solid #c9a227; outline-offset:3px; }
+.private-shell .member-action:disabled { opacity:.6; cursor:not-allowed; }
+@media (prefers-reduced-motion:reduce) { .private-shell .member-action { transition:none; } }

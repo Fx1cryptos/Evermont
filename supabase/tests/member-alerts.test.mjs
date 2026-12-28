@@ -71,8 +71,10 @@ test('scoped login changes, cancellation, profile consistency and staff recovery
    insert into auth.users select id,email,now() from profiles;
    insert into auth.mfa_factors values ('${a}','verified'),('${b}','verified');
    insert into support_conversations values ('${ticket}','${a}');`)
-  for(const name of ['20261225133000_verified_secondary_contacts','20261228160000_member_alerts_email_sync','20261229100000_login_email_review'])
+  for(const name of ['20261225133000_verified_secondary_contacts','20261228160000_member_alerts_email_sync','20261229100000_login_email_review','20261230101000_login_email_digest_qualification'])
    await db.exec(readFileSync('supabase/migrations/'+name+'.sql','utf8'))
+  assert.deepEqual(await run("select n.nspname as schema from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.oid=to_regprocedure('pg_catalog.sha256(bytea)')"),[{schema:'pg_catalog'}])
+  assert.equal((await run("select encode(pg_catalog.sha256(convert_to('abc','UTF8')),'hex') digest"))[0].digest,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
   const prepare="select prepare_login_email('new@example.test') id"
   const send=`update auth.users set email_change='new@example.test',email_change_sent_at=clock_timestamp() where id='${a}'`
   const accept=`update auth.users set email=email_change,email_change='' where id='${a}'`
@@ -125,5 +127,14 @@ test('scoped login changes, cancellation, profile consistency and staff recovery
   await db.exec(`update profiles set email='drift@example.test' where id='${a}'`)
   await as(a,'aal2')
   await denied(`select login_email_status('${a}')`)
+ }finally{await db.close()}
+})
+
+test('email digest upgrade fails closed when prerequisite functions are missing',async()=>{
+ const db=new PGlite()
+ try{
+  await assert.rejects(db.exec(readFileSync('supabase/migrations/20261230101000_login_email_digest_qualification.sql','utf8')),/Required existing email functions/)
+  await db.exec('rollback')
+  assert.equal((await db.query("select to_regprocedure('public.claim_login_notice()') as fn")).rows[0].fn,null)
  }finally{await db.close()}
 })

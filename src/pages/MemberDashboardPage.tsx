@@ -155,10 +155,12 @@ export const MemberDashboardPage: React.FC = () => {
           ['Transfer services', '/services/transfer'],
           ['Transaction history', ROUTES.TRANSACTIONS],
           ['Contact support', ROUTES.SUPPORT],
-        ].map(([label,to]) => <Link key={to} to={to} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold text-[#0504AA] focus-visible:ring-2 focus-visible:ring-[#C9A227]">
+        ].map(([label,to]) => <Link key={to} to={to} className="member-action member-action--secondary justify-between p-3 text-sm">
           {label}<ArrowUpRight aria-hidden="true" size={16}/>
         </Link>)}
       </nav>
+
+      <WinterWelcome />
 
       <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
         <h2 id="account-summary-title" className="private-heading">Accounts</h2>
@@ -177,7 +179,6 @@ export const MemberDashboardPage: React.FC = () => {
       </section>
 
       <SupportMessagePanel />
-      <WinterWelcome />
 
       <nav aria-labelledby="services-title">
         <h2 id="services-title" className="private-heading">Banking services</h2>

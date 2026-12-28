@@ -126,7 +126,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
             />
             <button
               disabled={creating || (human && !subject.trim()) || !body.trim()}
-              className="w-fit rounded-xl bg-[#0504AA] px-5 py-3 font-semibold text-white disabled:opacity-60"
+              className="member-action member-action--primary"
             >
               {creating ? 'Sending…' : human ? 'Send to Support' : 'Send to EVERMONT AI'}
             </button>

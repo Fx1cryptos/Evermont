@@ -88,10 +88,22 @@ function Greeting() {
   </dialog>
 }
 
+export function WinterGreetingBanner({active}: {active:boolean}) {
+  if (!active) return null
+  return <section className="member-winter-greeting" aria-labelledby="member-winter-greeting-title">
+    <div aria-hidden="true" className="member-winter-stars">✦ &nbsp; ✧ &nbsp; ✦</div>
+    <p className="member-winter-eyebrow">Season’s greetings · Evermont</p>
+    <h2 id="member-winter-greeting-title">Merry Christmas &amp; Happy New Year</h2>
+    <p>Wishing you peace, joy and a bright new year. Thank you for being part of our community.</p>
+  </section>
+}
+
 export function WinterWelcome({onboarding=false}: {onboarding?:boolean}) {
   const pending = useSeason()
   if (!pending) return null
-  return <section aria-label="Evermont New Member Welcome Gift" className={'winter-offer'+(onboarding?' winter-compact':'')}>
+  return <>
+    {!onboarding && <WinterGreetingBanner active={pending}/>}
+    <section aria-label="Evermont New Member Welcome Gift" className={'winter-offer'+(onboarding?' winter-compact':'')}>
     {!onboarding && <Greeting/>}
     <div className="relative max-w-xl">
       <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#F5D982]"><Gift size={17} aria-hidden/> Pending approval · No claims</p>
@@ -108,4 +120,5 @@ export function WinterWelcome({onboarding=false}: {onboarding?:boolean}) {
     </div>
     {!onboarding && <div className="winter-amount" aria-hidden="true">$500<small>Proposed gift</small></div>}
   </section>
+  </>
 }

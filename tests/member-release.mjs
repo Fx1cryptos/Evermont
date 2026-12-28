@@ -126,3 +126,28 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   assert.doesNotMatch(view(),/Retry accounts/)
   root.unmount()
 })
+
+test('seasonal dashboard greeting is optional, private and quick actions keep their routes',async()=>{
+  const {WinterGreetingBanner}=await server.ssrLoadModule('/src/components/member/WinterWelcome.tsx')
+  let root=create(React.createElement(WinterGreetingBanner,{active:false}))
+  assert.equal(root.toJSON(),null)
+  root.update(React.createElement(WinterGreetingBanner,{active:true}))
+  const greeting=JSON.stringify(root.toJSON())
+  assert.match(greeting,/Merry Christmas/)
+  assert.match(greeting,/Happy New Year/)
+  assert.doesNotMatch(greeting,/Foreign|\$500/)
+  root.unmount()
+  fixture.profileService.getProfile=async()=>({id:'a',firstName:'Owner'})
+  fixture.accountService.getAccounts=async()=>[]
+  fixture.transactionService.getTransactions=async()=>[]
+  fixture.pending={}
+  const {MemberDashboardPage}=await server.ssrLoadModule('/src/pages/MemberDashboardPage.tsx')
+  await act(async()=>{root=create(React.createElement(MemoryRouter,null,React.createElement(MemberDashboardPage)))})
+  const nav=root.root.findByProps({'aria-label':'Quick actions'})
+  assert.match(nav.props.className,/grid-cols-2/)
+  assert.match(nav.props.className,/sm:grid-cols-4/)
+  const links=nav.findAll(node=>node.props.to)
+  assert.deepEqual(links.map(link=>link.props.to),['/accounts','/services/transfer','/transactions','/support'])
+  assert.ok(links.every(link=>link.props.className.includes('member-action')))
+  root.unmount()
+})

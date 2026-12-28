@@ -77,7 +77,7 @@ export function LoginEmailSettings() {
       <label className="grid gap-1 text-sm font-semibold">Confirm new email<input value={confirmation} onChange={e=>setConfirmation(e.target.value)} required type="email" autoComplete="off" maxLength={254} className="rounded-xl border p-3 font-normal" /></label>
       <label className="grid gap-1 text-sm font-semibold">Authenticator code (if enrolled)<input value={code} onChange={e=>setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="rounded-xl border p-3 font-normal" /></label>
       <label className="grid gap-1 text-sm font-semibold">Confirm your current password<input value={password} onChange={e=>setPassword(e.target.value)} required type="password" autoComplete="current-password" className="rounded-xl border p-3 font-normal" /></label>
-      <button type="submit" disabled={busy || !account.data || !!account.error} className="justify-self-start rounded-xl bg-[#0504AA] px-4 py-2 font-semibold text-white disabled:opacity-60">{busy?'Verifying…':'Request sign-in email change'}</button>
+      <button type="submit" disabled={busy || !account.data || !!account.error} className="member-action member-action--primary">{busy?'Verifying…':'Request sign-in email change'}</button>
     </form>}
     <p className="mt-4 text-sm">Lost your old inbox or unable to verify? <Link className="underline" to={ROUTES.SUPPORT}>Open a private identity review case</Link> and request login email recovery. Never send passwords, codes or identity documents in chat.</p>
     {notice && <p className="mt-4 text-sm" role="status">{notice}</p>}
