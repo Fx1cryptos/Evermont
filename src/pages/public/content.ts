@@ -6,6 +6,19 @@ export interface PageContent { eyebrow: string; heading: string; intro: string; 
 const n = SITE_NAME
 
 export const PAGES: Record<string, PageContent> = {
+  '/faq': {
+    eyebrow: 'Member help', heading: 'Frequently asked questions',
+    intro: 'Find help with signing in, reviewing your accounts and reaching the member care team.',
+    sections: [
+      { heading: 'Sign-in · How do I reset my password?', body: 'Select Forgot password on the sign-in page. Open the most recent email in the same browser you used to request it. If the link has expired or was already used, request a new one. Complete the authenticator check if prompted.' },
+      { heading: 'Settings · How do I change my registered email?', body: 'Sign in and open Account Settings. Confirm the new address and complete the verification steps shown. A contact address does not change your sign-in email. If you cannot access your old inbox, request identity review through member support.' },
+      { heading: 'Accounts · Why is my balance unavailable?', body: 'An unavailable balance is not a zero balance. Retry the account view. If the issue continues, send support the time of the error and the last four digits of the account only.' },
+      { heading: 'Activity · How do I find a transaction?', body: 'Open Transactions and select an account. Narrow the date range or filter by status. Pending activity has not settled. Evermont Credits are separate from withdrawable funds.' },
+      { heading: 'Messages · How do I continue a conversation?', body: 'Sign in and open Messages. Choose the existing conversation to read replies or follow up. If delivery is interrupted, check the conversation before retrying your message.' },
+      { heading: 'Security · What should I never share?', body: 'Keep your password, verification codes and recovery links private. If you see an unfamiliar change, contact support promptly using the portal. Use Contact Us if you cannot sign in.' },
+    ],
+    related: [['Reset password', '/forgot-password'], ['Open messages', '/support'], ['Contact Us', '/contact']],
+  },
   '/membership': {
     eyebrow: 'Private Wealth Membership', heading: 'EVERMONT IS NOT FOR EVERYONE.',
     intro: 'Our membership is designed for eligible individuals who value discretion, responsible financial relationships, and a distinguished private wealth banking experience.',

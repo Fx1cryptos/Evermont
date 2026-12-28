@@ -1,3 +1,4 @@
+import { HomeLogo, PortalFooter, PortalHeader } from '@/components/site/PortalFrame'
 import {useIncomingCount} from '@/hooks/useInbox'
 import React, { useEffect, useRef, useState } from 'react'
 import { Bell, CreditCard, FileText, Headphones, LayoutDashboard, LogOut, Menu, Receipt, Send, UserRound, WalletCards, X, Home, ShieldCheck, Settings } from 'lucide-react'
@@ -117,12 +118,12 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
       </div>
     </aside>
 
-    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur " data-sidebar-open={!collapsed}>
+    <PortalHeader className="border-b border-slate-200/80 bg-white/95 backdrop-blur " data-sidebar-open={!collapsed}>
       <div className="flex min-h-[68px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" className="hidden rounded-lg border p-2 lg:block" onClick={()=>setCollapsed(!collapsed)} aria-label="Toggle member navigation" aria-expanded={!collapsed}><Menu size={20}/></button>
           <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-slate-200 p-2 text-[#07142D] lg:hidden" aria-label="Open member navigation" aria-controls="mobile-member-navigation" aria-expanded={open}><Menu className="size-5" /></button>
-          <Link to={ROUTES.DASHBOARD} className="shrink-0" aria-label="Evermont member dashboard"><img src={MEMBER_LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
+          <HomeLogo to={ROUTES.DASHBOARD} label="Evermont member dashboard" />
           <div className="min-w-0"><p className="truncate text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
@@ -138,7 +139,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
         </div>
       </div>
       {!open && failure}
-    </header>
+    </PortalHeader>
 
     <dialog id="mobile-member-navigation" ref={drawer} onCancel={() => setOpen(false)} aria-label="Mobile member navigation" className="member-drawer" onClick={event => { if(event.target === event.currentTarget) setOpen(false) }}>
       <nav className="flex h-full w-[min(86vw,340px)] flex-col bg-white p-4 shadow-2xl" onClick={event => event.stopPropagation()} aria-label="Mobile member navigation" >
@@ -152,7 +153,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
 
     <div className="flex min-h-[calc(100vh-4.25rem)] flex-col " data-sidebar-open={!collapsed}>
       <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><NotificationContext.Provider value={alerts}>{children}</NotificationContext.Provider></div></main>
-      <footer className="border-t border-slate-200/80 bg-white px-4 py-5 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><img src={MEMBER_LOGO_PATH} alt="" width={32} height={32} className="size-8 rounded-lg object-contain" /><div className="text-[11px] leading-5 text-slate-500"><p className="font-semibold text-[#07142D]">{SITE_NAME}</p><p>{SITE_TAGLINE_SECOND}</p></div></div><a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm font-semibold text-[#0504AA] hover:text-[#C9A227]">Contact support</a></div></footer>
+      <PortalFooter />
     </div>
   </div>
 }

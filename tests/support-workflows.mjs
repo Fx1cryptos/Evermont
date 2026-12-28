@@ -1847,3 +1847,43 @@ test('login notice delivery failures leave the lease unacknowledged and retries 
  assert.equal(await processLoginNotice(db,send),false)
  assert.equal(await processLoginNotice(db,send),true)
 })
+
+test('support notices fail closed on missing counts and out-of-scope replies', async()=>{
+ const {supportService}=await load('/src/services/supportService.ts')
+ for(const count of [null,'*/1']){
+   transport=async(url,opt)=>{
+     if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,subject:'Question'}])
+     if(opt.method==='HEAD')return new Response(null,{headers:count?{'content-range':count}:{}})
+     return json(count?[{id:notice,conversation_id:'other',sender_role:'support'}]:[])
+   }
+   const result=await supportService.getMemberNotices(member)
+   assert.ok(result.error)
+   assert.equal(result.unreadCount,null)
+   assert.deepEqual(result.data,[])
+ }
+})
+
+test('transaction pages reject another account and demo or foreign rows', async()=>{
+ const {transactionService}=await load('/src/services/transactionService.ts')
+ const row={id:notice,account_id:ticket,member_id:member,source:'ledger_entries',amount:'42',entry_type:'credit'}
+ const page=()=>transactionService.getHistoryPage(member,{page:0,account:ticket,sort:'newest'})
+ for(const mismatch of [{account_id:notice},{member_id:ticket},{is_sample:true},{is_demo:true},{isSample:true}]){
+   transport=async()=>json([{...row,...mismatch}])
+   await assert.rejects(page(),/History unavailable/)
+ }
+ transport=async()=>json([row])
+ assert.equal((await page()).rows[0].accountId,ticket)
+})
+
+test('notification views reject malformed content, foreign ownership and unconfirmed preferences',async()=>{
+ const {notificationService:service}=await load('/src/services/notificationService.ts')
+ const row={id:notice,user_id:member,read:false,title:'Status',message:'Updated',created_at:'2026-12-15T00:00:00Z'}
+ for(const mismatch of [{user_id:ticket},{message:{}},{read:'false'},{created_at:'invalid'}]){
+   transport=async()=>json([{...row,...mismatch}])
+   await assert.rejects(service.getNotifications(member),/unavailable/)
+ }
+ transport=async()=>json([row])
+ assert.equal((await service.getNotifications(member))[0].id,notice)
+ transport=async()=>json({id:notice,user_id:ticket})
+ await assert.rejects(service.updatePreferences(member,{emailSecurity:true}),/Failed/)
+})

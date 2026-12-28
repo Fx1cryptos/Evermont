@@ -1,3 +1,4 @@
+import { AccessFrame } from '@/components/site/PortalFrame'
 import { Link } from 'react-router-dom'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { adminAuthService } from '@/services/adminAuthService'
@@ -49,7 +50,7 @@ import { ROUTES } from '@/constants/routes'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth()
-  if (loading) return <main className="flex min-h-screen items-center justify-center text-sm text-slate-600">Loading member portal...</main>
+  if (loading) return <AccessFrame><p role="status">Loading member portal…</p></AccessFrame>
   return user ? <React.Fragment key={user.id}>{children}</React.Fragment> : <Navigate to={ROUTES.LOGIN} replace />
 }
 

@@ -23,7 +23,10 @@ export const notificationService = {
         .order('id', { ascending: false })
         .range(offset, offset + limit - 1)
 
-      if (error || !Array.isArray(data) || data.some(row=>row.user_id !== userId)) {
+      if (error || !Array.isArray(data) || data.some(row =>
+        !row?.id || row.user_id !== userId || typeof row.read !== 'boolean' ||
+        typeof row.title !== 'string' || typeof row.message !== 'string' ||
+        typeof row.created_at !== 'string' || !Number.isFinite(Date.parse(row.created_at)))) {
         throw new Error('Notification read failed')
       }
 
@@ -53,7 +56,7 @@ export const notificationService = {
         .eq('user_id', userId)
         .eq('read', false)
 
-      if (error || count == null) throw new Error()
+      if (error || count == null || !Number.isSafeInteger(count) || count < 0) throw new Error()
       return count
     } catch {
       throw new Error('Unread count is unavailable.')
@@ -72,8 +75,7 @@ export const notificationService = {
       if (error) {
         throw error
       }
-    } catch (error) {
-      console.error('Error marking notification as read:', error)
+    } catch {
       throw new Error('Failed to mark notification as read')
     }
   },
@@ -89,8 +91,7 @@ export const notificationService = {
       if (error) {
         throw error
       }
-    } catch (error) {
-      console.error('Error marking all notifications as read:', error)
+    } catch {
       throw new Error('Failed to mark all notifications as read')
     }
   },
@@ -106,8 +107,7 @@ export const notificationService = {
       if (error) {
         throw error
       }
-    } catch (error) {
-      console.error('Error deleting notification:', error)
+    } catch {
       throw new Error('Failed to delete notification')
     }
   },
@@ -120,8 +120,7 @@ export const notificationService = {
         .eq('user_id', userId)
         .single()
 
-      if (error) {
-        console.warn('Failed to fetch preferences:', error)
+      if (error || data?.user_id !== userId) {
         return { ...DEFAULT_PREFERENCES, userId }
       }
 
@@ -138,8 +137,7 @@ export const notificationService = {
             updatedAt: data.updated_at,
           }
         : { ...DEFAULT_PREFERENCES, userId }
-    } catch (error) {
-      console.error('Error fetching preferences:', error)
+    } catch {
       return { ...DEFAULT_PREFERENCES, userId }
     }
   },
@@ -164,25 +162,19 @@ export const notificationService = {
         .select()
         .single()
 
-      if (error) {
-        throw error
+      if (error || !data?.id || data.user_id !== userId) throw new Error()
+      return {
+        id: data.id,
+        userId: data.user_id,
+        emailTransactions: data.email_transactions,
+        emailSecurity: data.email_security,
+        emailPromotional: data.email_promotional,
+        pushTransactions: data.push_transactions,
+        pushSecurity: data.push_security,
+        smsTransactions: data.sms_transactions,
+        updatedAt: data.updated_at,
       }
-
-      return data
-        ? {
-            id: data.id,
-            userId: data.user_id,
-            emailTransactions: data.email_transactions,
-            emailSecurity: data.email_security,
-            emailPromotional: data.email_promotional,
-            pushTransactions: data.push_transactions,
-            pushSecurity: data.push_security,
-            smsTransactions: data.sms_transactions,
-            updatedAt: data.updated_at,
-          }
-        : { ...DEFAULT_PREFERENCES, userId, ...updates }
-    } catch (error) {
-      console.error('Error updating preferences:', error)
+    } catch {
       throw new Error('Failed to update notification preferences')
     }
   },

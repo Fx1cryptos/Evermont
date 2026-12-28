@@ -188,7 +188,9 @@ export const transactionService = {
       p_page:filters.page,p_account:filters.account,p_search:filters.search,p_status:filters.status,
       p_side:filters.side,p_from:filters.from,p_until:filters.until,p_sort:filters.sort,
     })
-    if (error || !Array.isArray(data) || data.length > 11 || data.some(r=>r.member_id !== owner ||
+    if (!owner || error || !Array.isArray(data) || data.length > 11 || data.some(r=>
+      !r?.id || !r.account_id || r.member_id !== owner || isIllustrativeRecord(r) ||
+      (filters.account !== null && r.account_id !== filters.account) ||
       !['ledger_entries','transactions'].includes(r.source))) throw Error('History unavailable')
     return { more:data.length > 10, rows:data.slice(0,10).map(row=>({
       ...toActivity(mapLedgerRow(row)),source:row.source as 'ledger_entries'|'transactions',

@@ -1,8 +1,8 @@
+import { HomeLogo, PortalFooter, PortalHeader } from '@/components/site/PortalFrame'
 import {useInboxUpdates} from '@/hooks/useInbox'
 import { StaffEvents } from './StaffEvents'
 import useSWR from 'swr'
 import { supportRequest } from '@/services/adminSupportRequest'
-import { LOGO_PATH } from '@/config/site'
 import React from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
@@ -72,7 +72,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       >
         <div className="p-4 border-b border-blue-700">
           <div className="flex items-center gap-3">
-            <img src={LOGO_PATH} alt="EVERMONT Credit Union" className="size-10 rounded-lg" />
+            <HomeLogo to="/admin/dashboard" label="Staff dashboard" />
             {sidebarOpen && <span className="font-bold">EVERMONT · Staff</span>}
           </div>
         </div>
@@ -93,10 +93,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </aside>
 
       {/* Main content */}
-      <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="min-w-0 flex-1 flex flex-col overflow-y-auto">
         {/* Header */}
-        <header className="sticky top-0 z-20 bg-white border-b border-evermont-border px-3 sm:px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <PortalHeader className="bg-white border-b border-evermont-border px-3 sm:px-6 py-3 flex flex-wrap gap-2 items-center justify-between">
+          <div className="flex items-center gap-1 sm:gap-4">
             <button
               aria-label="Open administration navigation" aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -104,11 +104,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
-            <img src="/images/evermont-logo.jpeg" alt="Evermont" className="h-9 w-auto max-w-20 object-contain" />
+            <HomeLogo to="/dashboard" label="Member dashboard" />
             <h1 className="hidden sm:block text-base sm:text-xl font-bold text-evermont-blue">Staff portal</h1>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4">
             {canViewSupport && <a href={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
               aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
@@ -116,8 +116,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}
             </a>}
 
-            <div className="flex items-center gap-3 pl-4 border-l border-evermont-border">
-              <div className="hidden sm:block text-right">
+            <div className="hidden sm:flex items-center gap-3 pl-4 border-l border-evermont-border">
+              <div className="hidden max-w-44 truncate lg:block text-right">
                 <div className="font-medium text-sm text-gray-900">{staffName}</div>
                 <div className="text-xs text-gray-500">{staffRole}</div>
               </div>
@@ -135,10 +135,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </button>
           </div>
           {logoutError && <p role="alert">Sign out failed. Please try again.</p>}
-        </header>
+        </PortalHeader>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">{canViewSupport && user && <StaffEvents staff={user.id}/>} {children}</main>
+        <main className="flex-1 p-3 sm:p-6">{canViewSupport && user && <StaffEvents staff={user.id}/>} {children}</main>
+        <PortalFooter />
       </div>
 
       {/* Mobile menu */}

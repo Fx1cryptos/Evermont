@@ -38,7 +38,16 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
     h(router.Route,{path:'/admin/accounts/:id',element:h(component,props)}))))
   })
   const links=()=>tree.root.findAllByType('a').map(a=>a.props.href)
+  const checkFrame=()=>{
+    const headers=tree.root.findAllByType('header').filter(node=>node.props.className?.includes('portal-header'))
+    assert.equal(headers.length,1)
+    const [header]=headers
+    assert.match(header.props.className,/sticky top-0/)
+    assert.equal(header.findByType('img').props.src,'/images/evermont-logo.jpeg')
+    assert.ok(tree.root.findByType('footer').findAllByType('a').some(a=>a.props.href==='/faq'))
+  }
   mount(PortalShell)
+  checkFrame()
   assert.ok(!links().includes('/admin/dashboard'))
   const desktop=tree.root.findByProps({'aria-label':'Member navigation'})
   const destinations=desktop.findAllByType('a').map(a=>a.props.href)
@@ -50,6 +59,7 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   mount(PortalShell)
   assert.ok(links().includes('/admin/dashboard'))
   mount(AdminDashboardPage)
+  checkFrame()
   act(()=>tree.root.findByProps({'aria-label':'Open administration navigation'}).props.onClick())
   assert.ok(links().filter(x=>x==='/admin/automation').length>=2)
   assert.ok(!links().includes('/admin/accounts'))
@@ -61,6 +71,7 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   assert.ok(links().includes('/admin/accounts/abc'))
   f.data={rows:[{id:'entry',entry_type:'deposit',amount:'12.345',accounts:{currency:'KWD'}}],more:true}
   mount(AccountHistoryPage)
+  checkFrame()
   assert.match(JSON.stringify(tree.toJSON()),/12.345 KWD/)
   act(()=>tree.root.findAllByType('button').find(b=>b.children.includes('Next')).props.onClick())
   assert.ok(f.queries.some(k=>k[0]==='account-history'&&k[2].includes('account=abc&page=1')))

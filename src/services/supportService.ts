@@ -95,8 +95,10 @@ export const supportService = {
           .in('sender_role',['support','system'])
           .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(20),
       ])
-      if (unread.error || unread.count === null || messages.error)
-        return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds,error:unread.error || messages.error}
+      if (unread.error || unread.count === null || !Number.isSafeInteger(unread.count) || unread.count < 0 ||
+          messages.error || !Array.isArray(messages.data) || messages.data.some(message =>
+            !ids.includes(message.conversation_id) || !['support','system'].includes(message.sender_role)))
+        return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds,error:unread.error || messages.error || new Error('Support notices unavailable')}
       unreadCounts.push(unread.count)
       recent.push(...(messages.data ?? []).map(message=>({
         ...(message as Omit<MemberSupportNotice,'subject'>),
@@ -116,7 +118,7 @@ export const supportService = {
       .select('id,support_conversations!inner(user_id)', { head: true, count: 'exact' })
       .eq('support_conversations.user_id', owner)
       .eq('is_internal', false).eq('read_by_member', false).in('sender_role', ['support','system'])
-    if (result.error || result.count === null) throw Error('Message count unavailable')
+    if (result.error || result.count === null || !Number.isSafeInteger(result.count) || result.count < 0) throw Error('Message count unavailable')
     return result.count
     },
   async listConversations(userId: string) {

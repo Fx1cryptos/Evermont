@@ -21,6 +21,7 @@ export interface PublicRoute { path: string; title: string; description: string 
 /** Public, indexable routes. Used by the router, the prerenderer and the sitemap. */
 export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: '/', title: `${SITE_NAME} | ${SITE_TAGLINE}`, description: `${SITE_NAME} is a private-wealth and digital banking prototype: checking, savings, lending and planning education presented with clarity and care.` },
+  { path: '/faq', title: `Member FAQ | ${SITE_NAME}`, description: 'Answers about password recovery, account activity, secure messages and member support.' },
   { path: '/membership', title: `Membership & Eligibility | ${SITE_NAME}`, description: 'Explore eligibility, invitations and private wealth membership inquiries at EVERMONT Credit Union.' },
   { path: '/open-account', title: `Open an Account | ${SITE_NAME}`, description: 'Continue to the official EVERMONT member portal to explore account opening.' },
   { path: '/resources', title: `Financial Resources | ${SITE_NAME}`, description: 'Explore financial education and resources on borrowing, savings, retirement, security and digital assets.' },
