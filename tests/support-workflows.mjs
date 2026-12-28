@@ -1671,7 +1671,7 @@ test('login email replacement rejects bad input and binds the provider request t
   }}
  const before=globalThis.window
  globalThis.window={location:{origin:'https://fixture.invalid'}}
- const request=(email)=>requestEmailChange(portal,isolated,member,email,'fixture-password',()=>true)
+ const request=(email)=>requestEmailChange(portal,isolated,member,email,'fixture-password',()=>true,async()=>{})
  await assert.rejects(request('bad address'),/valid/)
  await assert.rejects(request(current.email),/different/)
  accept=false
@@ -1828,4 +1828,22 @@ test('account history API restricts reads to Super Admin, validates account and 
   assert.equal(result.body.rows.length,25)
   assert.equal(result.body.rows[0].accounts.currency,'KWD')
   assert.equal(result.body.rows[0].amount,'123.456')
+})
+
+test('login notice delivery failures leave the lease unacknowledged and retries require acknowledgement',async()=>{
+ const {processLoginNotice}=await load('/api/_lib/loginNotice.ts')
+ const job={recipient:'next@example.invalid',request_id:crypto.randomUUID(),claim:crypto.randomUUID(),retry:false}
+ let acks=0
+ const db={rpc:async(name,args)=>{
+   if(name==='claim_login_notice')return {data:[job]}
+   assert.equal(name,'finish_login_notice')
+   assert.deepEqual(args,{p_request:job.request_id,p_claim:job.claim})
+   return {data:++acks===2}
+ }}
+ assert.equal(await processLoginNotice(db,async()=>{throw Error('delivery failed')}),false)
+ assert.equal(acks,0)
+ job.retry=true
+ const send=async(...args)=>assert.deepEqual(args,[job.recipient,job.request_id,true])
+ assert.equal(await processLoginNotice(db,send),false)
+ assert.equal(await processLoginNotice(db,send),true)
 })

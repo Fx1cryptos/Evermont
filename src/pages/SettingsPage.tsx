@@ -9,7 +9,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { passwordChangeIssue, strongPasswordIssue } from '@/utils/validation'
 
 export const SettingsPage: React.FC = () => {
-  const { updatePassword, signOut, adminRole, adminRoleUnavailable } = useAuth()
+  const { user, updatePassword, signOut, adminRole, adminRoleUnavailable } = useAuth()
   const [pending,setPending] = useState(false)
   const [feedback,setFeedback] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
@@ -53,7 +53,7 @@ export const SettingsPage: React.FC = () => {
   }
 
   return (
-    <PortalShell title="Settings" eyebrow="Preferences and security">
+    <PortalShell title="Account Settings" eyebrow="Preferences and security">
       <div className="mt-7 grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-5">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -83,7 +83,7 @@ export const SettingsPage: React.FC = () => {
               <button type="submit" disabled={saving} className="w-fit rounded-xl bg-[#0504AA] px-5 py-3 font-semibold text-white disabled:opacity-60">{saving ? 'Verifying...' : 'Update password'}</button>
             </form>
           </section>
-          <LoginEmailSettings />
+          <LoginEmailSettings key={user?.id} />
           <ContactEmailSettings />
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-start gap-3">

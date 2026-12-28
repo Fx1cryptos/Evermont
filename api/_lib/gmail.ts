@@ -322,3 +322,19 @@ export async function sendSecondaryContactVerification(recipient: string, link: 
   ].join('\r\n')
   await sendRawGmailMessage(context.accessToken,raw)
 }
+
+// Fixed content only. The private worker resolves the recipient from confirmed Auth state.
+export async function sendLoginNotice(recipient:string,id:string,retry:boolean) {
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient) ||
+      !/^[a-f0-9-]{36}$/i.test(id)) throw Error('Invalid security notice')
+  const context=await getGmailContext()
+  assertGmailSenderMatches(context)
+  if (retry && await previousNotification(context.accessToken,context.senderEmail,recipient,id)) return
+  const raw=[
+    `From: Evermont <${context.senderEmail}>`,`To: ${recipient}`,`Message-ID: ${notificationReference(id)}`,
+    'Subject: Evermont sign-in email changed','MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
+    Buffer.from('This address is now your Evermont sign-in email. If you did not request this change, contact Evermont immediately through the member portal. Never share passwords or verification codes.','utf8').toString('base64'),'',
+  ].join('\r\n')
+  await sendRawGmailMessage(context.accessToken,raw)
+}

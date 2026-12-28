@@ -26,7 +26,7 @@ const groups = [
     { label: 'Membership', to: '/membership', icon: WalletCards },
     { label: 'About Us', to: '/about', icon: Home },
     { label: 'Member profile', to: ROUTES.PROFILE, icon: UserRound },
-    { label: 'Security settings', to: ROUTES.SETTINGS, icon: UserRound },
+    { label: 'Account Settings', to: ROUTES.SETTINGS, icon: UserRound },
   ] },
   { label: 'Support', items: [
     { label: 'Messages', to: ROUTES.SUPPORT, icon: Headphones },

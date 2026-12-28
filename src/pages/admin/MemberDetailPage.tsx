@@ -1,3 +1,4 @@
+import { LoginRecoveryReview } from './LoginRecoveryReview'
 import {MemberCreditsPanel} from './MemberCreditsPanel'
 import {Link,useParams} from 'react-router-dom'
 import useSWR from 'swr'
@@ -21,6 +22,7 @@ export function MemberDetailPage(){
       isLoading ? <p role="status">Loading member details…</p> : !member ? <p>No matching member.</p> :
       <><section className="private-surface break-words p-5"><h2>{[member.first_name,member.last_name].filter(Boolean).join(' ') || 'Member'}</h2>
         <p>{member.email}</p><p>Member ID: {member.id}</p><p>Joined: {new Date(member.created_at).toLocaleDateString()}</p></section>
+        <LoginRecoveryReview key={member.id+"-recovery"} member={member.id}/>
         <MemberCreditsPanel key={member.id} member={member.id}/>
         {(['credits','accounts','transactions','requests','conversations'] as const).map(view=><ReportTable key={member.id+view} view={view} member={member.id}/>)}</>}
   </div>}</AdminLayout>
