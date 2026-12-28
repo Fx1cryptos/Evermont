@@ -13,6 +13,7 @@ export const SettingsPage: React.FC = () => {
   const [pending,setPending] = useState(false)
   const [feedback,setFeedback] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
+  const [code,setCode] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
   const [message, setMessage] = useState('')
@@ -35,14 +36,15 @@ export const SettingsPage: React.FC = () => {
     if (!submission.current.begin()) return
     setSaving(true)
     try {
-      await updatePassword(currentPassword, next)
-      setMessage('Password updated successfully.')
+      await updatePassword(currentPassword, next, code)
+      setMessage('Password updated. Use your new password next time you sign in.')
       setNext('')
       setConfirm('')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'We could not update your password. Verify your current password and try again.')
       setIsError(true)
     } finally {
+      setCode('')
       setCurrentPassword('')
       setVisible(false)
       submission.current.end()
@@ -71,6 +73,9 @@ export const SettingsPage: React.FC = () => {
               </label>
               <label htmlFor="confirm-password" className="text-sm font-semibold">Confirm new password
                 <input id="confirm-password" required autoComplete="new-password" type={visible ? 'text' : 'password'} value={confirm} onChange={event => setConfirm(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal outline-none focus:border-[#0504AA]" />
+              </label>
+              <label className="text-sm font-semibold">Authenticator code (if enrolled)
+                <input type="text" autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={event=>setCode(event.target.value)} className="mt-2 block w-full rounded-xl border px-4 py-3" />
               </label>
               <button type="button" aria-pressed={visible} className="justify-self-start text-sm font-semibold text-[#0504AA] underline" onClick={()=>setVisible(!visible)}>{visible?'Hide passwords':'Show passwords'}</button>
               <p className="text-sm text-slate-600" aria-live="polite">{next ? strongPasswordIssue(next) || 'Meets the portal password rules.' : 'Use at least eight characters, including uppercase, lowercase and a number.'}</p>

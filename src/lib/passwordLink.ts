@@ -6,8 +6,9 @@ export function capturePasswordLink(url: URL, clean: () => void) {
   const fragment = new URLSearchParams(url.hash.slice(1))
   const params = url.searchParams
   const type = fragment.get('type') ?? params.get('type')
-  const isReset = url.pathname === '/reset-password'
-  if (!isReset && !(url.pathname === '/auth/callback' && (type === 'invite' || type === 'recovery'))) return null
+  const path = url.pathname.replace(/\/$/, '')
+  const isReset = path === '/reset-password'
+  if (!isReset && !(path === '/auth/callback' && (type === 'invite' || type === 'recovery'))) return null
   const provider = params.has('provider') || fragment.has('provider')
   const invalid = ['error','error_code','error_description'].some(k => fragment.has(k) || params.has(k))
   const hash = fragment.get('token_hash')
