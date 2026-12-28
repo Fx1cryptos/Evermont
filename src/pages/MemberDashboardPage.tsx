@@ -7,6 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, Bell, Building2, CreditCard, Eye, EyeOff, 
 import { Link } from 'react-router-dom'
 import { DashboardSkeleton } from '@/components/member/MemberDesk'
 import { PortalShell } from '@/components/member/PortalShell'
+import { WinterWelcome } from '@/components/member/WinterWelcome'
 import { SupportMessagePanel } from '@/components/member/SupportMessagePanel'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
@@ -20,7 +21,7 @@ import type { Account, Profile } from '@/types'
 const formatActivityDate = (value: string | null) => value ? activityDate(value) : 'Date not returned'
 
 const Panel: React.FC<{ title: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, action, children }) => (
-  <section className="rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
+  <section className="private-surface overflow-hidden">
     <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
       <h2 className="text-sm font-semibold text-[#07142D]">{title}</h2>
       {action}
@@ -133,7 +134,7 @@ export const MemberDashboardPage: React.FC = () => {
       {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
-      <section className="private-hero p-5 sm:p-9">
+      <section className="private-hero member-overview p-5 sm:p-9">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
@@ -174,6 +175,9 @@ export const MemberDashboardPage: React.FC = () => {
           </li>
         ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
       </section>
+
+      <SupportMessagePanel />
+      <WinterWelcome />
 
       <nav aria-labelledby="services-title">
         <h2 id="services-title" className="private-heading">Banking services</h2>
@@ -240,7 +244,7 @@ export const MemberDashboardPage: React.FC = () => {
       <section className="private-surface border-l-4 border-[#C9A227] p-5"><p className="private-overline">Member learning</p><h2 className="private-heading">Digital assets workspace</h2><p className="my-2 text-slate-600">Follow public market prices and keep a watchlist. Market quotes are separate from your account balances.</p><Link className="font-semibold text-[#0504AA] underline" to="/digital-assets/overview">Explore digital assets</Link></section>
 
 
-      <SupportMessagePanel />
+
     </div>
   </PortalShell>
 }

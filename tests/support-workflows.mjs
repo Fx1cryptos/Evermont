@@ -1754,3 +1754,35 @@ test('contact delivery failure records a digest-scoped failure for the verified 
   assert.equal(writes[0].p_digest,writes[1].p_digest)
   assert.doesNotMatch(JSON.stringify(res.body),/[a-f0-9]{64}|fixture/)
 })
+
+test('receipt, handoff and reply checks require persisted results, not HTTP success alone',async()=>{
+ const {memberAction}=await load('/src/services/supportService.ts')
+ const previous=client.auth.getSession
+ client.auth.getSession=async()=>({data:{session:{access_token:'fixture'}}})
+ const before=global.fetch
+ try {
+   for(const [action,result,ok] of [
+     ['read',{read:true,readMessageIds:[]},false],
+     ['read',{read:true,readMessageIds:[notice]},true],
+     ['handoff',{},false],['handoff',{requested:true},true],
+     ['assistant',{answered:false},false],['assistant',{answered:true},true],
+   ]) {
+     global.fetch=async()=>Response.json(result)
+     assert.equal(await memberAction(ticket,action,[notice]),ok)
+   }
+ } finally {global.fetch=before;client.auth.getSession=previous}
+})
+
+test('member promotion rejects repeated claim posts and ignores client clock and approval fields',async()=>{
+ const {default:handler}=await load('/api/christmas-campaign.ts')
+ const res={setHeader(){},status(n){this.code=n;return this},json(body){this.body=body}}
+ const request={headers:{},query:{campaign:'member-winter',now:'2026-12-30'},body:{approved:true}}
+ for(let i=0;i<2;i++){
+   handler({...request,method:'POST'},res)
+   assert.equal(res.code,405)
+ }
+ handler({...request,method:'GET'},res)
+ assert.equal(res.code,200)
+ assert.equal(res.body.acceptingClaims,false)
+ assert.equal(res.body.authorized,undefined)
+})
