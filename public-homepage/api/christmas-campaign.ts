@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
 const CAMPAIGN_START = '2026-12-24T00:00:00-08:00'
-const CAMPAIGN_END = '2027-01-13T00:00:00-08:00'
+const CAMPAIGN_END = '2027-01-10T00:00:00-08:00'
 
 const approvalKeys = [
   'EVERMONT_BONUS_MANAGEMENT_APPROVED',

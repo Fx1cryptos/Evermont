@@ -182,7 +182,7 @@ const FeaturedTokenPanel: React.FC<{ snapshot?: TokenSnapshot; isLoading: boolea
     : marketError
       ? 'Market data request unavailable.'
       : market && !marketAvailable
-        ? 'No indexed price reported by GeckoTerminal or DexScreener.'
+        ? 'No indexed price reported by GeckoTerminal API v2 (CoinGecko) or DexScreener API.'
         : 'Checking public market sources.'
 
   return (
@@ -406,7 +406,7 @@ export const DigitalAssetsPage: React.FC = () => {
               <div>
                 <p className="text-sm leading-7 text-evermont-white/80">Digital assets can be volatile and may lose value. On-chain networks can experience outages, congestion or irreversible transaction errors. Pool liquidity may be limited, and smart-contract defects or exploits may result in losses. Wallet security and recovery phrases remain the user’s responsibility. EVERMONT token information is not financial, investment, legal or tax advice and does not guarantee a return or token value.</p>
                 <p className="mt-4 text-sm leading-7 text-evermont-white/80">Digital assets are not insured bank deposits. EVERMONT does not represent custody of connected wallets, a token listing, trading support or endorsement by Coinbase.</p>
-                <p className="mt-4 border-t border-evermont-white/15 pt-4 text-xs leading-5 text-evermont-white/65">On-chain source: Base public RPC. Market source: CoinGecko GeckoTerminal, with DexScreener as a secondary source when available. Explorer: BaseScan.</p>
+                <p className="mt-4 border-t border-evermont-white/15 pt-4 text-xs leading-5 text-evermont-white/65">On-chain source: Base public RPC. Market source: GeckoTerminal API v2 (CoinGecko), with DexScreener API as a secondary source when available. Explorer: BaseScan.</p>
               </div>
             </div>
           </div>

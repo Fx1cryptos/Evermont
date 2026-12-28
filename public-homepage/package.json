@@ -9,7 +9,9 @@
     "build": "tsc && vite build && vite build --ssr src/entry-server.tsx --outDir dist/server && node scripts/prerender.mjs",
     "preview": "vite preview",
     "lint": "eslint src --ext ts,tsx",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "node --test tests/*.mjs",
+    "verify:links": "node scripts/verify-public-links.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",

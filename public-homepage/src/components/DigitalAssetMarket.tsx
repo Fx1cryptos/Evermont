@@ -103,7 +103,7 @@ export const DigitalAssetMarket: React.FC<{ verifiedSupply: string | null }> = (
               <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-evermont-border bg-evermont-light/50 px-6 py-10 text-center" role="status" aria-live="polite">
                 <span className="flex size-12 items-center justify-center rounded-full bg-evermont-white text-evermont-muted" aria-hidden="true"><AreaChartIcon className="size-5" /></span>
                 <p className="mt-4 font-serif text-2xl text-evermont-dark">No verified market data is available for $EVERMONT.</p>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-evermont-muted">CoinGecko GeckoTerminal and DexScreener were checked against the exact Base contract. No indexed trading pair currently returns a price or historical candles, so no chart is shown.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-evermont-muted">GeckoTerminal API v2 (CoinGecko) and DexScreener API were checked against the exact Base contract. No indexed trading pool currently returns a price or historical candles, so no chart is shown.</p>
                 <p className="mt-4 rounded-full bg-evermont-white px-4 py-1.5 text-xs text-evermont-muted">Active range: {activeRange.label} · Last checked: {sourceCheckedAt}</p>
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <button type="button" onClick={() => void mutate()} disabled={isLoading} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-evermont-blue px-5 py-2 text-sm font-semibold text-evermont-blue transition hover:bg-evermont-dark hover:text-evermont-white disabled:opacity-60">
@@ -170,7 +170,7 @@ export const DigitalAssetMarket: React.FC<{ verifiedSupply: string | null }> = (
           )}
         </div>
 
-        <p className="mt-5 max-w-4xl text-xs leading-5 text-evermont-muted">Market information is provided “as is” for general information only. It is not a quote, valuation, recommendation or indication of bank-held funds, and it does not guarantee liquidity or value. CoinGecko GeckoTerminal is the primary provider; DexScreener is used as a secondary source when available.</p>
+        <p className="mt-5 max-w-4xl text-xs leading-5 text-evermont-muted">Market information is provided “as is” for general information only. It is not a quote, valuation, recommendation or indication of bank-held funds, and it does not guarantee liquidity or value. GeckoTerminal API v2 (CoinGecko) is the primary provider; DexScreener API is used as a secondary source when available.</p>
       </div>
     </section>
   )

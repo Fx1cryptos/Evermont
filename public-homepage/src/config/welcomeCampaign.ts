@@ -6,7 +6,7 @@
  * that every approval flag and the public terms are configured.
  */
 const DEFAULT_START = '2026-12-24T00:00:00-08:00'
-const DEFAULT_END = '2027-01-13T00:00:00-08:00'
+const DEFAULT_END = '2027-01-10T00:00:00-08:00'
 
 const env = import.meta.env
 const rawEnabled = (env.VITE_WELCOME_CAMPAIGN_ENABLED ?? env.VITE_SEASONAL_GREETING_ENABLED)?.trim().toLowerCase()

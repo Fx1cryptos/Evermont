@@ -3,6 +3,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 const TOKEN_ADDRESS = '0x302822c1d64b4163b2ac2d27b52aec372498cccc'
 const GECKOTERMINAL_API = 'https://api.geckoterminal.com/api/v2'
 const DEXSCREENER_API = 'https://api.dexscreener.com/token-pairs/v1/base'
+const GECKOTERMINAL_SOURCE = 'GeckoTerminal API v2 (CoinGecko)'
+const DEXSCREENER_SOURCE = 'DexScreener API'
 
 const ranges = {
   '1D': { timeframe: 'hour', aggregate: 1, limit: 24 },
@@ -149,7 +151,7 @@ async function readGeckoTerminal(range: Range): Promise<MarketSnapshot | null> {
   const latestCandle = chart[chart.length - 1]
   return {
     available: true,
-    source: 'CoinGecko · GeckoTerminal',
+    source: GECKOTERMINAL_SOURCE,
     checkedAt: new Date().toISOString(),
     tokenAddress: TOKEN_ADDRESS,
     pairName: typeof poolAttributes.name === 'string' ? poolAttributes.name : null,
@@ -173,7 +175,7 @@ async function readDexScreener(): Promise<MarketSnapshot | null> {
   if (!pair || priceUsd === null) return null
   return {
     available: true,
-    source: 'DexScreener',
+    source: DEXSCREENER_SOURCE,
     checkedAt: new Date().toISOString(),
     tokenAddress: TOKEN_ADDRESS,
     pairName: pair.baseToken?.symbol ? `${pair.baseToken.symbol} / USD pair` : null,
@@ -200,19 +202,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const requestedRange = typeof req.query.range === 'string' ? req.query.range.toUpperCase() : '1D'
   const range = Object.prototype.hasOwnProperty.call(ranges, requestedRange) ? requestedRange as Range : '1D'
 
+  let providerFailed = false
+
   try {
     const geckoTerminal = await readGeckoTerminal(range)
     if (geckoTerminal) return res.status(200).json(geckoTerminal)
   } catch {
-    // Continue to the secondary public source when GeckoTerminal is unavailable.
+    providerFailed = true
   }
 
   try {
     const dexScreener = await readDexScreener()
     if (dexScreener) return res.status(200).json(dexScreener)
   } catch {
-    // Return an honest unavailable state if both providers fail.
+    providerFailed = true
   }
 
-  return res.status(200).json(emptySnapshot('Market data is temporarily unavailable.'))
+  return res.status(200).json(emptySnapshot(providerFailed
+    ? 'Market data is temporarily unavailable from the configured providers.'
+    : `No indexed price or Base trading pool was returned by ${GECKOTERMINAL_SOURCE} or ${DEXSCREENER_SOURCE} for this contract.`))
 }
