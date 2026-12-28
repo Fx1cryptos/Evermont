@@ -5,14 +5,16 @@ import { pageByPath } from '@/content/publicPages'
 import { HomeContactStrip, HomeCryptoStockFeature, HomeHero, HomeMembershipCallout, HomePrinciples, HomeServiceHighlights, HomeStory, HomeWealthFeature } from '@/components/HomepageSections'
 import { HomeFeatures } from '@/components/HomeFeatures'
 import { HomeFaq } from '@/components/HomeFaq'
+import { HomeWelcomeBanner } from '@/components/WelcomeCampaign'
 
 const seo = pageByPath('/')!
 
 export const HomePage: React.FC = () => (
   <PublicChrome>
-    <PageMeta title={seo.title} description={seo.description} path={seo.path} image="/images/evermont-advisory-hero.png" jsonLd />
+    <PageMeta title={seo.title} description={seo.description} path={seo.path} image="/images/brand/evermont-advisory-hero-1264.jpg" jsonLd />
     <main id="main">
       <HomeHero />
+      <HomeWelcomeBanner />
       <HomeStory />
       <HomeFeatures />
       <HomeServiceHighlights />

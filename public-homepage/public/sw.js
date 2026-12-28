@@ -1,4 +1,4 @@
-const CACHE_NAME = 'evermont-public-v3'
+const CACHE_NAME = 'evermont-public-v4'
 const PUBLIC_PATHS = new Set([
   '/', '/about', '/personal-banking', '/private-wealth', '/services', '/resources', '/contact',
   '/checking', '/savings', '/credit-card', '/loans', '/retirement', '/cryptocurrency', '/digital-assets',

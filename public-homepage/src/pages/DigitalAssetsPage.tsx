@@ -1,13 +1,14 @@
 import React, { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
 import useSWR from 'swr'
-import { AlertTriangle, ArrowRight, Copy, ExternalLink, Eye, Network, ShieldCheck, WalletCards } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ArrowUpRight, Copy, ExternalLink, Eye, Network, RefreshCw, ShieldCheck } from 'lucide-react'
 import { BrandAssetImage } from '@/components/BrandAssetImage'
 import { PageMeta } from '@/components/PageMeta'
 import { PublicChrome } from '@/components/PublicChrome'
 import { PublicProjectWallet } from '@/components/PublicProjectWallet'
-import { EVERMONT_PUBLIC_WALLET, EVERMONT_PUBLIC_WALLET_EXPLORER } from '@/constants/publicWallet'
 import { pageByPath } from '@/content/publicPages'
+import { useEvermontMarket } from '@/hooks/useEvermontMarket'
+import { formatMarketTimestamp, formatPercent, formatUsd } from '@/utils/marketFormatting'
 
 const DigitalAssetMarket = lazy(() => import('@/components/DigitalAssetMarket').then((module) => ({ default: module.DigitalAssetMarket })))
 const DigitalAssetWallet = lazy(() => import('@/components/DigitalAssetWallet').then((module) => ({ default: module.DigitalAssetWallet })))
@@ -33,6 +34,7 @@ const CONTRACT = '0x302822C1d64b4163b2AC2D27b52aec372498cCCC'
 const DEPLOYMENT_TX = '0xb62a7b8c5063a9e9e6d1bbf1420bfe88febcb3c1397e8e2e6e88c18ee905354b'
 const CONTRACT_URL = `https://basescan.org/token/${CONTRACT}`
 const DEPLOYMENT_URL = `https://basescan.org/tx/${DEPLOYMENT_TX}`
+const GECKOTERMINAL_TOKEN_URL = `https://www.geckoterminal.com/base/tokens/${CONTRACT.toLowerCase()}`
 const BASE_CHAIN_ID = '0x2105'
 
 type RpcResponse<T> = { result?: T; error?: { message?: string } }
@@ -143,16 +145,11 @@ const fetchSnapshot = async (url: string): Promise<TokenSnapshot> => {
   return readDirectSnapshot()
 }
 
-const formatCheckedAt = (value?: string) => {
-  if (!value) return 'Update time unavailable'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Update time unavailable'
-  return `${new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date)} UTC`
-}
+const formatCheckedAt = formatMarketTimestamp
 
 const DetailRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div className="grid gap-1.5 border-b border-evermont-border px-4 py-4 last:border-b-0 sm:grid-cols-[200px_1fr] sm:gap-6 sm:px-6">
-    <dt className="text-xs font-semibold uppercase tracking-[0.13em] text-evermont-muted sm:pt-0.5">{label}</dt>
+  <div className="grid gap-1.5 border-b border-evermont-border px-4 py-4 last:border-b-0 sm:grid-cols-[190px_1fr] sm:gap-6 sm:px-6">
+    <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-evermont-muted sm:pt-0.5">{label}</dt>
     <dd className="break-all text-sm leading-6 text-evermont-dark">{value}</dd>
   </div>
 )
@@ -160,7 +157,7 @@ const DetailRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label,
 const overviewCards = [
   { label: 'Network', value: 'Base Mainnet', detail: 'Chain ID 8453 · read-only', icon: Network },
   { label: 'Access', value: 'View only', detail: 'No transaction can be submitted here', icon: Eye },
-  { label: 'Custody', value: 'Not offered', detail: 'EVERMONT does not hold wallet keys', icon: ShieldCheck },
+  { label: 'Custody', value: 'Not offered', detail: 'No wallet keys are held', icon: ShieldCheck },
   { label: 'Risk', value: 'Volatile asset', detail: 'Not a bank deposit or guaranteed return', icon: AlertTriangle },
 ] as const
 
@@ -170,6 +167,83 @@ const transactionStatus = (snapshot?: TokenSnapshot) => {
   if (snapshot.transaction.status === 'success') return 'The transaction receipt is successful; it does not include a direct contract-creation address.'
   if (snapshot.transaction.status === 'pending') return 'The transaction is pending.'
   return 'The transaction receipt could not be verified from the current RPC response.'
+}
+
+const FeaturedTokenPanel: React.FC<{ snapshot?: TokenSnapshot; isLoading: boolean }> = ({ snapshot, isLoading }) => {
+  const { data: market, error: marketError, isLoading: marketLoading, mutate } = useEvermontMarket('1D')
+  const livePrice = market?.available && !marketError ? market.priceUsd : null
+  const marketAvailable = livePrice !== null
+  const change = marketAvailable ? market?.change24h ?? null : null
+  const changed = change !== null && change !== 0
+  const priceLabel = marketLoading && !market ? 'Checking market…' : livePrice !== null ? formatUsd(livePrice) : 'Unavailable'
+  const changeLabel = change !== null ? `${formatPercent(change)} in 24h` : marketLoading && !market ? 'Checking 24h movement…' : 'No verified 24h change reported'
+  const sourceLabel = marketAvailable && market?.source
+    ? `${market.source} · ${formatMarketTimestamp(market.checkedAt)}`
+    : marketError
+      ? 'Market data request unavailable.'
+      : market && !marketAvailable
+        ? 'No indexed price reported by GeckoTerminal or DexScreener.'
+        : 'Checking public market sources.'
+
+  return (
+    <aside className="relative mx-auto w-full max-w-xl rounded-[2rem] border border-evermont-gold/30 bg-evermont-white p-5 text-evermont-dark shadow-2xl sm:p-7 lg:mx-0" aria-labelledby="featured-token-title">
+      <div className="flex items-center justify-between gap-3 border-b border-evermont-border pb-4">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-evermont-blue">Featured digital asset</p>
+        <span className="rounded-full border border-evermont-border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-evermont-muted">Base Mainnet</span>
+      </div>
+
+      <div className="mt-5 grid items-center gap-5 sm:grid-cols-[9.5rem_1fr]">
+        <BrandAssetImage
+          asset="cryptoStockLogo"
+          alt="$EVERMONT token artwork: a blue, white and gold medallion on a royal blue field."
+          className="w-40 rounded-[1.5rem] bg-evermont-dark shadow-lg sm:w-full"
+          imageClassName="size-full object-contain"
+          loading="eager"
+          sizes="(min-width: 640px) 152px, 160px"
+        />
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-evermont-muted">Public token ticker</p>
+          <h2 id="featured-token-title" className="mt-1 font-serif text-4xl leading-none text-evermont-dark"><span className="text-evermont-blue">$</span>EVERMONT</h2>
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-evermont-muted">{snapshot?.tokenName ?? (isLoading ? 'Reading contract…' : 'EVERMONT CREDIT UNION')}</p>
+
+          <div className="mt-5 border-t border-evermont-border pt-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-evermont-muted">Indicative market price</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-evermont-dark">{priceLabel}</p>
+            <p className={`mt-1.5 text-sm font-semibold tabular-nums ${changed ? 'text-evermont-blue' : 'text-evermont-muted'}`}>{changeLabel}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-evermont-light p-3 text-left">
+        <div><p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-evermont-muted">Symbol</p><p className="mt-1 truncate text-sm font-semibold text-evermont-dark">{snapshot?.symbol ?? (isLoading ? 'Reading…' : 'Unavailable')}</p></div>
+        <div className="border-l border-evermont-border pl-3"><p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-evermont-muted">Decimals</p><p className="mt-1 text-sm font-semibold text-evermont-dark">{snapshot?.decimals ?? (isLoading ? 'Reading…' : 'Unavailable')}</p></div>
+        <div className="border-l border-evermont-border pl-3"><p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-evermont-muted">Network</p><p className="mt-1 text-sm font-semibold text-evermont-dark">Base</p></div>
+      </div>
+
+      <div className="mt-4 flex items-start justify-between gap-3">
+        <p className="text-[11px] leading-5 text-evermont-muted">Market source: <span className="font-medium text-evermont-dark">{sourceLabel}</span></p>
+        <button
+          type="button"
+          onClick={() => void mutate()}
+          disabled={marketLoading}
+          aria-label="Refresh $EVERMONT market data"
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-evermont-border text-evermont-blue transition hover:border-evermont-blue disabled:opacity-50"
+        >
+          <RefreshCw className={`size-3.5 ${marketLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-5 flex flex-col gap-3 border-t border-evermont-border pt-4 sm:flex-row">
+        <a href="#market" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-evermont-dark px-5 py-2.5 text-sm font-semibold text-evermont-white transition hover:bg-evermont-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold focus-visible:ring-offset-2">
+          View market &amp; chart
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
+        <a href="#contract" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-evermont-border px-5 py-2.5 text-sm font-semibold text-evermont-blue transition hover:border-evermont-blue">
+          Contract details
+        </a>
+      </div>
+    </aside>
+  )
 }
 
 export const DigitalAssetsPage: React.FC = () => {
@@ -201,139 +275,142 @@ export const DigitalAssetsPage: React.FC = () => {
 
         <section className="relative isolate overflow-hidden bg-evermont-dark text-evermont-white" aria-labelledby="digital-assets-title">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_12%,rgba(5,4,170,.42),transparent_38%)]" aria-hidden="true" />
-          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.08fr_.92fr] lg:gap-16 lg:px-12 lg:py-20">
+          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:px-12 lg:py-20">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em]">
-                <span className="rounded-full border border-evermont-gold/50 px-3 py-1.5 text-evermont-gold">Base Mainnet · digital asset information</span>
-                <span className="rounded-full border border-evermont-white/20 px-3 py-1.5 text-evermont-white/75">Read-only · no custody</span>
+                <span className="rounded-full border border-evermont-gold/50 px-3 py-1.5 text-evermont-gold">Digital assets · Base Mainnet</span>
+                <span className="rounded-full border border-evermont-white/20 px-3 py-1.5 text-evermont-white/75">Read-only</span>
               </div>
-              <h1 id="digital-assets-title" className="mt-6 max-w-3xl font-serif text-4xl leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-6xl">EVERMONT <span className="text-evermont-gold">Digital Assets</span></h1>
-              <p className="mt-6 max-w-2xl text-base leading-7 text-evermont-white/85 sm:text-lg sm:leading-8">A transparent information desk for the EVERMONT token on Base. Review the contract, verified on-chain reads, attributed market data and wallet balance without submitting a transaction.</p>
+              <h1 id="digital-assets-title" className="mt-6 font-serif text-5xl leading-[.98] tracking-tight text-balance sm:text-6xl lg:text-7xl">
+                <span className="text-evermont-gold">$</span>EVERMONT
+              </h1>
+              <p className="mt-6 max-w-2xl text-base leading-7 text-evermont-white/85 sm:text-lg sm:leading-8">Digital asset information for the EVERMONT token on Base Mainnet. Review the token contract, read-only on-chain data, market history and public wallet references in one clear place.</p>
+              <p className="mt-5 max-w-2xl border-l-2 border-evermont-gold pl-4 text-sm font-medium leading-6 text-evermont-white/80">Read-only digital asset information. No custody or transaction execution is provided through this page.</p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                <a href="#token-information" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-evermont-gold px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:bg-evermont-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-white">View token details<ArrowRight className="size-4" aria-hidden="true" /></a>
-                <a href="#risk-notice" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-evermont-white/45 px-6 py-3 text-sm font-semibold text-evermont-white transition hover:border-evermont-gold hover:text-evermont-gold">Read risk notice</a>
-                <Link to="/contact" className="inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold text-evermont-white underline decoration-evermont-gold underline-offset-4 transition hover:text-evermont-gold">Contact EVERMONT</Link>
+                <a href="#market" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-evermont-gold px-6 py-3 text-sm font-semibold text-evermont-dark transition hover:bg-evermont-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-white">Explore market data<ArrowRight className="size-4" aria-hidden="true" /></a>
+                <a href="#contract" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-evermont-white/45 px-6 py-3 text-sm font-semibold text-evermont-white transition hover:border-evermont-gold hover:text-evermont-gold">Inspect the contract</a>
+                <Link to="/contact" className="inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold text-evermont-white underline decoration-evermont-gold underline-offset-4 transition hover:text-evermont-gold">Contact Evermont</Link>
               </div>
-              <p className="mt-5 max-w-2xl text-xs leading-5 text-evermont-white/65">This page is informational and educational. EVERMONT does not offer trading, custody, wallet management, exchange services or investment advice through this website.</p>
             </div>
 
-            <div className="relative mx-auto w-full max-w-sm lg:max-w-md">
-              <div className="rounded-[2rem] border border-evermont-gold/35 bg-evermont-white p-5 text-evermont-dark shadow-2xl sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-evermont-blue">Project-provided token</p>
-                  <span className="rounded-full border border-evermont-border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-evermont-muted">Base Mainnet</span>
-                </div>
-                <BrandAssetImage asset="cryptoStockLogo" alt="Official EVERMONT Crypto Stock token medallion in blue, gold and white." className="mt-4 w-full rounded-2xl bg-evermont-light p-3" imageClassName="size-full object-contain" />
-                <div className="mt-4 grid grid-cols-2 gap-2 text-left">
-                  <div className="rounded-xl bg-evermont-light p-3"><p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-evermont-muted">On-chain symbol</p><p className="mt-1 truncate text-sm font-semibold text-evermont-dark">{snapshot?.symbol ?? (isLoading ? 'Reading…' : 'Unavailable')}</p></div>
-                  <div className="rounded-xl bg-evermont-light p-3"><p className="text-[10px] font-semibold uppercase tracking-[0.13em] text-evermont-muted">Decimals</p><p className="mt-1 text-sm font-semibold text-evermont-dark">{snapshot?.decimals ?? (isLoading ? 'Reading…' : 'Unavailable')}</p></div>
-                </div>
-                <p className="mt-3 text-[11px] leading-5 text-evermont-muted">A read-only view of public on-chain information. Not a valuation, offer or recommendation.</p>
-              </div>
-            </div>
+            <FeaturedTokenPanel snapshot={snapshot} isLoading={isLoading} />
           </div>
         </section>
 
         <section className="border-b border-evermont-border bg-evermont-light" aria-label="Digital asset information at a glance">
-          <div className="mx-auto grid max-w-7xl gap-3 px-5 py-8 sm:grid-cols-2 sm:px-8 lg:grid-cols-4 lg:px-12 lg:py-10">
+          <dl className="mx-auto grid max-w-7xl gap-px bg-evermont-border sm:grid-cols-2 lg:grid-cols-4">
             {overviewCards.map(({ label, value, detail, icon: Icon }) => (
-              <article key={label} className="flex items-start gap-4 rounded-2xl border border-evermont-border bg-evermont-white p-5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-evermont-dark text-evermont-gold" aria-hidden="true"><Icon className="size-4" /></span>
+              <div key={label} className="flex items-start gap-4 bg-evermont-light px-5 py-6 sm:px-6 lg:px-6">
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full border border-evermont-border bg-evermont-white text-evermont-blue" aria-hidden="true"><Icon className="size-4" /></span>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-evermont-muted">{label}</p>
-                  <p className="mt-1 font-serif text-lg text-evermont-dark">{value}</p>
-                  <p className="mt-1 text-xs leading-5 text-evermont-muted">{detail}</p>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.17em] text-evermont-muted">{label}</dt>
+                  <dd className="mt-1 font-serif text-lg leading-tight text-evermont-dark">{value}</dd>
+                  <dd className="mt-1 text-xs leading-5 text-evermont-muted">{detail}</dd>
                 </div>
-              </article>
+              </div>
             ))}
+          </dl>
+        </section>
+
+        <Suspense fallback={
+          <div className="bg-evermont-white" role="status" aria-live="polite">
+            <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
+              <div className="h-8 w-48 animate-pulse rounded bg-evermont-light" />
+              <div className="mt-3 h-12 max-w-xl animate-pulse rounded bg-evermont-light" />
+              <div className="mt-10 h-[28rem] animate-pulse rounded-[2rem] bg-evermont-light" />
+              <span className="sr-only">Loading attributed market data…</span>
+            </div>
+          </div>
+        }>
+          <DigitalAssetMarket verifiedSupply={chainVerified ? snapshot?.totalSupply ?? null : null} />
+        </Suspense>
+
+        <section id="contract" className="scroll-mt-24 border-y border-evermont-border bg-evermont-light" aria-labelledby="token-information-title">
+          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[.55fr_1.45fr] lg:gap-16 lg:px-12 lg:py-20">
+            <div className="flex flex-col items-start">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">On-chain reference</p>
+              <h2 id="token-information-title" className="mt-3 font-serif text-4xl leading-tight text-evermont-dark sm:text-5xl">Contract &amp; verification.</h2>
+              <p className="mt-4 text-sm leading-7 text-evermont-muted">Values below are read from Base Mainnet. They confirm contract information only and do not establish a bank balance, market valuation or endorsement.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href={CONTRACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-evermont-blue px-4 py-2 text-sm font-semibold text-evermont-blue transition hover:bg-evermont-dark hover:text-evermont-white">View on BaseScan<ExternalLink className="size-4" aria-hidden="true" /></a>
+                <a href={GECKOTERMINAL_TOKEN_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-evermont-border bg-evermont-white px-4 py-2 text-sm font-semibold text-evermont-blue transition hover:border-evermont-blue">Market reference<ArrowUpRight className="size-4" aria-hidden="true" /></a>
+              </div>
+              <div className="mt-8 w-full rounded-2xl border border-evermont-border bg-evermont-white p-5">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 size-5 shrink-0 text-evermont-blue" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold text-evermont-dark">No independent security audit has been verified.</p>
+                    <p className="mt-2 text-xs leading-5 text-evermont-muted">BaseScan identifies a TaxLaunchToken implementation and reports no contract security audit submitted. No independent ABI or smart-contract security review is claimed here.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-[2rem] border border-evermont-border bg-evermont-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-evermont-border px-4 py-4 sm:px-6">
+                <p className="font-serif text-2xl text-evermont-dark"><span className="text-evermont-blue">$</span>EVERMONT token details</p>
+                <span className="rounded-full border border-evermont-border px-3 py-1 text-xs font-semibold text-evermont-blue">{chainVerified ? 'Verified on-chain reads' : isLoading ? 'Reading…' : 'Read status unavailable'}</span>
+              </div>
+              <dl>
+                <DetailRow label="Network" value={<span>Base Mainnet · chain ID 8453{chainVerified ? ' · verified for this read' : ' · verification unavailable'}</span>} />
+                <DetailRow label="On-chain name" value={snapshot?.tokenName ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
+                <DetailRow label="On-chain symbol" value={snapshot?.symbol ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
+                <DetailRow label="Decimals" value={snapshot?.decimals ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
+                <DetailRow label="Total supply" value={snapshot?.totalSupply ? `${snapshot.totalSupply} EVERMONT` : (isLoading ? 'Reading contract…' : 'Unavailable')} />
+                <DetailRow label="Contract address" value={
+                  <div className="flex flex-col items-start gap-2">
+                    <span className="font-mono">{CONTRACT}</span>
+                    <div className="flex flex-wrap gap-4">
+                      <button type="button" onClick={copyContract} className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4"><Copy className="size-4" aria-hidden="true" />Copy address</button>
+                      <a href={CONTRACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4">View on BaseScan<ExternalLink className="size-4" aria-hidden="true" /></a>
+                    </div>
+                    <span role="status" aria-live="polite" className="text-xs">{copyStatus}</span>
+                  </div>
+                } />
+                <DetailRow label="Deployment transaction" value={
+                  <div className="flex flex-col items-start gap-2">
+                    <span className="font-mono text-xs leading-5 sm:text-sm">{DEPLOYMENT_TX}</span>
+                    <a href={DEPLOYMENT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4">Open transaction<ExternalLink className="size-4" aria-hidden="true" /></a>
+                    <span className="text-xs leading-5 text-evermont-muted">{transactionStatus(snapshot)} BaseScan reports an internal CREATE2 contract creation for this transaction.</span>
+                  </div>
+                } />
+                <DetailRow label="Contract read status" value={<span aria-live="polite">{readStatus}</span>} />
+                <DetailRow label="Last checked" value={formatCheckedAt(snapshot?.checkedAt)} />
+              </dl>
+            </div>
           </div>
         </section>
 
-        <section id="token-information" className="scroll-mt-24 bg-evermont-white" aria-labelledby="token-information-title">
-          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[.7fr_1.3fr] lg:gap-16 lg:px-12 lg:py-20">
-            <div className="flex flex-col items-start gap-5">
-              <span className="inline-flex size-11 items-center justify-center rounded-full border border-evermont-gold/50 bg-evermont-light text-evermont-blue" aria-hidden="true"><ShieldCheck className="size-5" /></span>
-              <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Project-provided token</p><h2 id="token-information-title" className="mt-3 font-serif text-3xl leading-tight text-evermont-dark sm:text-4xl">Contract information</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">On-chain values are read from Base Mainnet. They do not represent a bank balance, market valuation, or recommendation.</p><p className="mt-3 text-sm leading-7 text-evermont-muted">Everything below comes from public sources. Viewing this page never requests a wallet signature or submits a transaction.</p></div>
+        <section id="wallets" className="scroll-mt-24 bg-evermont-white" aria-labelledby="wallet-section-title">
+          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:px-12 lg:py-20">
+            <div className="max-w-3xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Wallet references</p>
+              <h2 id="wallet-section-title" className="mt-3 font-serif text-4xl leading-tight text-evermont-dark sm:text-5xl">Public references. Personal control.</h2>
+              <p className="mt-4 text-sm leading-7 text-evermont-muted">Review the configured EVERMONT public project wallet, or optionally connect a wallet to read its public $EVERMONT balance. Neither panel can move assets, request approvals or access private keys.</p>
             </div>
-            <div className="overflow-hidden rounded-3xl border border-evermont-border bg-evermont-white shadow-sm">
-              <div className="flex items-center justify-between gap-4 border-b border-evermont-border px-4 py-4 sm:px-6">
-                <p className="font-serif text-lg text-evermont-dark">Token details</p>
-                <span className="rounded-full bg-evermont-light px-3 py-1 text-xs font-semibold text-evermont-blue">{chainVerified ? 'Verified reads' : isLoading ? 'Reading…' : 'Read status unavailable'}</span>
+            <div className="mt-9 grid gap-5 lg:grid-cols-2">
+              <PublicProjectWallet />
+              <Suspense fallback={<p role="status" className="rounded-3xl border border-evermont-border bg-evermont-white p-6 text-sm text-evermont-muted">Preparing the read-only wallet panel…</p>}><DigitalAssetWallet /></Suspense>
+            </div>
+          </div>
+        </section>
+
+        <section id="risk-notice" className="scroll-mt-24 bg-evermont-dark text-evermont-white" aria-labelledby="digital-asset-risk-title">
+          <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-12 lg:py-16">
+            <div className="grid gap-8 rounded-[2rem] border border-evermont-gold/30 bg-evermont-white/[.04] p-7 sm:p-10 lg:grid-cols-[.34fr_1fr] lg:gap-12 lg:p-12">
+              <div>
+                <span className="inline-flex size-12 items-center justify-center rounded-full border border-evermont-gold/50 text-evermont-gold" aria-hidden="true"><ShieldCheck className="size-5" /></span>
+                <p className="mt-5 text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold">Risk &amp; transparency</p>
+                <h2 id="digital-asset-risk-title" className="mt-3 font-serif text-2xl leading-tight sm:text-3xl">Digital asset risk notice</h2>
               </div>
-              <dl>
-              <DetailRow label="Network" value={<span>Base Mainnet · chain ID 8453{chainVerified ? ' · verified for this read' : ' · verification unavailable'}</span>} />
-              <DetailRow label="Public token identity" value="EVERMONT" />
-              <DetailRow label="On-chain name" value={snapshot?.tokenName ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
-              <DetailRow label="On-chain symbol" value={snapshot?.symbol ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
-              <DetailRow label="Decimals" value={snapshot?.decimals ?? (isLoading ? 'Reading contract…' : 'Unavailable')} />
-              <DetailRow label="Total supply" value={snapshot?.totalSupply ? `${snapshot.totalSupply} EVERMONT` : (isLoading ? 'Reading contract…' : 'Unavailable')} />
-              <DetailRow label="Base Name Service" value="evermont.base.eth · project-provided name; resolution is not independently verified." />
-              <DetailRow label="Public project wallet (separate from token contract)" value={<a href={EVERMONT_PUBLIC_WALLET_EXPLORER} target="_blank" rel="noopener noreferrer" className="break-all font-mono text-evermont-blue underline underline-offset-4">{EVERMONT_PUBLIC_WALLET}</a>} />
-              <DetailRow label="Contract address" value={<div className="flex flex-col items-start gap-2"><span className="font-mono">{CONTRACT}</span><div className="flex flex-wrap gap-4"><button type="button" onClick={copyContract} className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4"><Copy className="size-4" aria-hidden="true" />Copy address</button><a href={CONTRACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-evermont-blue underline underline-offset-4">View on BaseScan<ExternalLink className="size-4" aria-hidden="true" /></a></div><span role="status" aria-live="polite" className="text-xs">{copyStatus}</span></div>} />
-              <DetailRow label="Contract read status" value={<span aria-live="polite">{readStatus}</span>} />
-              <DetailRow label="Last checked" value={formatCheckedAt(snapshot?.checkedAt)} />
-            </dl>
-          </div>
-        </div>
-      </section>
-
-      <section id="public-project-wallet" className="scroll-mt-24 bg-evermont-white" aria-labelledby="public-project-wallet-section-title">
-        <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:px-12 lg:py-16">
-          <h2 id="public-project-wallet-section-title" className="sr-only">EVERMONT public project wallet reference</h2>
-          <PublicProjectWallet />
-        </div>
-      </section>
-
-      <section className="border-y border-evermont-border bg-evermont-light" aria-labelledby="wallet-section-title">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[.75fr_1.25fr] lg:gap-14 lg:px-12 lg:py-20">
-          <div>
-            <span className="inline-flex size-11 items-center justify-center rounded-full bg-evermont-dark text-evermont-gold" aria-hidden="true"><WalletCards className="size-5" /></span>
-            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Personal wallet connection</p>
-            <h2 id="wallet-section-title" className="mt-3 font-serif text-3xl leading-tight text-evermont-dark sm:text-4xl">Your wallet stays yours.</h2>
-            <p className="mt-4 text-sm leading-7 text-evermont-muted">This optional read-only connection displays the selected visitor&apos;s personal wallet address and token balance. It is separate from the EVERMONT Public Wallet shown above. EVERMONT does not receive wallet custody or private keys.</p>
-            <ul className="mt-5 grid gap-2 text-sm leading-6 text-evermont-dark">
-              <li className="flex items-start gap-3"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-evermont-gold" aria-hidden="true" />Reads your public balance only.</li>
-              <li className="flex items-start gap-3"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-evermont-gold" aria-hidden="true" />Never requests a transaction or approval.</li>
-              <li className="flex items-start gap-3"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-evermont-gold" aria-hidden="true" />Disconnect at any time on this page.</li>
-            </ul>
-          </div>
-          <Suspense fallback={<p role="status" className="rounded-3xl border border-evermont-border bg-evermont-white p-6 text-sm text-evermont-muted">Preparing the read-only wallet panel…</p>}><DigitalAssetWallet /></Suspense>
-        </div>
-      </section>
-
-      <Suspense fallback={<div role="status" aria-live="polite" className="bg-evermont-light px-5 py-16 text-center text-sm text-evermont-muted">Loading attributed market information…</div>}><DigitalAssetMarket verifiedSupply={chainVerified ? snapshot?.totalSupply ?? null : null} /></Suspense>
-
-      <section className="bg-evermont-white" aria-labelledby="transaction-reference-title">
-        <div className="mx-auto grid max-w-7xl gap-4 px-5 py-16 sm:px-8 lg:grid-cols-2 lg:px-12 lg:py-20">
-          <article className="flex flex-col rounded-3xl border border-evermont-border bg-evermont-white p-6 shadow-sm sm:p-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Explorer reference</p>
-            <h2 id="transaction-reference-title" className="mt-3 font-serif text-2xl text-evermont-dark sm:text-3xl">Project-provided deployment transaction</h2>
-            <p className="mt-4 break-all rounded-xl bg-evermont-light p-3 font-mono text-sm leading-6 text-evermont-muted">{DEPLOYMENT_TX}</p>
-            <a href={DEPLOYMENT_URL} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-evermont-blue underline decoration-evermont-gold underline-offset-4">Open transaction on BaseScan<ExternalLink className="size-4" aria-hidden="true" /></a>
-            <p className="mt-4 text-sm leading-7 text-evermont-muted">{transactionStatus(snapshot)} BaseScan reports an internal CREATE2 contract creation for this transaction. The standard receipt’s direct contractAddress field may be empty when a contract is created within an account-abstraction operation.</p>
-          </article>
-          <article className="rounded-3xl border border-evermont-border bg-evermont-light p-6 shadow-sm sm:p-8" aria-labelledby="audit-status-title">
-            <div className="flex items-start gap-4"><span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-evermont-white text-evermont-blue" aria-hidden="true"><AlertTriangle className="size-5" /></span><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-evermont-blue">Contract transparency</p><h2 id="audit-status-title" className="mt-3 font-serif text-2xl text-evermont-dark sm:text-3xl">An independent security audit has not been verified.</h2><p className="mt-4 text-sm leading-7 text-evermont-muted">BaseScan identifies a TaxLaunchToken implementation and reports no contract security audit submitted. No independent ABI or smart-contract security review is claimed here.</p></div></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="risk-notice" className="scroll-mt-24 bg-evermont-dark text-evermont-white" aria-labelledby="digital-asset-risk-title">
-        <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 lg:px-12 lg:py-16">
-          <div className="grid gap-8 rounded-[2rem] border border-evermont-gold/30 bg-evermont-white/[.04] p-7 sm:p-10 lg:grid-cols-[.34fr_1fr] lg:gap-12 lg:p-12">
-            <div>
-              <span className="inline-flex size-12 items-center justify-center rounded-full border border-evermont-gold/50 text-evermont-gold" aria-hidden="true"><ShieldCheck className="size-5" /></span>
-              <p className="mt-5 text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold">Risk &amp; transparency</p>
-              <h2 id="digital-asset-risk-title" className="mt-3 font-serif text-2xl leading-tight sm:text-3xl">Digital asset risk notice</h2>
-            </div>
-            <div>
-              <p className="text-sm leading-7 text-evermont-white/80">Digital assets can be volatile and may lose value. On-chain networks can experience outages, congestion or irreversible transaction errors. Pool liquidity may be limited, and smart-contract defects or exploits may result in losses. Wallet security and recovery phrases remain the user’s responsibility. EVERMONT token information is not financial, investment, legal or tax advice and does not guarantee a return or token value.</p>
-              <p className="mt-4 text-sm leading-7 text-evermont-white/80">Digital assets are not insured bank deposits. EVERMONT does not represent custody of connected wallets, a token listing, trading support or endorsement by Coinbase.</p>
-              <p className="mt-4 border-t border-evermont-white/15 pt-4 text-xs leading-5 text-evermont-white/65">On-chain source: Base public RPC. Market source: CoinGecko GeckoTerminal, with DexScreener as a secondary source if available. Explorer: BaseScan.</p>
+              <div>
+                <p className="text-sm leading-7 text-evermont-white/80">Digital assets can be volatile and may lose value. On-chain networks can experience outages, congestion or irreversible transaction errors. Pool liquidity may be limited, and smart-contract defects or exploits may result in losses. Wallet security and recovery phrases remain the user’s responsibility. EVERMONT token information is not financial, investment, legal or tax advice and does not guarantee a return or token value.</p>
+                <p className="mt-4 text-sm leading-7 text-evermont-white/80">Digital assets are not insured bank deposits. EVERMONT does not represent custody of connected wallets, a token listing, trading support or endorsement by Coinbase.</p>
+                <p className="mt-4 border-t border-evermont-white/15 pt-4 text-xs leading-5 text-evermont-white/65">On-chain source: Base public RPC. Market source: CoinGecko GeckoTerminal, with DexScreener as a secondary source when available. Explorer: BaseScan.</p>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
       </main>
     </PublicChrome>
   )

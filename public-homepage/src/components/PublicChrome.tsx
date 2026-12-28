@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowDownToLine, Menu, X } from 'lucide-react'
 import { PWAInstallExperience, requestEvermontInstall } from '@/components/PWAInstallExperience'
-import { SeasonalBanner, SeasonalGreeting } from '@/components/SeasonalGreeting'
+import { CampaignStrip, WelcomeCampaignDialog } from '@/components/WelcomeCampaign'
 import { legalNav, LOGO_PATH, publicNav, quickLinks, serviceLinks, SITE_NAME, SOCIAL_X_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL, LOGIN_URL } from '@/content/publicPages'
 
 const loginClass = 'inline-flex min-h-11 items-center justify-center rounded-full border border-evermont-blue px-4 py-2.5 text-sm font-semibold text-evermont-blue transition hover:bg-evermont-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-evermont-gold'
@@ -55,7 +55,7 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
   return (
     <div className="min-h-screen bg-evermont-white text-evermont-dark">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-evermont-white focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-evermont-blue">Skip to content</a>
-      <SeasonalBanner />
+      <CampaignStrip />
       <header className="sticky top-0 z-50 border-b border-evermont-border bg-evermont-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-2 py-2.5 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3" aria-label={`${SITE_NAME} home`}>
@@ -108,7 +108,7 @@ export const PublicChrome: React.FC<React.PropsWithChildren> = ({ children }) =>
         <div className="border-t border-evermont-border"><p className="mx-auto max-w-7xl px-5 py-6 text-xs leading-5 text-evermont-muted sm:px-8 lg:px-12">© {new Date().getFullYear()} EVERMONT Credit Union. Public information only; service availability, eligibility and terms require direct confirmation. This site does not provide account-specific support or financial advice.</p></div>
       </footer>
       <PWAInstallExperience />
-      <SeasonalGreeting />
+      <WelcomeCampaignDialog />
     </div>
   )
 }

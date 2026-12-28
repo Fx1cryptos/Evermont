@@ -2,9 +2,10 @@ import React from 'react'
 import { ArrowRight, ArrowUpRight, BadgeCheck, Banknote, Building2, CreditCard, Globe2, Landmark, LockKeyhole, PiggyBank, ShieldCheck, UserRound, WalletCards } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { BrandAssetImage } from '@/components/BrandAssetImage'
+import { ResponsivePicture } from '@/components/ResponsivePicture'
 import { OpenAccountButton, SignInLink } from '@/components/PublicChrome'
 import { EVERMONT_PUBLIC_WALLET, EVERMONT_PUBLIC_WALLET_EXPLORER } from '@/constants/publicWallet'
-import { seasonalGreetingConfig } from '@/config/seasonalGreeting'
+import { isWelcomeCampaignLive } from '@/config/welcomeCampaign'
 
 const trustPoints = [
   { title: 'Private banking', description: 'A considered approach to personal financial services.', icon: Landmark },
@@ -29,7 +30,7 @@ const gettingStarted = [
 
 export const HomeHero: React.FC = () => (
   <section className="relative isolate overflow-hidden bg-evermont-dark text-evermont-white" aria-labelledby="home-title">
-    {seasonalGreetingConfig.enabled && <div className="seasonal-snowfall" aria-hidden="true" />}
+    {isWelcomeCampaignLive() && <div className="seasonal-snowfall" aria-hidden="true" />}
     <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[.88fr_1.12fr] lg:gap-14 lg:px-12 lg:py-20">
       <div className="relative z-10">
         <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold"><span className="h-px w-9 bg-evermont-gold" />Private wealth. Personal service.</p>
@@ -42,7 +43,7 @@ export const HomeHero: React.FC = () => (
         <p className="mt-5 text-sm text-evermont-white/75">Already a member? <SignInLink className="font-semibold text-evermont-lime underline decoration-evermont-lime underline-offset-4 hover:text-evermont-white" /></p>
       </div>
       <div className="relative min-h-[19rem] overflow-hidden rounded-[1.5rem] border border-evermont-white/15 sm:min-h-[26rem] lg:min-h-[34rem]">
-        <img src="/images/evermont-advisory-hero.png" alt="Illustrative editorial photograph of a client and financial advisor having a private conversation in a contemporary office lounge; not an EVERMONT branch." width="1280" height="853" loading="eager" decoding="async" className="absolute inset-0 size-full object-cover object-[62%_center]" />
+        <ResponsivePicture base="/images/brand/evermont-advisory-hero" widths={[640, 960, 1264]} width={1264} height={848} alt="Illustrative editorial photograph of a client and financial advisor having a private conversation in a contemporary office lounge; not an EVERMONT branch." sizes="(min-width: 1024px) 620px, 100vw" loading="eager" className="absolute inset-0 size-full object-cover object-[62%_center]" />
         <div className="absolute inset-0 bg-gradient-to-r from-evermont-dark/55 via-evermont-dark/10 to-transparent" aria-hidden="true" />
       </div>
     </div>
@@ -93,7 +94,7 @@ export const HomeCryptoStockFeature: React.FC = () => (
   <section className="bg-evermont-dark text-evermont-white" aria-labelledby="crypto-stock-feature-title">
     <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[1fr_.65fr] lg:gap-16 lg:px-12 lg:py-24">
       <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-gold">Digital assets · Base</p><h2 id="crypto-stock-feature-title" className="mt-4 font-serif text-4xl leading-tight text-balance sm:text-5xl">A digital asset ecosystem, with the details in view.</h2><p className="mt-5 max-w-xl text-base leading-7 text-evermont-white/80">Explore EVERMONT&apos;s digital asset project information, network reference and verified on-chain details where available.</p><p className="mt-4 max-w-xl text-sm leading-6 text-evermont-white/65">Digital assets can be volatile and may lose value. They are not bank deposits and do not represent a promise of returns.</p><p className="mt-4 text-xs leading-5 text-evermont-white/75">Official public project wallet · Base<br /><a href={EVERMONT_PUBLIC_WALLET_EXPLORER} target="_blank" rel="noopener noreferrer" className="break-all font-mono underline decoration-evermont-gold underline-offset-4">{EVERMONT_PUBLIC_WALLET}</a></p><Link to="/digital-assets" className="mt-7 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-evermont-gold px-6 py-3 text-sm font-semibold text-evermont-gold transition hover:bg-evermont-gold hover:text-evermont-dark">Explore Digital Assets<ArrowRight className="size-4" aria-hidden="true" /></Link></div>
-      <div className="mx-auto w-full max-w-xs rounded-3xl border border-evermont-white/20 bg-evermont-white p-4"><BrandAssetImage asset="cryptoStockLogo" alt="EVERMONT digital asset project medallion in blue, white and gold." className="w-full rounded-2xl" imageClassName="size-full object-contain" /><p className="px-2 pt-3 text-xs leading-5 text-evermont-muted">Project identity artwork. This does not indicate asset value, ownership or investment performance.</p></div>
+      <div className="mx-auto w-full max-w-sm rounded-[2rem] border border-evermont-gold/30 bg-evermont-white p-3 shadow-2xl"><BrandAssetImage asset="cryptoStockLogo" alt="$EVERMONT token artwork: a blue, white and gold medallion on a royal blue field." className="w-full rounded-[1.6rem]" imageClassName="size-full object-contain" /></div>
     </div>
   </section>
 )
@@ -101,7 +102,7 @@ export const HomeCryptoStockFeature: React.FC = () => (
 export const HomeWealthFeature: React.FC = () => (
   <section className="bg-evermont-white" aria-labelledby="home-wealth-title">
     <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[.85fr_1.15fr] lg:gap-16 lg:px-12 lg:py-24">
-      <div className="relative min-h-[22rem] overflow-hidden rounded-3xl sm:min-h-[30rem]"><img src="/images/evermont-wealth-editorial.png" alt="Illustrative editorial image of a contemporary city office lounge overlooking a modern skyline; not an EVERMONT branch or service location." width="1024" height="1280" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" /></div>
+      <div className="relative min-h-[22rem] overflow-hidden rounded-3xl bg-evermont-light sm:min-h-[30rem]"><ResponsivePicture base="/images/brand/evermont-wealth-editorial" widths={[480, 800, 928]} width={928} height={1152} alt="Illustrative editorial image of a contemporary city office lounge overlooking a modern skyline; not an EVERMONT branch or service location." sizes="(min-width: 1024px) 520px, 100vw" loading="lazy" className="absolute inset-0 size-full object-cover" /></div>
       <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-evermont-blue">Wealth management</p><h2 id="home-wealth-title" className="mt-4 font-serif text-4xl leading-tight text-evermont-dark text-balance sm:text-5xl">Private Wealth. Personal Service.</h2><p className="mt-5 text-base leading-7 text-evermont-muted sm:text-lg sm:leading-8">Financial relationships deserve a more thoughtful approach. EVERMONT brings together personal service, financial insight and modern digital experiences.</p><ul className="mt-6 grid gap-3 text-sm leading-6 text-evermont-dark sm:grid-cols-2"><li className="flex items-center gap-3"><span className="size-1.5 rounded-full bg-evermont-gold" />Wealth management</li><li className="flex items-center gap-3"><span className="size-1.5 rounded-full bg-evermont-gold" />Financial planning</li><li className="flex items-center gap-3"><span className="size-1.5 rounded-full bg-evermont-gold" />Relationship-focused service</li><li className="flex items-center gap-3"><span className="size-1.5 rounded-full bg-evermont-gold" />Family wealth enquiries</li></ul><Link to="/private-wealth" className="mt-8 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-evermont-dark px-6 py-3 text-sm font-semibold text-evermont-white transition hover:bg-evermont-blue">Discover Wealth Management<ArrowRight className="size-4" aria-hidden="true" /></Link></div>
     </div>
   </section>

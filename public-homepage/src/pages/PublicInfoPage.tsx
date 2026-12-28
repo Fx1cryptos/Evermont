@@ -2,6 +2,7 @@ import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PublicDocument } from '@/components/PageBanner'
 import { MembershipEnquiryForm } from '@/components/MembershipEnquiryForm'
+import { NewMemberWelcomePanel } from '@/components/WelcomeCampaign'
 import { REGISTER_URL, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL } from '@/content/publicPages'
 import LegalDocumentPage from '@/pages/LegalDocumentPage'
 
@@ -65,6 +66,7 @@ export const PublicInfoPage: React.FC = () => {
   const docPath = pages[path] ? path : '/disclosures'
   return (
     <PublicDocument path={docPath} eyebrow={content.eyebrow} title={content.title} lede={content.lede} imageAlt={content.alt} actions={content.action ? [content.action] : undefined}>
+      {path === '/open-account' && <NewMemberWelcomePanel />}
       <section className="bg-white">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:px-12">
           {content.sections.map(([heading, body]) => <article key={heading} className="max-w-3xl border-t border-slate-200 pt-7 first:border-0 first:pt-0"><h2 className="font-serif text-2xl text-[#111B32] sm:text-3xl">{heading}</h2><p className="mt-3 leading-7 text-slate-600">{body}</p></article>)}

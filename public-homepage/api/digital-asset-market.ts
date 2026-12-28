@@ -42,7 +42,12 @@ type GeckoResponse = {
   }
 }
 
-type GeckoPoolResponse = { data?: { attributes?: Record<string, unknown> } }
+type GeckoPoolResponse = {
+  data?: {
+    attributes?: Record<string, unknown>
+    relationships?: { base_token?: { data?: { id?: string } } }
+  }
+}
 type GeckoOhlcvResponse = { data?: { attributes?: { ohlcv_list?: unknown[][] } } }
 type DexPair = {
   chainId?: string
@@ -97,19 +102,30 @@ const emptySnapshot = (note: string): MarketSnapshot => ({
 async function readGeckoTerminal(range: Range): Promise<MarketSnapshot | null> {
   const tokenPayload = await fetchJson<GeckoResponse>(`${GECKOTERMINAL_API}/networks/base/tokens/${TOKEN_ADDRESS}`)
   const tokenAttributes = tokenPayload.data?.attributes ?? {}
-  const poolId = tokenPayload.data?.relationships?.top_pools?.data?.[0]?.id
-  const poolAddress = poolId?.match(/0x[a-f0-9]{40}/i)?.[0] ?? null
+  const candidatePoolIds = tokenPayload.data?.relationships?.top_pools?.data ?? []
+  let poolAddress: string | null = null
   let poolAttributes: Record<string, unknown> = {}
   let chart: PricePoint[] = []
 
-  if (poolAddress) {
+  // Only use a pool whose base token is the exact contract. This prevents charting
+  // a quote-side or similarly named token returned by an unrelated pool.
+  for (const candidate of candidatePoolIds) {
+    const candidateAddress = candidate.id?.match(/0x[a-f0-9]{40}/i)?.[0]
+    if (!candidateAddress) continue
     try {
-      const poolPayload = await fetchJson<GeckoPoolResponse>(`${GECKOTERMINAL_API}/networks/base/pools/${poolAddress}`)
+      const poolPayload = await fetchJson<GeckoPoolResponse>(`${GECKOTERMINAL_API}/networks/base/pools/${candidateAddress}`)
+      const baseTokenId = poolPayload.data?.relationships?.base_token?.data?.id
+      const baseTokenAddress = baseTokenId?.match(/0x[a-f0-9]{40}/i)?.[0]
+      if (baseTokenAddress?.toLowerCase() !== TOKEN_ADDRESS) continue
+      poolAddress = candidateAddress
       poolAttributes = poolPayload.data?.attributes ?? {}
+      break
     } catch {
-      poolAttributes = {}
+      continue
     }
+  }
 
+  if (poolAddress) {
     try {
       const { timeframe, aggregate, limit } = ranges[range]
       const query = new URLSearchParams({ aggregate: String(aggregate), limit: String(limit), currency: 'usd', token: 'base' })

@@ -1,28 +1,34 @@
 import React, { useState } from 'react'
-import { brandAssetDetails, brandAssetCids, getBrandAssetSources, type BrandAssetKey } from '@/constants/brandAssets'
+import {
+  brandAssetCids,
+  brandAssetDetails,
+  getBrandAssetFile,
+  getBrandAssetSrcSet,
+  type BrandAssetKey,
+} from '@/constants/brandAssets'
 
 type BrandAssetImageProps = {
   asset: BrandAssetKey
   alt: string
-  className: string
+  className?: string
   imageClassName?: string
   loading?: 'eager' | 'lazy'
   objectFit?: 'contain' | 'cover'
+  sizes?: string
 }
 
 export const BrandAssetImage: React.FC<BrandAssetImageProps> = ({
   asset,
   alt,
-  className,
+  className = '',
   imageClassName = 'size-full object-contain',
   loading = 'lazy',
   objectFit = 'contain',
+  sizes,
 }) => {
-  const sources = getBrandAssetSources(asset)
-  const [sourceIndex, setSourceIndex] = useState(0)
-  const [loaded, setLoaded] = useState(false)
-  const hasFailed = sourceIndex >= sources.length
   const details = brandAssetDetails[asset]
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   return (
     <div
@@ -32,33 +38,34 @@ export const BrandAssetImage: React.FC<BrandAssetImageProps> = ({
       data-brand-asset-cid={brandAssetCids[asset]}
       data-asset-loaded={loaded}
     >
-      {!loaded && !hasFailed && (
+      {!loaded && !failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-evermont-dark px-4 text-center text-evermont-white" aria-hidden="true">
           <span className="font-serif text-lg font-semibold tracking-[0.18em]">EVERMONT</span>
-          <span className="text-xs text-evermont-white/75">Loading official brand artwork</span>
+          <span className="text-xs text-evermont-white/70">Loading artwork</span>
         </div>
       )}
-      {hasFailed ? (
-        <div role="img" aria-label={`${alt} Image temporarily unavailable.`} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-evermont-dark px-4 text-center text-evermont-white">
+      {failed ? (
+        <div role="img" aria-label={`${alt}. Image temporarily unavailable.`} className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-evermont-dark px-4 text-center text-evermont-white">
           <span className="font-serif text-lg font-semibold tracking-[0.18em]">EVERMONT</span>
-          <span className="text-xs text-evermont-white/75">Brand image temporarily unavailable</span>
+          <span className="text-xs text-evermont-white/70">Image temporarily unavailable</span>
         </div>
       ) : (
-        <img
-          src={sources[sourceIndex]}
-          alt={alt}
-          width={details.width}
-          height={details.height}
-          loading={loading}
-          decoding="async"
-          className={`${imageClassName} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-          style={{ objectFit }}
-          onLoad={() => setLoaded(true)}
-          onError={() => {
-            setLoaded(false)
-            setSourceIndex((index) => index + 1)
-          }}
-        />
+        <picture>
+          <source type="image/avif" srcSet={getBrandAssetSrcSet(asset, 'avif')} sizes={sizes ?? details.sizes} />
+          <source type="image/webp" srcSet={getBrandAssetSrcSet(asset, 'webp')} sizes={sizes ?? details.sizes} />
+          <img
+            src={getBrandAssetFile(asset, details.widths[details.widths.length - 1], 'webp')}
+            alt={alt}
+            width={details.width}
+            height={details.height}
+            loading={loading}
+            decoding="async"
+            className={`${imageClassName} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+            style={{ objectFit }}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        </picture>
       )}
     </div>
   )

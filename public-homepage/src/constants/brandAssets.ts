@@ -9,34 +9,73 @@ export const brandAssetCids = {
 
 export type BrandAssetKey = keyof typeof brandAssetCids
 
-type BrandAssetDetails = { width: number; height: number; label: string }
+type BrandAssetDetails = {
+  width: number
+  height: number
+  base: string
+  widths: readonly number[]
+  sizes: string
+  label: string
+}
 
 export const brandAssetDetails: Record<BrandAssetKey, BrandAssetDetails> = {
-  aboutStorefront: { width: 1097, height: 746, label: 'About EVERMONT' },
-  cryptoStockLogo: { width: 1024, height: 1024, label: 'EVERMONT Crypto Stock' },
-  checking: { width: 1095, height: 732, label: 'Checking' },
-  cryptoLoans: { width: 1376, height: 768, label: 'Crypto Loans' },
-  homepageBannerOne: { width: 1107, height: 741, label: 'EVERMONT homepage campaign one' },
-  homepageBannerTwo: { width: 1104, height: 660, label: 'EVERMONT homepage campaign two' },
+  aboutStorefront: {
+    width: 1097,
+    height: 746,
+    base: '/images/brand/evermont-storefront',
+    widths: [480, 800, 1097],
+    sizes: '(min-width: 1024px) 620px, 100vw',
+    label: 'EVERMONT Credit Union storefront',
+  },
+  cryptoStockLogo: {
+    width: 1024,
+    height: 1024,
+    base: '/images/brand/evermont-token',
+    widths: [256, 512, 768],
+    sizes: '(min-width: 1024px) 420px, (min-width: 640px) 360px, 80vw',
+    label: '$EVERMONT token artwork',
+  },
+  checking: {
+    width: 1095,
+    height: 732,
+    base: '/images/brand/evermont-checking',
+    widths: [640, 960, 1095],
+    sizes: '(min-width: 1024px) 620px, 100vw',
+    label: 'EVERMONT Checking',
+  },
+  cryptoLoans: {
+    width: 1376,
+    height: 768,
+    base: '/images/brand/evermont-digital-loans',
+    widths: [640, 960, 1376],
+    sizes: '(min-width: 1024px) 620px, 100vw',
+    label: 'EVERMONT Digital Lending',
+  },
+  homepageBannerOne: {
+    width: 1107,
+    height: 741,
+    base: '/images/brand/evermont-private-wealth-poster',
+    widths: [640, 960, 1107],
+    sizes: '(min-width: 1024px) 620px, 100vw',
+    label: 'EVERMONT Private Wealth',
+  },
+  homepageBannerTwo: {
+    width: 1104,
+    height: 660,
+    base: '/images/brand/evermont-private-wealth-banner',
+    widths: [640, 960, 1104],
+    sizes: '(min-width: 1024px) 620px, 100vw',
+    label: 'EVERMONT Private Wealth. Personal Service.',
+  },
 }
 
-const configuredGateway = import.meta.env.VITE_IPFS_GATEWAY?.trim()
+export const getBrandAssetFile = (asset: BrandAssetKey, width: number, format: 'avif' | 'webp' | 'jpg') =>
+  `${brandAssetDetails[asset].base}-${width}.${format}`
 
-const normalizeGateway = (gateway: string) => {
-  const normalized = gateway.replace(/\/+$/, '')
-  return normalized.endsWith('/ipfs') ? normalized : `${normalized}/ipfs`
+export const getBrandAssetSrcSet = (asset: BrandAssetKey, format: 'avif' | 'webp') =>
+  brandAssetDetails[asset].widths.map((width) => `${getBrandAssetFile(asset, width, format)} ${width}w`).join(', ')
+
+export const getBrandAssetUrl = (asset: BrandAssetKey) => {
+  const { base, widths } = brandAssetDetails[asset]
+  return `${base}-${widths[widths.length - 1]}.jpg`
 }
-
-const ipfsGateways = [
-  ...(configuredGateway ? [normalizeGateway(configuredGateway)] : []),
-  'https://gateway.pinata.cloud/ipfs',
-  'https://ipfs.io/ipfs',
-  'https://dweb.link/ipfs',
-]
-
-export const getBrandAssetSources = (asset: BrandAssetKey) => {
-  const cid = brandAssetCids[asset]
-  return [...new Set(ipfsGateways)].map((gateway) => `${gateway}/${cid}`)
-}
-
-export const getBrandAssetUrl = (asset: BrandAssetKey) => getBrandAssetSources(asset)[0]

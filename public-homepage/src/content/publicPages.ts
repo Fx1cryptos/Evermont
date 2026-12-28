@@ -62,7 +62,7 @@ const page = (path: string, title: string, description: string, assetKey: BrandA
 
 export const publicPages: PageSeo[] = [
   page('/', 'EVERMONT Credit Union | Private Wealth. Personal Service.', 'Discover a more personal approach to banking, wealth management and modern financial services with EVERMONT Credit Union.', 'aboutStorefront', true),
-  page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Learn about EVERMONT’s principles of integrity, discretion, responsible communication and private-wealth positioning.', 'aboutStorefront', true),
+  page('/about', 'About EVERMONT | EVERMONT Credit Union', 'Discover EVERMONT Credit Union: our purpose, principles and commitment to clear, responsible financial information and member service.', 'aboutStorefront', true),
   page('/personal-banking', 'Personal Banking Information | EVERMONT Credit Union', 'Review informational banking categories and confirm current availability directly with EVERMONT.', 'checking'),
   page('/private-wealth', 'Private Wealth | EVERMONT Credit Union', 'Learn about EVERMONT’s private-wealth positioning, eligibility review and responsible service commitments.', 'aboutStorefront'),
   page('/services', 'Banking Services | EVERMONT Credit Union', 'Review checking, savings, transfers, payments and digital asset information with availability clearly labeled.', 'checking'),
@@ -80,7 +80,7 @@ export const publicPages: PageSeo[] = [
   page('/terms', 'Terms and Conditions | EVERMONT Credit Union', 'Draft terms for EVERMONT public pages and digital services. Subject to legal review.', 'aboutStorefront'),
   page('/accessibility', 'Accessibility | EVERMONT Credit Union', 'Accessibility information and a way to report barriers on the EVERMONT public website.', 'aboutStorefront'),
   page('/disclosures', 'Disclosures | EVERMONT Credit Union', 'Important information about product availability, financial claims and the scope of this public website.', 'aboutStorefront'),
-  page('/digital-assets', 'EVERMONT Crypto Stock | Digital Asset Information', 'Project-provided information about EVERMONT Crypto Stock on Base, with read-only contract data and risk disclosures.', 'cryptoStockLogo', true),
+  page('/digital-assets', '$EVERMONT Token | Digital Asset Information | EVERMONT Credit Union', 'Read-only $EVERMONT token information on Base Mainnet: contract verification, attributed market data, price history and risk disclosures.', 'cryptoStockLogo', true),
 ]
 
 export const prerenderPaths = publicPages.map((pageItem) => pageItem.path)
