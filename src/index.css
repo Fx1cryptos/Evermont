@@ -81,6 +81,24 @@ textarea:focus {
 
 @media (min-width:1024px){.private-shell > [data-sidebar-open="true"]{margin-left:264px}}
 
+.private-shell main { overflow-wrap: anywhere; }
+.private-shell main input { min-width: 0; max-width: 100%; }
+.private-shell main form label { min-width: 0; }
+.private-shell main :is(input, button, a) { scroll-margin-top: 5.5rem; }
+.private-shell .account-tile:focus-within {
+  border-color: #0504AA;
+  box-shadow: 0 0 0 3px #0504aa12;
+}
+@media (max-width: 399px) {
+  .private-shell header h1 { font-size: .875rem; }
+  .private-shell header > div { padding-inline: .625rem; gap: .5rem; }
+  .private-shell header > div > div:first-child { gap: .5rem; }
+  .private-shell main form { padding-inline: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .private-shell .account-tile { transition: box-shadow .18s, border-color .18s; }
+}
+
 /* Public marketing experience: midnight navy, champagne, ivory and quiet neutrals. */
 .public-site { background: #F7F5EF; color: #0B1930; }
 .public-site h1,.public-site h2,.public-site h3 { font-family: Georgia, 'Times New Roman', serif; }

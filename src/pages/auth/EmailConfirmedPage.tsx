@@ -28,7 +28,7 @@ const EmailConfirmation: React.FC = () => {
       setDetail(authLinkMessage(authLink))
       return
     }
-    const awaitingSession = authLink.hasCode || authLink.hasAccessToken || Boolean(authLink.type)
+    const awaitingSession = changing || authLink.hasCode || authLink.hasAccessToken || Boolean(authLink.type)
     if (!awaitingSession) {
       setStatus('idle')
       return

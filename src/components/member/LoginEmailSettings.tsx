@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { useAuth } from '@/contexts/AuthContext'
 import { captureAttempt, submissionGate } from '@/lib/authAttempt'
-import { requestEmailChange } from '@/lib/settingsEmail'
+import { EmailChangeError, requestEmailChange } from '@/lib/settingsEmail'
 import { privatePasswordAuth, supabase } from '@/lib/supabase'
 
 export function LoginEmailSettings() {
@@ -30,7 +30,7 @@ export function LoginEmailSettings() {
       setEmail('')
       void account.mutate()
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : 'Could not request a sign-in email change.')
+      setFailure(err instanceof EmailChangeError ? err.message : 'Could not request a sign-in email change.')
     } finally {
       setPassword('')
       try { await verifier?.dispose() } finally { gate.current.end();setBusy(false) }

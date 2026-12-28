@@ -20,11 +20,11 @@ export const notificationService = {
         .select('*')
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
-        .limit(limit)
+        .order('id', { ascending: false })
         .range(offset, offset + limit - 1)
 
-      if (error) {
-        throw error
+      if (error || data?.some(row=>row.user_id !== userId)) {
+        throw new Error('Notification read failed')
       }
 
       return (
@@ -65,6 +65,7 @@ export const notificationService = {
       const { error } = await supabase
         .from('notifications')
         .update({ read: true, read_at: new Date().toISOString() })
+        .eq('read',false)
         .eq('id', notificationId)
         .eq('user_id', userId)
 

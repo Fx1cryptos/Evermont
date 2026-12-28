@@ -128,6 +128,7 @@ test('password updates reject expired sessions, mismatched identities and unconf
  const change=(client,auth)=>changeSettingsPassword(client,auth,user.id,()=>true,'current','replacement')
  await assert.rejects(change({getUser:async()=>({data:{user:null},error:Error('expired')})},verifier),/Sign in again/)
  await assert.rejects(change(portal,{...verifier,signInWithPassword:async()=>({data:{user:{...user,id:'another'}}})}),/could not be verified/)
+ await assert.rejects(change(portal,{...verifier,signInWithPassword:async()=>({data:{user:{...user,email:'different@example.test'}}})}),/could not be verified/)
  for(const [code,message] of [['insufficient_aal',/multi-factor/],['session_expired',/Sign in again/],['unexpected',/could not be confirmed/]]) {
    await assert.rejects(change(portal,{...verifier,updateUser:async()=>({error:{code,message:'private provider detail'}})}),message)
  }

@@ -33,10 +33,10 @@ const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (v
   rows.length ? <ul className="divide-y divide-slate-100">{rows.map(row => {
     const credit = row.direction === 'credit'
     return (
-      <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+      <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,40%)] sm:items-center">
         <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownLeft className="size-4" aria-hidden="true" />}</span>
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
-        <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:text-right"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
       </li>
     )
   })}</ul> : (
@@ -99,7 +99,12 @@ export const MemberDashboardPage: React.FC = () => {
     let active = true
     setActivityError(false); setError(''); setLoading(true)
     void Promise.all([
-      profileService.getProfile(user.id).then(p=>{if(active) { setProfile(p); setProfileFailed(!p) }}),
+      profileService.getProfile(user.id).catch(() => null).then(result => {
+        if (!active) return
+        const owned = result?.id === user.id ? result : null
+        setProfile(owned)
+        setProfileFailed(!owned)
+      }),
       accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
       transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
     ]).finally(()=>{if(active) setLoading(false)})
@@ -128,14 +133,14 @@ export const MemberDashboardPage: React.FC = () => {
       {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
-      <section className="private-hero p-6 sm:p-9">
+      <section className="private-hero p-5 sm:p-9">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
         <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Private wealth overview</h2>
         <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
-        {error ? <p className="mt-3 text-sm text-blue-100">Balance is hidden because account records did not load. PENDING VERIFICATION.</p> : balances.length ? balances.map(({currency,balance}) => <p key={currency} className="mt-3 break-words text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(balance, currency)} <small className="text-sm font-medium">{currency}</small></p>) : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
+        {error ? <p className="mt-3 text-sm text-blue-100">Balances unavailable. Retry accounts above.</p> : balances.length ? balances.map(({currency,balance}) => <p key={currency} className="mt-3 break-words text-3xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(balance, currency)} <small className="text-sm font-medium">{currency}</small></p>) : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
         <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">
           <Link to="/alerts" className="inline-flex items-center gap-2 underline-offset-4 hover:underline"><Bell size={15} /> Notifications</Link>
@@ -154,6 +159,22 @@ export const MemberDashboardPage: React.FC = () => {
         </Link>)}
       </nav>
 
+      <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
+        <h2 id="account-summary-title" className="private-heading">Accounts</h2>
+        {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
+          <li key={account.id} className="account-tile min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-sm font-semibold capitalize text-[#0504AA]"><Landmark aria-hidden="true" className="mr-2 inline size-4"/>{account.accountType}</p>
+            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
+            <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
+            <Link to={ROUTES.TRANSACTIONS + '?account=' + encodeURIComponent(account.id)}
+              className="mt-3 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#0504AA] hover:underline">
+              View activity <span className="sr-only">{account.accountType} {maskAccount(account.accountNumber)}</span>
+              <ArrowUpRight aria-hidden="true" size={16}/>
+            </Link>
+          </li>
+        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
+      </section>
+
       <nav aria-labelledby="services-title">
         <h2 id="services-title" className="private-heading">Banking services</h2>
         <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
@@ -170,11 +191,12 @@ export const MemberDashboardPage: React.FC = () => {
       </nav>
 
         <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">Activity was not loaded. Transaction details: PENDING VERIFICATION. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">We couldn’t load your activity. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
         </Panel>
 
-      {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable. Recorded account balances remain available when account records load.</p>}
-      {pendingFunding.data && <section className="private-surface space-y-3 p-5">
+      {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable.  <button type="button" className="underline" onClick={()=>void pendingFunding.mutate()}>Retry funding</button></p>}
+      {pendingFunding.isLoading && <p role="status">Checking pending funding…</p>}
+      {!pendingFunding.error && pendingFunding.data && <section className="private-surface space-y-3 p-5">
         <div><p className="private-overline">Balance breakdown</p><h2 className="private-heading">Available and pending funds</h2><p className="text-sm text-slate-600">Pending amounts are informational only and are not available to withdraw, transfer, or use toward activation fees.</p></div>
         {!pendingAccountTotals.length && <p className="text-sm text-slate-600">No funding breakdown was returned for your accounts.</p>}
         {pendingAccountTotals.map(([currency, totals])=><div key={currency} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-3">
@@ -195,24 +217,13 @@ export const MemberDashboardPage: React.FC = () => {
         <Link to="/support?chat=ai">Ask EVERMONT AI</Link>
       </nav>
 
+      <div className="grid gap-5 lg:grid-cols-2">
       <section className="rounded-2xl border-l-4 border-[#C9A227] bg-white px-6 py-5"><p className="private-overline">Member relations</p><h2 className="mt-1 font-serif text-2xl">Your membership at EVERMONT</h2><Link to="/membership" className="mt-2 inline-block text-sm font-semibold text-[#0504AA] underline">Membership information and inquiries</Link></section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-      <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6 lg:order-2">
+      <section aria-live="polite" className="private-surface flex flex-col items-start justify-between gap-4 p-6">
         <div><p className="private-overline">Membership</p><h2 className="mt-1 font-semibold">{membership?.label || (verificationError ? 'Unable to verify activation' : 'Checking activation…')}</h2><p className="text-sm text-slate-600">{membership?.detail || verificationError}</p></div>
         {verificationError ? <button className="font-semibold text-[#0504AA]" onClick={() => retry(n => n + 1)}>Retry verification</button> : <Link className="font-semibold text-[#0504AA]" to={ROUTES.ACTIVATION}>Activation details →</Link>}
       </section>
-      <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
-        <h2 id="account-summary-title" className="private-heading">Accounts</h2>
-        {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
-          <li key={account.id} className="account-tile rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-sm font-semibold capitalize text-[#0504AA]">{account.accountType}</p>
-            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
-            <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
-          </li>
-        ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
-      </section>
-
       </div>
 
         {!hidden && !activityError && posted.length > 0 && <figure className="private-surface p-5"><figcaption className="private-heading">Posted activity mix</figcaption>

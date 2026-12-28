@@ -28,7 +28,7 @@ export async function verifyCurrentPassword(portal: Pick<Auth,'getUser'>, verifi
   if (identity.error || !user?.email || user.id !== member || !current()) throw new PasswordChangeError('Sign in again to continue.')
   const verification = await verifier.signInWithPassword({email:user.email,password:currentPassword})
   if (verification.error) throw passwordError(verification.error, true)
-  if (verification.data.user?.id !== user.id) throw new PasswordChangeError('Your current password could not be verified.')
+  if (verification.data.user?.id !== user.id || (verification.data.user.email && verification.data.user.email !== user.email)) throw new PasswordChangeError('Your current password could not be verified.')
   const latest = await portal.getUser()
   if (!current() || latest.error || latest.data.user?.id !== user.id || latest.data.user.email !== user.email) throw new PasswordChangeError('Your session changed. Sign in again.')
   return user

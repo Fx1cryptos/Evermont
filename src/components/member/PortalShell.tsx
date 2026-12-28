@@ -6,7 +6,7 @@ import { ROUTES } from '@/constants/routes'
 import { LOGO_PATH, SITE_NAME, SITE_POSITIONING, SITE_TAGLINE, SITE_TAGLINE_SECOND, SITE_URL, SUPPORT_EMAIL } from '@/config/site'
 import { useAuth } from '@/contexts/AuthContext'
 
-import { useNotifications } from '@/hooks/useNotifications'
+import { NotificationContext, useNotifications } from '@/hooks/useNotifications'
 
 const groups = [
   { label: 'Portfolio', items: [
@@ -38,7 +38,8 @@ const navClass = ({ isActive }: { isActive: boolean }) => `flex min-h-10 items-c
 export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyebrow?: string }>> = ({ title, eyebrow = 'Member portal', children }) => {
   const { signOut, user } = useAuth()
   const incoming = useIncomingCount(user?.id)
-  const { unreadCount } = useNotifications(user?.id)
+  const alerts = useNotifications(user?.id)
+  const { unreadCount } = alerts
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -104,9 +105,9 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
           <button type="button" className="hidden rounded-lg border p-2 lg:block" onClick={()=>setCollapsed(!collapsed)} aria-label="Toggle member navigation" aria-expanded={!collapsed}><Menu size={20}/></button>
           <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-slate-200 p-2 text-[#07142D] lg:hidden" aria-label="Open member navigation" aria-expanded={open}><Menu className="size-5" /></button>
           <Link to={ROUTES.DASHBOARD} className="shrink-0" aria-label="Evermont member dashboard"><img src={LOGO_PATH} alt="" width={34} height={34} className="size-[34px] rounded-lg object-contain" /></Link>
-          <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
+          <div className="min-w-0"><p className="truncate text-[10px] font-bold uppercase tracking-[.15em] text-[#786017]">{eyebrow}</p><h1 className="truncate text-base font-semibold tracking-tight text-[#07142D] sm:text-lg">{title}</h1></div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3"><Link to={ROUTES.SUPPORT} aria-label={incoming == null ? 'Messages, count unavailable' : 'Messages, '+incoming+' unread'} className="flex gap-1 rounded-lg p-2 text-[#0504AA]"><Headphones size={20}/><span aria-live="polite">{incoming}</span></Link><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount > 0 && <small className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span></div>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3"><Link to={ROUTES.PROFILE} aria-label="Member profile" className="hidden rounded-full bg-[#0504AA] p-2.5 text-white md:inline-flex"><UserRound size={18}/></Link><Link to={ROUTES.SUPPORT} aria-label={incoming == null ? 'Messages, count unavailable' : 'Messages, '+incoming+' unread'} className="flex gap-1 rounded-lg p-2 text-[#0504AA]"><Headphones size={20}/><span aria-live="polite">{incoming}</span></Link><Link to="/alerts" className="relative rounded-xl border border-slate-200 bg-white p-2.5 text-[#0504AA] transition hover:bg-blue-50" aria-label={alerts.error ? "Notifications, count unavailable" : unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}>{unreadCount != null && unreadCount > 0 && <small aria-live="polite" className="absolute right-0 top-0 rounded-full bg-[#0504AA] px-1 text-white">{unreadCount}</small>}<Bell className="size-5" aria-hidden="true" /></Link><span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 sm:flex"><span className="size-1.5 rounded-full bg-emerald-500" />Member session</span></div>
       </div>
     </header>
 
@@ -120,7 +121,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
     </dialog>
 
     <div className="flex min-h-[calc(100vh-4.25rem)] flex-col " data-sidebar-open={!collapsed}>
-      <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div></main>
+      <main id="member-content" tabIndex={-1} className="flex-1"><div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><NotificationContext.Provider value={alerts}>{children}</NotificationContext.Provider></div></main>
       <footer className="border-t border-slate-200/80 bg-white px-4 py-5 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><img src={LOGO_PATH} alt="" width={32} height={32} className="size-8 rounded-lg object-contain" /><div className="text-[11px] leading-5 text-slate-500"><p className="font-semibold text-[#07142D]">{SITE_NAME}</p><p>{SITE_TAGLINE_SECOND}</p></div></div><a href={`mailto:${SUPPORT_EMAIL}`} className="text-sm font-semibold text-[#0504AA] hover:text-[#C9A227]">Contact support</a></div></footer>
     </div>
   </div>

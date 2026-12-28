@@ -33,3 +33,15 @@ test('email confirmation requires the requested address on the original verified
    assert.equal(await matchesEmailChange(user.id,next),false)
  } finally { delete globalThis.localStorage; delete globalThis.window }
 })
+
+test('duplicate, throttled and unknown email failures return only safe guidance',async()=>{
+ globalThis.window={location:{origin:'https://portal.example'}}
+ const user={id:'member',email:'old@example.test',email_confirmed_at:'now'}
+ const auth={getUser:async()=>({data:{user}})}
+ try {
+  for(const [error,pattern] of [[{code:'email_exists'},/different email/],[{status:429},/rate limited/],[{message:'internal detail'},/connection/]]){
+   const verifier={signInWithPassword:auth.getUser,updateUser:async()=>({error})}
+   await assert.rejects(requestEmailChange(auth,verifier,user.id,'new@example.test','fixture',()=>true),pattern)
+  }
+ } finally { delete globalThis.window }
+})

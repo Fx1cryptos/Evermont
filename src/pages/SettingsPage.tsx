@@ -37,13 +37,14 @@ export const SettingsPage: React.FC = () => {
     try {
       await updatePassword(currentPassword, next)
       setMessage('Password updated successfully.')
-      setCurrentPassword('')
       setNext('')
       setConfirm('')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'We could not update your password. Verify your current password and try again.')
       setIsError(true)
     } finally {
+      setCurrentPassword('')
+      setVisible(false)
       submission.current.end()
       setSaving(false)
     }
