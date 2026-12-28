@@ -27,6 +27,7 @@
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/checking", "destination": "/checking.html" },
     { "source": "/savings", "destination": "/savings.html" },
+    { "source": "/mortgages", "destination": "/mortgages.html" },
     { "source": "/credit-card", "destination": "/credit-card.html" },
     { "source": "/loans", "destination": "/loans.html" },
     { "source": "/retirement", "destination": "/retirement.html" },

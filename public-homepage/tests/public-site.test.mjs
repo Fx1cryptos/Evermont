@@ -47,6 +47,18 @@ test('seasonal campaign defaults end January 10, 2027 at midnight PST and remain
   assert.match(campaignClient, /no \$500 gift is currently promised or available/)
 })
 
+test('every public page path has a matching prerender rewrite', () => {
+  const publicPagesSource = read('src/content/publicPages.ts')
+  const pagePaths = new Set([...publicPagesSource.matchAll(/\bpage\('([^']+)'/g)].map((match) => match[1]))
+  const { rewrites } = JSON.parse(read('vercel.json'))
+  const rewrittenPaths = new Set(rewrites.filter((rule) => rule.destination.endsWith('.html')).map((rule) => rule.source))
+
+  assert.ok(pagePaths.size > 0)
+  for (const path of pagePaths) {
+    if (path !== '/') assert.ok(rewrittenPaths.has(path), `Missing Vercel rewrite for public page ${path}`)
+  }
+})
+
 test('public app source contains no concatenated malformed domain or member paths', () => {
   const matches = ['src', 'api', 'public', 'index.html', 'vercel.json'].flatMap(collectTextFiles).flatMap((file) => {
     const content = fs.readFileSync(file, 'utf8')
