@@ -40,6 +40,12 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   const links=()=>tree.root.findAllByType('a').map(a=>a.props.href)
   mount(PortalShell)
   assert.ok(!links().includes('/admin/dashboard'))
+  const desktop=tree.root.findByProps({'aria-label':'Member navigation'})
+  const destinations=desktop.findAllByType('a').map(a=>a.props.href)
+  for (const route of ['/activation','/alerts','/accounts','/transactions','/support','/settings','/services/transfer']) {
+    assert.equal(destinations.filter(path=>path===route).length,1,route)
+  }
+  assert.equal(tree.root.findByProps({'aria-label':'Evermont member dashboard'}).findByType('img').props.src,'/images/evermont-logo.jpeg')
   f.role='ADMIN'
   mount(PortalShell)
   assert.ok(links().includes('/admin/dashboard'))

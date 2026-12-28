@@ -9,6 +9,7 @@ export const SITE_TAGLINE_SECOND = 'Clarity, care, and a personal approach.'
 export const SITE_URL = 'https://evermontcredit.online'
 export const SUPPORT_EMAIL = 'support@evermontcredit.online'
 export const INFO_EMAIL = 'info@evermontcredit.online'
+export const MEMBER_LOGO_PATH = '/images/evermont-logo.jpeg'
 export const LOGO_PATH = '/images/evermont-wordmark-navy.svg'
 export const OG_IMAGE = `${SITE_URL}/images/evermont-social.svg`
 export const DISCLAIMER = 'Prototype for demonstration. Not a chartered bank. Not FDIC or NCUA insured. No real money movement.'

@@ -7,7 +7,7 @@ import {createServer} from 'vite'
 import {resolve} from 'node:path'
 
 const fixture = globalThis.memberReleaseFixture = {
-  Link, supabase:{}, notificationService:{}, user:{id:'a'}, profileService:{}, transactionService:{}, accountService:{},
+  Link, React, alerts:{notifications:[],unreadCount:0}, supabase:{}, notificationService:{}, user:{id:'a'}, profileService:{}, transactionService:{}, accountService:{},
   gate:{check: async()=>({label:'Active'})}, pending:{},
 }
 const mocks = {
@@ -15,7 +15,10 @@ const mocks = {
   '@/lib/supabase':'export const supabase=f.supabase',
   '@/services/notificationService':'export const notificationService=f.notificationService',
   '@/contexts/AuthContext':'export const useAuth=()=>({user:f.user})',
-  '@/components/member/PortalShell':'export const PortalShell=({children})=>children',
+  '@/components/member/PortalShell':`
+    import {NotificationContext} from '@/hooks/useNotifications'
+    export const PortalShell=({children})=>f.React.createElement(NotificationContext.Provider,{value:f.alerts},children)
+  `,
   '@/components/member/SupportMessagePanel':'export const SupportMessagePanel=()=>null',
   '@/components/member/MemberDesk':'export const DashboardSkeleton=()=>"Loading dashboard"',
   '@/services/profileService':'export const profileService=f.profileService',
@@ -115,7 +118,17 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   assert.match(view(),/Retry funding/)
   assert.doesNotMatch(view(),/Simulated record|Stale record|\$0\.00/)
   fixture.accountService.getAccounts=async()=>[{id:'one',accountType:'checking',currency:'USD',balance:'0.00',accountNumber:'123456'}]
+  fixture.transactionService.getTransactions=async()=>[
+    {id:'entry',accountId:'one',source:'ledger_entries',description:'Fixture activity',direction:'credit',status:'posted',displayAmount:'12.34'},
+    {id:'example',isSample:true,description:'Sample activity'},
+  ]
+  fixture.alerts={notifications:[{id:'notice',title:'Member alert',message:'Private details',read:false}],unreadCount:25}
   await act(async()=>root.root.findByProps({children:'Retry accounts'}).props.onClick())
+  assert.match(view(),/25 unread alerts/)
+  assert.match(view(),/Private details/)
+  assert.match(view(),/Fixture activity/)
+  assert.match(view(),/\$12\.34/)
+  assert.doesNotMatch(view(),/Sample activity|Foreign/)
   assert.match(view(),/\$0\.00/)
   const tile=root.root.findAllByType('li').find(el=>el.props.className?.includes('account-tile'))
   assert.match(tile.parent.props.className,/sm:grid-cols-2/)
@@ -123,6 +136,7 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   await act(async()=>root.root.findByProps({'aria-pressed':false}).props.onClick())
   assert.doesNotMatch(view(),/\$0\.00/)
   assert.match(view(),/transactions\?account=one/)
+  assert.doesNotMatch(view(),/Private details|\$12\.34/)
   assert.doesNotMatch(view(),/Retry accounts/)
   root.unmount()
 })

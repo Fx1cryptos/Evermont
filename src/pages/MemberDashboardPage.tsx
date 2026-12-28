@@ -1,3 +1,4 @@
+import { usePortalAlerts } from '@/hooks/useNotifications'
 import useSWR from 'swr'
 import {pendingFundingService} from '@/services/pendingFundingService'
 import { recordedBalances } from '@/utils/accountSummary'
@@ -20,22 +21,82 @@ import type { Account, Profile } from '@/types'
 
 const formatActivityDate = (value: string | null) => value ? activityDate(value) : 'Date not returned'
 
-const Panel: React.FC<{ title: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, action, children }) => (
-  <section className="private-surface overflow-hidden">
-    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-      <h2 className="text-sm font-semibold text-[#07142D]">{title}</h2>
+const Panel: React.FC<{
+  title: string
+  description?: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}> = ({ title, description, action, children }) => (
+  <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_8px_28px_rgba(20,32,63,0.035)]">
+    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+      <div>
+        <h2 className="text-sm font-semibold text-[#17213C]">{title}</h2>
+        {description && <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}
+      </div>
       {action}
     </div>
     {children}
   </section>
 )
 
+const quickActions = [
+  { label: 'View accounts', to: ROUTES.ACCOUNTS, icon: WalletCards, note: 'Your account details' },
+  { label: 'Transfer services', to: '/services/transfer', icon: Send, note: 'Review available options' },
+  { label: 'Transaction history', to: ROUTES.TRANSACTIONS, icon: Receipt, note: 'Review account activity' },
+  { label: 'Contact support', to: ROUTES.SUPPORT, icon: Headphones, note: 'We are here to help' },
+]
+
+function NotificationPreview({hidden}: {hidden: boolean}) {
+  const {notifications, unreadCount, loading: notificationsLoading, error: notificationError, retry} = usePortalAlerts()
+  return (
+    <Panel
+      title="Your notifications"
+      description={unreadCount != null ? `${unreadCount} unread alert${unreadCount === 1 ? '' : 's'}` : 'Account updates'}
+      action={
+        <Link to="/alerts" aria-label="View all notifications" className="flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0504AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]">
+          <Bell className="size-4" aria-hidden="true" />
+        </Link>
+      }
+    >
+      {notificationsLoading ? (
+        <p role="status" className="px-5 py-8 text-sm text-slate-500 sm:px-6">Loading notifications…</p>
+      ) : notificationError ? (
+        <p role="alert" className="px-5 py-8 text-sm text-rose-800 sm:px-6">Notifications could not be loaded. <button type="button" className="underline" onClick={retry}>Retry alerts</button></p>
+      ) : notifications.length === 0 ? (
+        <div className="px-5 py-10 text-center sm:px-6">
+          <Bell className="mx-auto size-6 text-[#927421]" aria-hidden="true" />
+          <p className="mt-3 text-sm font-semibold text-[#17213C]">No notifications returned</p>
+          <p className="mt-1 text-xs text-slate-500">Account notifications will appear here when available.</p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {notifications.slice(0, 4).map(notification => (
+            <li key={notification.id} className="flex gap-3 px-5 py-4 sm:px-6">
+              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${notification.read ? 'bg-slate-200' : 'bg-[#C9A227]'}`} aria-label={notification.read ? 'Read' : 'Unread'} />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[#17213C]">{hidden ? 'Account notification' : notification.title || 'Account notification'}</p>
+                <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-slate-500">{hidden ? 'Details hidden' : notification.message}</p>
+                <p className="mt-1.5 text-[9px] text-slate-400">{formatActivityDate(notification.createdAt)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="border-t border-slate-100 px-5 py-3 sm:px-6">
+        <Link to="/alerts" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0504AA] hover:text-[#8A6A14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]">
+          All notifications <FileText className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    </Panel>
+  )
+}
+
 const ActivityList: React.FC<{ rows: LedgerActivity[]; empty: string; format: (value: string, account: string) => string }> = ({ rows, empty, format }) => (
   rows.length ? <ul className="divide-y divide-slate-100">{rows.map(row => {
     const credit = row.direction === 'credit'
     return (
       <li key={row.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,40%)] sm:items-center">
-        <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowUpRight className="size-4" aria-hidden="true" /> : <ArrowDownLeft className="size-4" aria-hidden="true" />}</span>
+        <span className={`flex size-9 items-center justify-center rounded-full ${credit ? 'bg-emerald-50 text-emerald-700' : row.direction === 'debit' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`} aria-label={row.direction}>{row.direction === 'unknown' ? '—' : credit ? <ArrowDownLeft className="size-4" aria-hidden="true" /> : <ArrowUpRight className="size-4" aria-hidden="true" />}</span>
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-[#07142D]">{activityDescription(row)}</p></div><p className="mt-1 text-xs text-slate-500">{activityDate(row.createdAt)} · <span className="capitalize">{row.entryType || row.category || row.direction}</span>{row.referenceId ? ` · ${row.referenceId}` : ''}</p></div>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:text-right"><p className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-800'}`}>{row.displayAmount && (credit ? '+' : row.direction === 'debit' ? '−' : '')}{format(row.displayAmount,row.accountId)}</p>{row.balanceAfter != null && <small>Balance {format(row.balanceAfter,row.accountId)}</small>}<span className={`rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${row.status === 'completed' || row.status === 'posted' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{row.status || 'Status not returned'}</span></div>
       </li>
@@ -129,18 +190,24 @@ export const MemberDashboardPage: React.FC = () => {
 
   const firstName = profile?.firstName || user.firstName || 'Member'
 
-  return <PortalShell title={`Hello, ${firstName}`} eyebrow="Account overview">
+  return <PortalShell title="Overview" eyebrow="Private member portal">
     <div className="space-y-5">
       {profileFailed && <p role="alert">Profile details are unavailable. <button className="underline" onClick={()=>retryHistory(n=>n+1)}>Retry profile</button></p>}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error} <button type="button" className="font-semibold underline" onClick={() => retryHistory(n => n + 1)}>Retry accounts</button></p>}
 
-      <section className="private-hero member-overview p-5 sm:p-9">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#C9A227]">EVERMONT · Private wealth</p>
+      <section className="relative overflow-hidden rounded-[24px] bg-[#101A35] px-5 py-7 text-white sm:px-8 sm:py-9 lg:px-10">
+        <div className="pointer-events-none absolute -right-20 -top-32 size-[340px] rounded-full border border-white/[0.07]" aria-hidden="true" />
+        <div className="pointer-events-none absolute -right-8 -top-20 size-[230px] rounded-full border border-[#C9A227]/20" aria-hidden="true" />
+        <div className="relative max-w-3xl">
+          <p className="text-[9px] font-bold uppercase tracking-[.22em] text-[#D4B65D]">EVERMONT · PRIVATE MEMBER</p>
+          <h2 className="mt-3 text-2xl font-medium tracking-[-.035em] sm:text-3xl lg:text-[34px]">
+            Welcome back, {firstName}
+          </h2>
+        </div>
+        <div className="relative mt-5 flex items-center justify-between gap-2 border-t border-white/15 pt-4">
+          <p className="text-sm text-blue-100">Recorded account balances</p>
           <button type="button" onClick={() => setHidden((value) => !value)} aria-pressed={hidden} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold">{hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}{hidden ? 'Show' : 'Hide'}</button>
         </div>
-        <h2 className="mt-5 font-serif text-3xl sm:text-4xl">Private wealth overview</h2>
-        <p className="mt-2 text-sm text-blue-100">Recorded account balances</p>
         {error ? <p className="mt-3 text-sm text-blue-100">Balances unavailable. Retry accounts above.</p> : balances.length ? balances.map(({currency,balance}) => <p key={currency} className="mt-3 break-words text-3xl font-semibold tabular-nums tracking-tight sm:text-5xl">{shown(balance, currency)} <small className="text-sm font-medium">{currency}</small></p>) : <p className="mt-3 text-sm text-blue-100">No accounts are on file for this member.</p>}
         <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100">{accounts.length ? `Across ${accounts.length} member account${accounts.length === 1 ? '' : 's'}` : 'Your linked accounts and their balances will appear here.'}</p>
         <div className="relative z-10 mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/20 pt-4 text-sm">
@@ -150,24 +217,36 @@ export const MemberDashboardPage: React.FC = () => {
       </section>
 
       <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ['View accounts', ROUTES.ACCOUNTS],
-          ['Transfer services', '/services/transfer'],
-          ['Transaction history', ROUTES.TRANSACTIONS],
-          ['Contact support', ROUTES.SUPPORT],
-        ].map(([label,to]) => <Link key={to} to={to} className="member-action member-action--secondary justify-between p-3 text-sm">
-          {label}<ArrowUpRight aria-hidden="true" size={16}/>
-        </Link>)}
+        {quickActions.map(({ label, to, icon: Icon, note }) => (
+          <Link
+            key={to}
+            to={to}
+            className="member-action member-action--secondary group min-w-0 flex-col xl:flex-row gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition motion-safe:hover:-translate-y-0.5 hover:border-[#C9A227]/70 hover:shadow-[0_10px_28px_rgba(20,32,63,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] sm:p-5"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#0504AA]/[0.06] text-[#0504AA] transition-colors group-hover:bg-[#0504AA] group-hover:text-white">
+              <Icon className="size-[17px]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 break-words pt-0.5">
+              <span className="block text-xs font-semibold text-[#17213C]">{label}</span>
+              <span className="mt-1 block text-[10px] leading-4 text-slate-500">{note}</span>
+            </span>
+          </Link>
+        ))}
       </nav>
 
       <WinterWelcome />
 
       <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
-        <h2 id="account-summary-title" className="private-heading">Accounts</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="account-summary-title" className="private-heading">Accounts</h2>
+          <Link to={ROUTES.ACCOUNTS} className="inline-flex items-center gap-1 text-xs font-semibold text-[#0504AA]">
+            All accounts <ArrowUpRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
         {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
           <li key={account.id} className="account-tile min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold capitalize text-[#0504AA]"><Landmark aria-hidden="true" className="mr-2 inline size-4"/>{account.accountType}</p>
-            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className="capitalize">{account.status || 'Status not returned'}</span></p>
+            <p className="mt-1 text-xs text-slate-500">{account.accountNumber ? maskAccount(account.accountNumber) : 'Account number not returned'} · <span className={`rounded-full px-2 py-1 font-semibold capitalize ${account.status === 'active' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{account.status || 'Status not returned'}</span></p>
             <p className="mt-3 text-xl font-semibold tabular-nums text-[#07142D]">{shown(account.balance, account.currency)}</p><p className="mt-2 text-xs text-slate-500">{account.currency} · Recorded account balance{account.createdAt ? ' · Opened ' + new Date(account.createdAt).toLocaleDateString() : ''}{account.updatedAt ? ' · Updated ' + formatActivityDate(account.updatedAt) : ''}</p>
             <Link to={ROUTES.TRANSACTIONS + '?account=' + encodeURIComponent(account.id)}
               className="mt-3 inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#0504AA] hover:underline">
@@ -195,9 +274,12 @@ export const MemberDashboardPage: React.FC = () => {
         </ul>
       </nav>
 
-        <Panel title="Recent activity" action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-          {activityError ? <p className="px-4 py-6 text-sm text-slate-500">We couldn’t load your activity. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <Panel title="Recent transactions" description="Recent activity across your accounts." action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
+            {activityError ? <p className="px-4 py-6 text-sm text-slate-500">We couldn’t load your activity. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
         </Panel>
+        <NotificationPreview hidden={hidden} />
+      </div>
 
       {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable.  <button type="button" className="underline" onClick={()=>void pendingFunding.mutate()}>Retry funding</button></p>}
       {pendingFunding.isLoading && <p role="status">Checking pending funding…</p>}

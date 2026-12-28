@@ -41,7 +41,7 @@ export const githubCallback = typeof window === 'undefined' ? null : captureGith
 
 export const passwordLink = typeof window === 'undefined' ? null : capturePasswordLink(
   new URL(window.location.href),
-  () => window.history.replaceState(window.history.state, '', window.location.pathname),
+  path => window.history.replaceState(window.history.state, '', path),
 )
 
 /** Prefer a link parsed before Supabase clears the URL, then any later hash. */

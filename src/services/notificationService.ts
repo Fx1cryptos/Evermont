@@ -23,7 +23,7 @@ export const notificationService = {
         .order('id', { ascending: false })
         .range(offset, offset + limit - 1)
 
-      if (error || data?.some(row=>row.user_id !== userId)) {
+      if (error || !Array.isArray(data) || data.some(row=>row.user_id !== userId)) {
         throw new Error('Notification read failed')
       }
 
@@ -40,7 +40,7 @@ export const notificationService = {
           readAt: notif.read_at,
         })) || []
       )
-    } catch (error) {
+    } catch {
       throw new Error('Notifications are currently unavailable.')
     }
   },

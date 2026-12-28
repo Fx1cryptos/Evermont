@@ -1,14 +1,14 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { SITE_URL, LOGO_PATH, SITE_NAME, SITE_TAGLINE, SITE_TAGLINE_SECOND, SUPPORT_EMAIL } from '@/config/site'
+import { SITE_URL, MEMBER_LOGO_PATH, SITE_NAME, SITE_TAGLINE, SITE_TAGLINE_SECOND, SUPPORT_EMAIL } from '@/config/site'
 
 /** Shared member-auth layout. No promotional panels. */
 export const AuthCard: React.FC<React.PropsWithChildren<{ eyebrow: string; title: string; subtitle: string }>> = ({ eyebrow, title, subtitle, children }) => (
   <main className="private-shell grid min-h-screen items-center justify-items-center bg-slate-50 p-5 md:grid-cols-2 md:p-10 text-[#07142D]">
-    <aside className="private-hero mb-4 flex w-full max-w-xl flex-col justify-between p-6 md:mb-0 md:min-h-[65vh] md:p-10"><img src={LOGO_PATH} alt="EVERMONT Credit Union" className="w-12 rounded-xl"/><div className="mt-6"><p className="text-xs uppercase tracking-[.22em] text-amber-200">Private Wealth Secured Bank</p><p className="mt-4 max-w-md font-serif text-3xl md:text-5xl">{SITE_TAGLINE}</p></div><p className="mt-5 text-sm text-blue-100">{SITE_TAGLINE_SECOND}</p></aside>
+    <aside className="private-hero mb-4 flex w-full max-w-xl flex-col justify-between p-6 md:mb-0 md:min-h-[65vh] md:p-10"><img src={MEMBER_LOGO_PATH} alt="EVERMONT Credit Union" className="w-12 rounded-xl"/><div className="mt-6"><p className="text-xs uppercase tracking-[.22em] text-amber-200">Private Wealth Secured Bank</p><p className="mt-4 max-w-md font-serif text-3xl md:text-5xl">{SITE_TAGLINE}</p></div><p className="mt-5 text-sm text-blue-100">{SITE_TAGLINE_SECOND}</p></aside>
     <div className="private-surface w-full max-w-[460px] p-6 md:p-9">
       <Link to="/" className="flex items-center gap-3" aria-label={`${SITE_NAME} home`}>
-        <img src={LOGO_PATH} alt="" width={56} height={56} className="h-14 w-14 rounded-xl object-contain" />
+        <img src={MEMBER_LOGO_PATH} alt="" width={56} height={56} className="h-14 w-14 rounded-xl object-contain" />
         <span>
           <span className="block text-sm font-semibold text-[#0504AA]">{SITE_NAME}</span>
           <span className="block text-xs text-slate-500">Member access</span>

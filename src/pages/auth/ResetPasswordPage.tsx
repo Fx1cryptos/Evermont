@@ -59,7 +59,11 @@ export const ResetPasswordPage: React.FC = () => {
       setNeedsCode(Boolean(current.data.session.user.factors?.some(f=>f.status==='verified')))
       setRecipient(id); setStatus('ready')
     })().catch(() => {
-      if (mounted.current && guard.current === attempt) { setError(authLinkMessage(authLink)); setStatus('error') }
+      if (!mounted.current || guard.current !== attempt || !attempt.current()) return
+      const outcome = link.expired ? { ...authLink, errorCode: 'otp_expired', hasError: true } : authLink
+      setError(outcome.hasError ? authLinkMessage(outcome) :
+        'Invalid or already used reset link. Request a fresh link and open it in the same browser.')
+      setStatus('error')
     })
     return () => {
       mounted.current = false; attempt.cancel(); subscription.unsubscribe()
@@ -145,7 +149,7 @@ export const ResetPasswordPage: React.FC = () => {
           </div>
           <Input type={showPassword ? 'text' : 'password'} label="Confirm password" value={confirm} onChange={e => setConfirm(e.target.value)} disabled={loading} required autoComplete="new-password" />
           {needsCode && !elevated.current && <Input label="Authenticator code" value={code} onChange={event=>setCode(event.target.value)} autoComplete="one-time-code" inputMode="numeric" maxLength={6} disabled={loading} />}
-          <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading}>{loading ? 'Updating…' : 'Update password'}</Button>
+          <Button type="submit" variant="primary" size="lg" className="w-full rounded-xl bg-[#0504AA] py-3.5 hover:bg-[#03037d]" loading={loading} disabled={loading}>{loading ? 'Updating…' : 'Save New Password'}</Button>
         </form>
       )}
       {status !== 'done' && <p className="mt-6 text-center text-sm text-slate-500"><Link to={ROUTES.LOGIN} className="font-semibold text-[#0504AA] hover:text-[#C9A227]">Back to sign in</Link></p>}
