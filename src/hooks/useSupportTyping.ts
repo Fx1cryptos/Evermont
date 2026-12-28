@@ -17,14 +17,20 @@ export function useSupportTyping(conversationId: string | undefined, enabled: bo
     localTyping.current = false
     if (!conversationId || !enabled) return
     let active = true
-    const channel = supabase.channel(`support-typing:${conversationId}`, { config: { private: true } })
+    let channel: ReturnType<typeof supabase.channel>
+    try { channel = supabase.channel(`support-typing:${conversationId}`, { config: { private: true } }) } catch { return }
     channelRef.current = channel
     channel.on('broadcast', { event: 'typing' }, ({ payload }) => {
       if (!active || typeof payload?.typing !== 'boolean') return
       setOtherTyping(payload.typing)
       clearTimeout(expiryTimer.current)
       if (payload.typing) expiryTimer.current = setTimeout(() => setOtherTyping(false), TYPING_EXPIRY_MS)
-    }).subscribe()
+    })
+    try { channel.subscribe() } catch {
+      channelRef.current = null
+      void supabase.removeChannel(channel)
+      return
+    }
     return () => {
       active = false
       clearTimeout(stopTimer.current)

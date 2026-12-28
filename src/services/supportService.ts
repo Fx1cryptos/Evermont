@@ -41,7 +41,13 @@ export async function memberAction(
       body: JSON.stringify({ action, conversationId, ids }),
       signal: AbortSignal.timeout(10000),
     })
-    return response.ok
+    if (!response.ok) return false
+    if (action === 'notify') return true
+    const result = await response.json()
+    if (action === 'handoff') return result.requested === true
+    if (action === 'assistant') return result.answered === true
+    return result.read === true && Array.isArray(result.readMessageIds) &&
+      !!ids?.length && ids.every(id => result.readMessageIds.includes(id))
   } catch {
     return false
   }
@@ -65,20 +71,20 @@ export const supportService = {
     for (let start = 0; ; start += pageSize) {
       const {data,error} = await supabase.from('support_conversations')
         .select('id,subject').eq('user_id',userId)
-        .order('updated_at',{ascending:false}).range(start,start+pageSize-1)
+        .order('updated_at',{ascending:false}).order('id').range(start,start+pageSize-1)
       if (error) return {data:[] as MemberSupportNotice[],unreadCount:null as number|null,conversationIds:[] as string[],error}
       const page = data ?? []
       conversations.push(...page)
       if (page.length < pageSize) break
     }
-    const conversationIds = conversations.map(conversation=>conversation.id)
+    const conversationIds = [...new Set(conversations.map(conversation=>conversation.id))]
     if (!conversations.length) return {data:[] as MemberSupportNotice[],unreadCount:0,conversationIds,error:null}
 
     const subjects = new Map(conversations.map(conversation=>[conversation.id,conversation.subject]))
     const unreadCounts:number[] = []
     const recent:MemberSupportNotice[] = []
-    for (let start = 0; start < conversations.length; start += 100) {
-      const ids = conversations.slice(start,start+100).map(conversation=>conversation.id)
+    for (let start = 0; start < conversationIds.length; start += 100) {
+      const ids = conversationIds.slice(start,start+100)
       const [unread,messages] = await Promise.all([
         supabase.from('support_messages').select('id',{count:'exact',head:true})
           .in('conversation_id',ids).eq('is_internal',false)
@@ -168,7 +174,14 @@ export const supportService = {
       messages.push(...((data || []) as SupportMessage[]))
       if (!data || data.length < size) break
     }
-    return { data: messages, error: null }
+    const seen = new Set<string>()
+    const history = messages.filter(message => {
+      if (!message.id) return true
+      if (seen.has(message.id)) return false
+      seen.add(message.id)
+      return true
+    })
+    return { data: history, error: null }
   },
   // The database commits the ticket, message and outbox event before acknowledging.
   async submit(requestId: string, ticket: string | null, subject: string | null, body: string) {

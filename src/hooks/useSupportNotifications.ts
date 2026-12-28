@@ -56,7 +56,19 @@ export function useSupportNotifications(userId: string | undefined) {
 
   useEffect(() => {
     void refresh()
-  },[refresh])
+    if (!userId || typeof window === 'undefined' || typeof document === 'undefined') return
+    const resume = () => { if (!document.hidden) void refresh() }
+    const interval = setInterval(resume, 30000)
+    window.addEventListener('online',resume)
+    document.addEventListener('visibilitychange',resume)
+    const generation = request
+    return () => {
+      generation.current++
+      clearInterval(interval)
+      window.removeEventListener('online',resume)
+      document.removeEventListener('visibilitychange',resume)
+    }
+  },[refresh,userId])
 
   const conversationKey = visible.conversationIds.join(',')
   useEffect(() => {

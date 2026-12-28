@@ -22,6 +22,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   const [draft, setDraft] = useState<string>(
     typeof location.state?.draft === 'string' ? location.state.draft : '',
   )
+  const [receiptError,setReceiptError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(
     location.state?.firstMessageFailed
@@ -44,7 +45,11 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   }), [owner, id, mutate])
   const { mutate: refresh } = useSWRConfig()
   const transcript = useVisibleReceipts(error || data, "", useCallback(async ids => {
-    if (!await memberAction(id, 'read', ids)) throw Error('Receipt unavailable')
+    if (!await memberAction(id, 'read', ids)) {
+      setReceiptError(true)
+      throw Error('Receipt unavailable')
+    }
+    setReceiptError(false)
     await Promise.all([mutate(), refresh(['member-unread', owner]), refresh(['support-list', owner])])
   }, [id, owner, mutate, refresh]))
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
@@ -54,7 +59,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   async function retryAssistant() {
     setBusy(true)
     const ok = await memberAction(id, 'assistant')
-    setNotice(ok ? 'Checked the current turn for a response.' : 'The assistant could not be reached. Your message is saved. Retry or request a human.')
+    setNotice(ok ? 'Assistant reply saved.' : 'No new reply confirmed. Your message is saved. Retry or request a human.')
     setBusy(false)
     void mutate().catch(() => undefined)
   }
@@ -120,7 +125,8 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             </button>
           )}
         </header>
-        <div ref={transcript} className="space-y-4 bg-slate-50 p-4 sm:p-7">
+        {receiptError && <p role="status" className="px-4 py-2 text-sm text-amber-900">Read status could not be saved. Retrying while messages are visible.</p>}
+        <div role="log" aria-label="Conversation history" aria-live="polite" ref={transcript} className="space-y-4 bg-slate-50 p-4 sm:p-7">
           {error ? (
             <button onClick={() => void mutate()}>Unable to load this thread. Retry</button>
           ) : !data ? (
@@ -132,7 +138,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
               <article
                 key={m.id} data-unread={m.sender_role !== 'member' && !m.read_by_member ? m.id : undefined}
                 className={
-                  'w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ' +
+                  'w-fit max-w-[90%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm shadow-sm ' +
                   (m.sender_role === 'member'
                     ? 'ml-auto bg-[#0504AA] text-white'
                     : 'border bg-white text-[#07142D]')
@@ -150,7 +156,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 <p className="my-1">
                   {m.sender_role === 'system' ? m.body.replace(/^EVERMONT AI Support: /, '') : m.body}
                 </p>
-                <time className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
+                <time dateTime={m.created_at} className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role !== 'member' && <span className="ml-2 text-xs">{m.read_by_member?'Read':'Unread'}</span>}{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
               </article>
             ))
           )}
@@ -165,7 +171,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         )}
         {closed ? (
           <p className="p-5 text-sm">
-            This conversation is closed. Start a new conversation for further help.
+            This conversation is closed. <Link to="/support?chat=1" className="font-semibold underline">Start a new conversation</Link>
           </p>
         ) : (
           data && (

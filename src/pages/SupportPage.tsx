@@ -32,6 +32,10 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const [body, setBody] = useState('')
   const [creating, setCreating] = useState(false)
   const [showForm, setShowForm] = useState(["ai", "1"].includes(params.get("chat") ?? ""))
+  useEffect(() => {
+    const mode = params.get('chat')
+    if (mode === '1' || mode === 'ai') { setHuman(mode === '1'); setShowForm(true) }
+  }, [params])
   const [error, setError] = useState('')
   const inbox = useSWR(
     user ? ['support-list', user.id] : null,

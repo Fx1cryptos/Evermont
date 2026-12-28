@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 export function useVisibleReceipts(content: unknown, search: string, acknowledge: (ids: string[]) => Promise<void>) {
   const transcript = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!transcript.current) return
+    if (!transcript.current || typeof IntersectionObserver === 'undefined') return
     const visible = new Set<string>()
     let timer: ReturnType<typeof setTimeout>
     let active = true

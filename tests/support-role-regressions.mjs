@@ -140,3 +140,12 @@ test('receipt updates and reconnects re-fetch authorized state without counting 
  assert.equal(reads,3)
  stop()
 })
+
+test('unavailable WebSocket transport leaves the inbox usable and schedules a read',async()=>{
+ const {watchSupport}=await import('../src/lib/supportRealtime.ts')
+ let reads=0
+ const stop=watchSupport({channel(){throw Error('offline')}},{owner:'member'},()=>reads++)
+ await new Promise(resolve=>setTimeout(resolve,210))
+ assert.equal(reads,1)
+ stop()
+})
