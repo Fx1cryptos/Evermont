@@ -36,7 +36,7 @@ const groups = [
 const navClass = ({ isActive }: { isActive: boolean }) => `flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors ${isActive ? 'bg-[#0504AA] text-white shadow-sm shadow-[#0504AA]/20' : 'text-slate-600 hover:bg-slate-100 hover:text-[#0504AA]'}`
 
 export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyebrow?: string }>> = ({ title, eyebrow = 'Member portal', children }) => {
-  const { signOut, user } = useAuth()
+  const { signOut, user, adminRole } = useAuth()
   const incoming = useIncomingCount(user?.id)
   const alerts = useNotifications(user?.id)
   const { unreadCount } = alerts
@@ -69,7 +69,9 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
     </Link>
   )
 
-  const linkGroups = (onNavigate?: () => void) => groups.map(group => (
+  const linkGroups = (onNavigate?: () => void) => <>
+    {adminRole && <NavLink to={ROUTES.ADMIN_DASHBOARD} className={navClass} onClick={onNavigate}>Staff dashboard</NavLink>}
+    {groups.map(group => (
     <div key={group.label}>
       <p className="private-overline mb-2 mt-6 px-3">{group.label}</p>
       <div className="grid gap-0.5">{group.items.map(({ label, to, icon: Icon }) => label === 'Transfers & Payments' ? (
@@ -81,7 +83,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
         </details>
       ) : <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}{to === ROUTES.SUPPORT && incoming != null && <span aria-live="polite">({incoming})</span>}</NavLink>)}</div>
     </div>
-  ))
+  ))}</>
 
   return <div className="private-shell min-h-screen bg-[#f4f4f1] text-[#07142D]">
     <a href="#member-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to member content</a>

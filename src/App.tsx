@@ -74,6 +74,7 @@ function MemberDashboardEntry() {
 function AdminSection({section}:{section:string}) {
   const { role } = useAdminAuth()
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
+    {section==='roles' && role && adminAuthService.permissions(role).length===0 && <p>Only personal staff settings and role information are available.</p>}
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
     {section==='roles' && role==='SUPER_ADMIN' && <ManagedRoleForm/>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>

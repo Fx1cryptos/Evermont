@@ -47,12 +47,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       ...(import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE === 'true' ? [{label:'Account opening',path:'/admin/account-opening',icon:Wallet},{label:'Balance management',path:'/admin/balance-management',icon:Wallet},
       {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign}] : []),
       {label:'Financial operations',path:'/admin/transactions',icon:Activity},
+      {label:'Transaction register',path:'/admin/register',icon:ClipboardList},
       {label:'Service requests',path:'/admin/requests',icon:ClipboardList},
       {label:'Administrative audit',path:'/admin/audit-logs',icon:Archive},
     ] : []),
     ...(canViewSupport ? [{label:'Support inbox',path:'/admin/support',icon:Headphones}] : []),
     ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'AI training center',path:'/admin/ai-training',icon:BookOpen},{label:'Automation health',path:'/admin/automation',icon:ShieldCheck},{label:'Notification queue',path:'/admin/notification-queue',icon:ShieldCheck}] : []),
     {label:'Role & permissions',path:'/admin/roles',icon:BookOpen},
+    {label:'Security settings',path:'/admin/security',icon:ShieldCheck},
     {label:'Staff settings',path:'/admin/settings',icon:KeyRound},
   ]
   const links = (expanded:boolean) => adminMenuItems.map(({label,path,icon:Icon})=>(

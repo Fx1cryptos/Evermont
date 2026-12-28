@@ -84,6 +84,13 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         case 'credits':
           return member ? db.from('evermont_credit_entries').select('id:request_id,operation,units,reason,staff_id,created_at')
             .eq('member_id',member).order('created_at',{ascending:false}).order('request_id') : null
+        case 'account-history': {
+          const account = getQueryString(req,'account')
+          if (!account || !uuid.test(account)) return null
+          return db.from('ledger_entries')
+            .select('id,reference_id,entry_type,category,amount::text,debit::text,credit::text,balance_after::text,description,status,created_at,accounts!inner(currency)')
+            .eq('account_id',account).order('created_at',{ascending:false}).order('id')
+        }
         case 'members': {
           const q = db.from('profiles').select(memberFields).is('admin_roles',null)
           if (member) return q.eq('id',member).order('id')

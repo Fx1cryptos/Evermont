@@ -1786,3 +1786,46 @@ test('member promotion rejects repeated claim posts and ignores client clock and
  assert.equal(res.body.acceptingClaims,false)
  assert.equal(res.body.authorized,undefined)
 })
+
+test('staff capability labels respect report restrictions and distinguish support from operations',async()=>{
+  const {adminAuthService: access}=await load('/src/services/adminAuthService.ts')
+  for(const role of ['ADMIN','SUPER_ADMIN','SUPPORT','OPERATIONS','COMPLIANCE','READ_ONLY']){
+    assert.equal(access.canViewAccounts(role),role==='SUPER_ADMIN')
+    assert.equal(access.canViewAuditLogs(role),role==='SUPER_ADMIN')
+    assert.equal(access.canViewMembers(role),role==='SUPER_ADMIN')
+    assert.equal(access.canManageSupport(role),['ADMIN','SUPER_ADMIN','SUPPORT'].includes(role))
+    assert.equal(access.canViewSupport(role),!['COMPLIANCE','READ_ONLY'].includes(role))
+    assert.equal(access.hasPermission(role,'automation:view'),['ADMIN','SUPER_ADMIN'].includes(role))
+  }
+})
+
+test('account history API restricts reads to Super Admin, validates account and pages exact currency values',async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  let role='ADMIN',reads=0
+  transport=async url=>{
+    if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+    if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+    reads++
+    assert.ok(url.pathname.endsWith('/ledger_entries'))
+    assert.equal(url.searchParams.get('account_id'),'eq.'+ticket)
+    assert.equal(url.searchParams.get('offset'),'25')
+    assert.match(url.searchParams.get('select'),/accounts!inner\(currency\)/)
+    return json(Array.from({length:26},(_,id)=>({id,amount:'123.456',accounts:{currency:'KWD'}})))
+  }
+  const call=async account=>{
+    const res={status(n){this.code=n;return this},setHeader(){},json(body){this.body=body}}
+    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query:{view:'account-history',account,page:'1'}},res)
+    return res
+  }
+  assert.equal((await call(ticket)).code,403)
+  role='SUPER_ADMIN'
+  assert.equal((await call('bad')).code,400)
+  assert.equal(reads,0)
+  const result=await call(ticket)
+  assert.equal(result.code,200)
+  assert.equal(result.body.more,true)
+  assert.equal(result.body.rows.length,25)
+  assert.equal(result.body.rows[0].accounts.currency,'KWD')
+  assert.equal(result.body.rows[0].amount,'123.456')
+})
