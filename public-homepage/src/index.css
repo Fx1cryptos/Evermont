@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  @apply box-border;
+}
+
+html,
+body,
+#root {
+  @apply w-full h-full m-0 p-0;
+}
+
+body {
+  @apply bg-evermont-light text-gray-900 font-sans;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Keep motion purposeful while respecting user preferences. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+html.evermont-mobile-navigation-open [data-evermont-assistant] {
+  display: none;
+}
+
+.install-dialog {
+  animation: install-dialog-in 320ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes install-dialog-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Focus states for accessibility */
+a:focus,
+button:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  @apply outline-none ring-2 ring-evermont-gold ring-offset-2;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  @apply w-2 h-2;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-gray-100;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-400 rounded hover:bg-gray-600;
+}
+
+:root {
+  --evermont-royal: #0504AA;
+  --evermont-navy: #0A1628;
+  --evermont-gold: #C9A227;
+  --evermont-lime: #AFFF1A;
+  --evermont-white: #FFFFFF;
+  --evermont-surface: #F3F6FA;
+  --evermont-muted: color-mix(in srgb, var(--evermont-navy) 58%, var(--evermont-white));
+  --evermont-border: color-mix(in srgb, var(--evermont-navy) 14%, var(--evermont-white));
+}
+
+.bg-evermont-blue { background-color: var(--evermont-royal); }
+.text-evermont-blue { color: var(--evermont-royal); }
+.border-evermont-blue { border-color: var(--evermont-royal); }
+.bg-evermont-dark { background-color: var(--evermont-navy); }
+.text-evermont-dark { color: var(--evermont-navy); }
+.border-evermont-dark { border-color: var(--evermont-navy); }
+.bg-evermont-gold { background-color: var(--evermont-gold); }
+.text-evermont-gold { color: var(--evermont-gold); }
+.border-evermont-gold { border-color: var(--evermont-gold); }
+.bg-evermont-lime { background-color: var(--evermont-lime); }
+.text-evermont-lime { color: var(--evermont-lime); }
+.border-evermont-lime { border-color: var(--evermont-lime); }
+.bg-evermont-white { background-color: var(--evermont-white); }
+.text-evermont-white { color: var(--evermont-white); }
+.bg-evermont-light { background-color: var(--evermont-surface); }
+.text-evermont-muted { color: var(--evermont-muted); }
+.border-evermont-border { border-color: var(--evermont-border); }
+
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::marker { content: ''; }
+
+.seasonal-snowfall {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: .55;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, rgb(255 255 255 / 85%) 50%, transparent 52%),
+    radial-gradient(1px 1px at 38% 62%, rgb(255 255 255 / 60%) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 72% 24%, rgb(201 162 39 / 70%) 50%, transparent 52%),
+    radial-gradient(1px 1px at 88% 74%, rgb(255 255 255 / 55%) 50%, transparent 52%);
+  background-size: 220px 240px, 180px 200px, 280px 300px, 240px 260px;
+  background-repeat: repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seasonal-snowfall { animation: seasonal-snow-drift 36s linear infinite; }
+  .seasonal-modal-backdrop { animation: seasonal-modal-fade 200ms ease-out both; }
+  .seasonal-modal-card { animation: seasonal-modal-rise 280ms cubic-bezier(.2, .75, .25, 1) both; }
+}
+
+@keyframes seasonal-snow-drift {
+  from { background-position: 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: -70px 240px, 50px 200px, -90px 300px, 60px 260px; }
+}
+
+@keyframes seasonal-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes seasonal-modal-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-snowfall,
+  .seasonal-modal-backdrop,
+  .seasonal-modal-card { animation: none !important; }
+}
