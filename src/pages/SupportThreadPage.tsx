@@ -20,6 +20,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     typeof location.state?.draft === 'string' ? location.state.draft : '',
   )
   const [busy, setBusy] = useState(false)
+  const [online,setOnline] = useState(true)
   const [notice, setNotice] = useState(
     location.state?.firstMessageFailed
       ? 'Conversation created. Your first message could not be confirmed; please send it here.'
@@ -36,6 +37,13 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
+  useEffect(() => {
+    const sync = () => setOnline(typeof navigator === 'undefined' || navigator.onLine)
+    sync()
+    window.addEventListener('online',sync)
+    window.addEventListener('offline',sync)
+    return () => { window.removeEventListener('online',sync); window.removeEventListener('offline',sync) }
+  },[])
   useEffect(() => watchSupport(supabase, {owner, ticket:id}, () => {
     void mutate().catch(() => undefined)
   }), [owner, id, mutate])
@@ -50,6 +58,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   const assistantMode = data && typeof data.conversation.human_requested === 'boolean' && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
     (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
+  const firstUnreadMessageId = data?.messages.find(message => message.sender_role !== 'member' && !message.read_by_member)?.id
   async function retryAssistant() {
     setBusy(true)
     const ok = await memberAction(id, 'assistant')
@@ -60,6 +69,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
 
   async function send(event: FormEvent) {
     event.preventDefault()
+    if (!online) { setNotice('You’re offline. Your draft remains on screen; reconnect before sending.'); return }
     if (!draft.trim() || sending.current || busy || closed) return
     sending.current = true
     setBusy(true)
@@ -119,43 +129,29 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             </button>
           )}
         </header>
-        <div className="space-y-4 bg-slate-50 p-4 sm:p-7">
+        {!online && <p role="status" className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">You’re offline. Your existing conversation is saved. Reconnect before sending.</p>}
+        <div role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions" className="max-h-[min(62vh,720px)] space-y-4 overflow-y-auto bg-slate-50 p-4 sm:p-7">
           {error ? (
-            <button onClick={() => void mutate()}>Unable to load this thread. Retry</button>
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Unable to load this conversation. Your messages remain private. <button className="ml-1 font-semibold underline" onClick={() => void mutate()}>Retry</button></div>
           ) : !data ? (
-            'Loading messages…'
+            <p role="status" className="text-sm text-slate-500">Loading your secure conversation…</p>
           ) : !data.messages.length ? (
-            'No messages yet.'
+            <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">No messages yet. Send a note to begin your conversation.</p>
           ) : (
             data.messages.map((m) => (
-              <article
-                key={m.id}
-                className={
-                  'w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ' +
-                  (m.sender_role === 'member'
-                    ? 'ml-auto bg-[#0504AA] text-white'
-                    : 'border bg-white text-[#07142D]')
-                }
-              >
-                <strong className="block text-xs">
-                  {m.sender_role === 'member'
-                    ? 'You'
-                    : m.sender_role === 'system'
-                      ? m.body.startsWith('EVERMONT AI Support: ')
-                        ? 'EVERMONT AI Support · AI-generated'
-                        : 'System notice'
-                      : 'EVERMONT Support'}
-                </strong>
-                <p className="my-1">
-                  {m.sender_role === 'system' ? m.body.replace(/^EVERMONT AI Support: /, '') : m.body}
-                </p>
-                <time className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
-              </article>
+              <div key={m.id}>
+                {m.id === firstUnreadMessageId && <div role="separator" aria-label="Unread messages" className="my-2 flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider text-[#0504AA]"><span className="h-px flex-1 bg-[#C9A227]/70" />Unread messages<span className="h-px flex-1 bg-[#C9A227]/70" /></div>}
+                <article className={'w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ' + (m.sender_role === 'member' ? 'ml-auto bg-[#0504AA] text-white' : 'border border-slate-200 bg-white text-[#07142D]')}>
+                  <strong className="block text-xs">{m.sender_role === 'member' ? 'You' : m.sender_role === 'system' ? m.body.startsWith('EVERMONT AI Support: ') ? 'EVERMONT AI Support · AI-generated' : 'System notice' : 'EVERMONT Support'}</strong>
+                  <p className="my-1">{m.sender_role === 'system' ? m.body.replace(/^EVERMONT AI Support: /, '') : m.body}</p>
+                  <time dateTime={m.created_at} className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
+                </article>
+              </div>
             ))
           )}
         </div>
         {pendingAnswer && <div role="status" className="flex flex-wrap items-center gap-3 border-t bg-blue-50 px-5 py-3 text-sm">Waiting for EVERMONT AI. Your question is saved.
-          <button type="button" disabled={busy} className="font-semibold underline" onClick={() => void retryAssistant()}>{busy ? 'Checking…' : 'Check for a reply'}</button>
+          <button type="button" disabled={busy || !online} className="font-semibold underline" onClick={() => void retryAssistant()}>{busy ? 'Checking…' : 'Check for a reply'}</button>
         </div>}
         {notice && (
           <p role="status" className="px-5 py-2 text-sm">
@@ -175,9 +171,10 @@ function Thread({ owner, id }: { owner: string; id: string }) {
               <textarea
                 disabled={busy}
                 id="reply"
-                className="rounded-xl border p-3"
+                className="min-h-28 w-full rounded-xl border border-slate-200 p-3 outline-none focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100"
                 value={draft}
-                onChange={(e) => { setDraft(e.target.value); typingState.typing() }}
+                onChange={(e) => { setDraft(e.target.value); if (online) typingState.typing() }}
+                onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }}
                 maxLength={4000}
                 rows={3}
                 required
@@ -186,7 +183,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <small>Never share passwords, PINs or sign-in codes.</small>
                 <button
-                  disabled={busy || !draft.trim()}
+                  disabled={busy || !online || !draft.trim()}
                   className="inline-flex items-center gap-2 rounded-xl bg-[#0504AA] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                 >
                   <Send size={15} /> {busy ? 'Working…' : 'Send message'}
