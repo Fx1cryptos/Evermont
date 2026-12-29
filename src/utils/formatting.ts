@@ -34,10 +34,7 @@ export const formatTime = (date: string | Date): string => {
   }).format(d)
 }
 
-export const maskAccountNumber = (accountNumber: string): string => {
-  if (accountNumber.length <= 4) return accountNumber
-  return `****${accountNumber.slice(-4)}`
-}
+export { maskAccount as maskAccountNumber } from '../lib/bankingServices'
 
 export const timeAgo = (date: string | Date): string => {
   const d = typeof date === 'string' ? new Date(date) : date

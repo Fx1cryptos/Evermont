@@ -92,7 +92,7 @@ export const PortalShell: React.FC<React.PropsWithChildren<{ title: string; eyeb
         <details key={to} open={['/services/ach','/services/wire','/services/transfer','/services/bill-pay','/services/check-deposit','/services/mobile-deposit'].includes(location.pathname) || undefined}>
           <summary className="cursor-pointer rounded-xl px-3 py-2.5 text-[13px] font-semibold text-slate-700 hover:bg-slate-100"><Icon className="mr-2 inline size-4" />{label}</summary>
           <div className="ml-5 grid border-l border-slate-200 pl-2">{[
-            ['ACH payments',to], ['Transfers','/services/transfer'], ['Wire transfers','/services/wire'], ['Pay bills','/services/bill-pay'], ['Check deposits','/services/check-deposit'], ['Mobile deposits','/services/mobile-deposit']
+            ['ACH (unavailable)',to], ['Transfers','/services/transfer'], ['Wire (unavailable)','/services/wire'], ['Pay bills','/services/bill-pay'], ['Check deposits','/services/check-deposit'], ['Mobile deposits','/services/mobile-deposit']
           ].map(([name,path]) => <NavLink key={path} to={path} className={navClass} onClick={onNavigate}>{name}</NavLink>)}</div>
         </details>
       ) : <NavLink key={to} to={to} className={navClass} onClick={onNavigate}><Icon className="size-4 shrink-0" aria-hidden="true" />{label}{to === ROUTES.SUPPORT && incoming != null && <span aria-live="polite">({incoming})</span>}</NavLink>)}</div>

@@ -226,6 +226,7 @@ export const MemberDashboardPage: React.FC = () => {
             All accounts <ArrowUpRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
+        <p className="mt-2 text-sm text-slate-600">Routing number pending · ACH and wire transfers unavailable</p>
         {accounts.length ? <ul className="mt-3 grid gap-3 sm:grid-cols-2">{accounts.map(account => (
           <li key={account.id} className="account-tile min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold capitalize text-[#0504AA]"><Landmark aria-hidden="true" className="mr-2 inline size-4"/>{account.accountType}</p>
@@ -262,7 +263,7 @@ export const MemberDashboardPage: React.FC = () => {
         <h2 id="services-title" className="private-heading">Banking services</h2>
         <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[...GATED_FEATURES.filter(item=>item.key!=='digital-assets'),
+          {[...GATED_FEATURES.filter(item=>!['digital-assets','ach','wire'].includes(item.key)),
             {key:'digital-assets',title:'Digital Assets',path:'/digital-assets/overview'},
             {key:'profile',title:'Beneficiaries',path:ROUTES.BENEFICIARIES},
           ].map(({key,title,path}) => {

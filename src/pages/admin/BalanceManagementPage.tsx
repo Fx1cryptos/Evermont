@@ -1,3 +1,5 @@
+import { supportRequest } from '@/services/adminSupportRequest'
+import { maskAccount } from '@/lib/bankingServices'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { useLocation } from 'react-router-dom'
@@ -60,7 +62,6 @@ interface Detail {
     timestamp: string
     staff_id: string
     action: string
-    details: Record<string, unknown>
   }[]
 }
 async function read<T>(
@@ -100,13 +101,17 @@ function BalanceManagementWorkspace() {
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
   const enabled = role === 'SUPER_ADMIN' && !!user
+  const report = <T,>(operation:string, args:Record<string,unknown>) =>
+    supportRequest<T>('/api/admin-center?view=account-operations',{
+      method:'POST',body:JSON.stringify({operation,...args}),
+    },user!.id)
   const [queuePage, setQueuePage] = useState(0)
   const queue = useSWR(
     enabled && path.includes('reconciliation')
       ? ['funding-queue', user?.id, queuePage]
       : null,
     () =>
-      read<
+      report<
         {
           account_id: string
           account_number: string
@@ -118,11 +123,11 @@ function BalanceManagementWorkspace() {
   )
   const members = useSWR(
     enabled && search ? ['balance-search', user?.id, search] : null,
-    () => read<Match[]>('balance_review', { p_search: search }),
+    () => report<Match[]>('balance_review', { p_search: search }),
   )
   const detail = useSWR(
     enabled && id ? ['balance-detail', user?.id, id, page] : null,
-    () => read<Detail>('balance_detail', { p_account: id, p_page: page }),
+    () => report<Detail>('balance_detail', { p_account: id, p_page: page }),
   )
   const pendingIntents = useSWR(
     enabled && id ? ['pending-funding-intents', user?.id, id] : null,
@@ -280,7 +285,7 @@ function BalanceManagementWorkspace() {
                             clear()
                           }}
                         >
-                          {r.account_number} · {r.reference} · {r.amount}{' '}
+                          {maskAccount(r.account_number)} · {r.reference} · {r.amount}{' '}
                           {r.currency}
                         </button>
                       </li>
@@ -311,6 +316,12 @@ function BalanceManagementWorkspace() {
                 e.preventDefault()
                 select('')
                 clear()
+                if (/^\d{5,}$/.test(query.trim())) {
+                  setSearch('')
+                  setQuery('')
+                  setNotice('Search by name, email or member ID. Do not enter an account number.')
+                  return
+                }
                 setSearch(query.trim())
               }}
             >
@@ -324,7 +335,7 @@ function BalanceManagementWorkspace() {
                   required
                   disabled={busy}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Name, email, ID or number"
+                  placeholder="Name, email or member ID"
                 />
               </label>
               <button
@@ -352,7 +363,7 @@ function BalanceManagementWorkspace() {
                           clear()
                         }}
                       >
-                        {m.member_name} · {m.email} · {m.account_number}
+                        {m.member_name} · {m.email} · {maskAccount(m.account_number)}
                       </button>
                     </li>
                   ))}
@@ -368,7 +379,7 @@ function BalanceManagementWorkspace() {
               d && (
                 <>
                   <h2 className="text-xl">
-                    {d.account} · {d.status} · {d.currency}
+                    {maskAccount(d.account)} · {d.status} · {d.currency}
                   </h2>
                   <dl className="grid gap-3 sm:grid-cols-3">
                     {[
@@ -583,14 +594,7 @@ function BalanceManagementWorkspace() {
                   <h2>Administrative audit history</h2>
                   {!d.audit.length && <p>No linked audit records.</p>}
                   {d.audit.map((a) => (
-                    <details key={a.id}>
-                      <summary>
-                        {a.timestamp} · {a.action} · {a.staff_id}
-                      </summary>
-                      <pre className="overflow-auto whitespace-pre-wrap">
-                        {JSON.stringify(a.details, null, 2)}
-                      </pre>
-                    </details>
+                    <p key={a.id}>{a.timestamp} · {a.action} · {a.staff_id}</p>
                   ))}
                 </>
               )

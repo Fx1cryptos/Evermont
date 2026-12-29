@@ -1,6 +1,7 @@
 // Fixed read models only. The service client must never accept table/column names from the caller.
 import { authenticateSupportUser, getBearerToken, getQueryString, getSupabaseAdmin, setJsonHeaders, type RequestLike, type ResponseLike } from './_lib/support.js'
 import { readCurrencyTotals } from './_lib/dashboardTotals.js'
+import { accountReport } from './_lib/accountReports.js'
 import { complaintCategories } from '../shared/supportCategories.js'
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
@@ -10,7 +11,8 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
   setJsonHeaders(res, 'GET, POST')
   const searching = req.method === 'POST' && req.query?.action === 'search' && ['members','transactions','register'].includes(getQueryString(req,'view') || '')
   const creditPost = req.method === 'POST' && getQueryString(req,'view') === 'credits' && getQueryString(req,'action') === 'post'
-  if (req.method !== 'GET' && !searching && !creditPost) return res.status(405).json({error:'Read-only endpoint.'})
+  const accountPost = req.method === 'POST' && getQueryString(req,'view') === 'account-operations'
+  if (req.method !== 'GET' && !searching && !creditPost && !accountPost) return res.status(405).json({error:'Read-only endpoint.'})
   const token = getBearerToken(req)
   if (!token) return res.status(401).json({error:'Sign in required.'})
   try {
@@ -19,12 +21,17 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (!actor) return res.status(401).json({error:'Session unavailable.'})
     if (actor.role !== 'SUPER_ADMIN') return res.status(403).json({error:'Verified Super Admin access required.'})
     const view = getQueryString(req,'view')
-    if (creditPost) {
+    if (creditPost || accountPost) {
       // The RPC runs as service_role. Verify the original session here, never its service JWT.
       const verified = await db.auth.getClaims(token)
       if (verified.error || verified.data?.claims.sub !== actor.id ||
           verified.data.claims.aal !== 'aal2' || !actor.hasVerifiedFactor) {
-        return res.status(403).json({error:'A verified authenticator and multi-factor sign-in are required to change Credits.'})
+        return res.status(403).json({error:'A verified authenticator and multi-factor sign-in are required for financial operations.'})
+      }
+      if (accountPost) {
+        const result = await accountReport(db,token,req.body)
+        if (!result) return res.status(400).json({error:'Invalid account operation.'})
+        return res.status(200).json(result)
       }
       const body = req.body as { member?: unknown; request?: unknown; operation?: unknown; units?: unknown; reason?: unknown } | null
       const target = body?.member

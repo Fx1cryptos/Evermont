@@ -81,7 +81,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         }
         const accounts = await client.from('accounts').select('account_number').eq('user_id', conversation.user_id)
         const accountRefs = (accounts.data || []).flatMap(row =>
-          typeof row.account_number === 'string' && row.account_number.length >= 4 ? ['••••' + row.account_number.slice(-4)] : [])
+          typeof row.account_number === 'string' && /^[0-9]{5,17}$/.test(row.account_number) ? ['••••' + row.account_number.slice(-4)] : [])
         const metadata = memberData.user?.user_metadata ?? {}
         const name = [metadata.first_name, metadata.last_name].filter(Boolean).join(' ')
           || metadata.full_name

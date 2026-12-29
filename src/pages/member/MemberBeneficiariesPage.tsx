@@ -21,6 +21,7 @@ export function BeneficiariesPage() {
   return <PortalShell title="Beneficiaries" eyebrow="Account planning">
     <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <h2 className="font-semibold text-[#07142D]">Your beneficiaries</h2>
+      <p className="mt-2 text-sm text-slate-600">This list follows your membership. Do not use it to send ACH or wire payments.</p>
       {state === 'ready' && rows.length ? <ul className="mt-4 divide-y">{rows.map(row => <li key={row.id} className="py-3">{row.name}</li>)}</ul>
         : <p role="status" className="mt-3 text-sm text-slate-600">{state === 'loading' ? 'Loading beneficiaries…' : state === 'unavailable' ? 'Beneficiary records are currently unavailable.' : 'No beneficiaries are on file.'}</p>}
     </section>

@@ -15,6 +15,20 @@ type Step = 'edit' | 'review'
 const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value)
 
 export const MemberBankingServicePage: React.FC<{ service: BankingServiceKey }> = ({ service }) => {
+  if (service === 'ach' || service === 'wire') {
+    const meta = BANKING_SERVICES[service]
+    return <PortalShell title={meta.title} eyebrow="Banking service">
+      <section className="private-surface p-6">
+        <h2 className="private-heading">Routing number pending</h2>
+        <p className="my-3">ACH and wire transfers are unavailable. No payment instructions can be submitted.</p>
+        <Link className="font-semibold underline" to={ROUTES.ACCOUNTS}>View accounts</Link>
+      </section>
+    </PortalShell>
+  }
+  return <DepositService service={service} />
+}
+
+const DepositService: React.FC<{ service: 'mobile' | 'check' }> = ({ service }) => {
   const meta = BANKING_SERVICES[service]
   const { user, loading: authLoading } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])

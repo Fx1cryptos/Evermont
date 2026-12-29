@@ -1,0 +1,188 @@
+-- REVIEW ONLY: rehearse on a disposable copy. Intentionally ends in ROLLBACK.
+-- Requires signed-off dependency inventory, exclusive maintenance window,
+-- pre-cutover backup, December financial authorization and service_requests.
+begin;
+set local lock_timeout = '5s';
+set local search_path = pg_catalog;
+set local row_security = off;
+lock table public.accounts in access exclusive mode;
+
+do $$
+declare
+  col smallint;
+begin
+  select attnum into strict col from pg_attribute
+    where attrelid='public.accounts'::regclass and attname='account_number'
+      and atttypid='text'::regtype and attnotnull and not attisdropped;
+  if not exists (select from pg_constraint where conrelid='public.accounts'::regclass
+      and contype='u' and conkey=array[col] and not condeferrable)
+    or exists (select from pg_constraint where confrelid='public.accounts'::regclass and col=any(confkey))
+    or exists (select from pg_trigger where tgrelid='public.accounts'::regclass and not tgisinternal
+      and tgname not in ('accounts_super_admin_opening_guard','preserve_account_identity'))
+    or exists (select from pg_rewrite where ev_class='public.accounts'::regclass)
+    or not exists (select from pg_class where oid='public.accounts'::regclass
+      and relrowsecurity and relkind='r' and not relhassubclass)
+    or not exists (select from pg_trigger where tgrelid='public.accounts'::regclass
+      and tgname='accounts_super_admin_opening_guard' and tgenabled in ('O','A')
+      and tgfoid='public.guard_account_opening()'::regprocedure)
+    or to_regprocedure('public.require_financial_operator()') is null
+    or to_regprocedure('public.create_member_checking_account(uuid,text)') is null
+    or to_regclass('public.audit_logs') is null
+    or exists(select from public.accounts where account_number !~ '^[0-9]{1,17}$')
+  then raise exception 'Unreviewed account dependency, legacy format or missing authorization/audit prerequisite'; end if;
+end $$;
+
+create schema evermont_identifiers;
+revoke all on schema evermont_identifiers from public,anon,authenticated,service_role;
+
+-- Permanent tombstones deliberately survive account closure/deletion.
+create table evermont_identifiers.reservations (
+  number_text text primary key,
+  account_id uuid not null,
+  kind text not null check(kind in ('legacy','conversion','opening')),
+  previous_number text unique references evermont_identifiers.reservations(number_text),
+  recorded_at timestamptz not null default clock_timestamp(),
+  operator_name name not null default session_user,
+  actor_id uuid default auth.uid(),
+  unique(account_id,kind),
+  check ((kind='conversion') = (previous_number is not null)),
+  check (kind='legacy' or number_text ~ '^[1-9][0-9]{11}$')
+);
+alter table evermont_identifiers.reservations enable row level security;
+revoke all on evermont_identifiers.reservations from public,anon,authenticated,service_role;
+
+-- First 48 random bits of a v4 UUID exclude version/variant bits.
+-- 312 complete blocks of 900 billion; reject the incomplete tail.
+create function evermont_identifiers.allocate(target uuid, previous text)
+returns text language plpgsql volatile security definer set search_path='' as $$
+declare
+  sample bigint;
+  candidate text;
+begin
+  for attempt in 1..64 loop
+    sample := ('x'||left(replace(pg_catalog.gen_random_uuid()::text,'-',''),12))::bit(48)::bigint;
+    if sample >= 280800000000000 then continue; end if;
+    candidate := (100000000000 + sample % 900000000000)::text;
+    insert into evermont_identifiers.reservations(number_text,account_id,kind,previous_number)
+      values(candidate,target,case when previous is null then 'opening' else 'conversion' end,previous)
+      on conflict(number_text) do nothing;
+    if found then return candidate; end if;
+  end loop;
+  raise exception 'Account number allocation unavailable';
+end $$;
+revoke all on function evermont_identifiers.allocate(uuid,text) from public,anon,authenticated,service_role;
+
+create temporary table before_conversion on commit drop as
+  select id,account_number,to_jsonb(a)-'account_number' as invariant from public.accounts a;
+insert into evermont_identifiers.reservations(number_text,account_id,kind)
+  select account_number,id,'legacy' from pg_temp.before_conversion;
+update public.accounts a set account_number=evermont_identifiers.allocate(a.id,a.account_number);
+do $$
+begin
+  if exists (
+    select from pg_temp.before_conversion b full join public.accounts a on a.id=b.id
+    left join evermont_identifiers.reservations r on r.number_text=a.account_number
+    where b.id is null or a.id is null or b.invariant is distinct from (to_jsonb(a)-'account_number')
+      or r.account_id is distinct from b.id or r.previous_number is distinct from b.account_number
+  ) then raise exception 'Conversion invariant failed'; end if;
+end $$;
+
+alter table public.accounts alter column account_number drop default,
+  add constraint evermont_number_format check (account_number ~ '^[1-9][0-9]{11}$');
+
+create function evermont_identifiers.assign_number() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if tg_op='INSERT' then
+    if new.account_number is not null then
+      raise exception 'Explicit account numbers are not accepted';
+    end if;
+    if exists(select from evermont_identifiers.reservations where account_id=new.id) then
+      raise exception 'Account UUID already reserved';
+    end if;
+    new.account_number := evermont_identifiers.allocate(new.id,null);
+  elsif new.id is distinct from old.id or new.account_number is distinct from old.account_number then
+    raise exception 'Account identifiers are immutable';
+  end if;
+  return new;
+end $$;
+revoke all on function evermont_identifiers.assign_number() from public,anon,authenticated,service_role;
+create trigger zz_assign_account_number before insert or update of id,account_number
+on public.accounts for each row execute function evermont_identifiers.assign_number();
+
+create or replace function public.create_member_checking_account(
+  p_member_id uuid,
+  p_currency text default 'USD'
+)
+returns table(account_id uuid, account_number text, account_type text, currency text, balance numeric)
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_account_id uuid;
+  v_account_number text;
+  v_currency text := upper(btrim(coalesce(p_currency,'')));
+begin
+  perform public.require_financial_operator();
+  if p_member_id is null or not exists (
+    select 1 from public.profiles where id = p_member_id
+  ) then
+    raise exception 'Member profile not found' using errcode = '22023';
+  end if;
+  if v_currency !~ '^[A-Z]{3}$' then
+    raise exception 'Currency must be a three-letter ISO code' using errcode = '22023';
+  end if;
+
+  v_account_id := gen_random_uuid();
+  perform set_config('app.account_opening_actor', v_actor::text, true);
+
+  insert into public.accounts(id,user_id,account_type,balance,currency,status)
+  values(v_account_id,p_member_id,'checking',0,v_currency,'active')
+  returning accounts.account_number into v_account_number;
+
+  insert into public.audit_logs(staff_id,action,resource_type,resource_id,details,status,timestamp)
+  values(
+    v_actor,'member_checking_account_opened','accounts',v_account_id::text,
+    jsonb_build_object('member_id',p_member_id,'account_last4',right(v_account_number,4),
+                       'account_type','checking','currency',v_currency,'opening_balance',0),
+    'success',now()
+  );
+
+  perform set_config('app.account_opening_actor','',true);
+  return query select v_account_id,v_account_number,'checking'::text,v_currency,0::numeric;
+exception when others then
+  perform set_config('app.account_opening_actor','',true);
+  raise;
+end;
+$$;
+
+revoke all on function public.create_member_checking_account(uuid,text) from public,anon,service_role;
+grant execute on function public.create_member_checking_account(uuid,text) to authenticated;
+
+-- This release cannot activate either rail, even if verification is recorded.
+create table evermont_identifiers.institution_routing (
+  institution_id text primary key check (institution_id='evermont'),
+  institution_name text not null,
+  official_aba text check (official_aba ~ '^[0-9]{9}$' and official_aba <> '000000000'),
+  verification text not null default 'pending' check (verification in ('pending','verified','revoked')),
+  effective_date date,
+  evidence_ref uuid,
+  ach_enabled boolean not null default false,
+  wire_enabled boolean not null default false,
+  check (verification <> 'verified' or
+    (official_aba is not null and effective_date is not null and evidence_ref is not null)),
+  constraint rails_locked_pending_separate_release check (not ach_enabled and not wire_enabled)
+);
+alter table evermont_identifiers.institution_routing enable row level security;
+revoke all on evermont_identifiers.institution_routing from public,anon,authenticated,service_role;
+insert into evermont_identifiers.institution_routing(institution_id,institution_name)
+values('evermont','Evermont Credit Union');
+
+-- Preserve historical requests; block new external requests even under existing permissive policies.
+alter table public.service_requests enable row level security;
+create policy external_rails_closed on public.service_requests as restrictive
+  for insert to public with check (service_type not in ('ach','wire'));
+
+rollback;

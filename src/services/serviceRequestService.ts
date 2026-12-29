@@ -38,6 +38,9 @@ export async function serviceImageBucketReady(): Promise<boolean> {
  * Full account numbers are never sent. This does not write ledger rows.
  */
 export async function insertPendingServiceRequest(memberId: string, draft: ServiceRequestDraft): Promise<void> {
+  if (draft.serviceType !== 'mobile_deposit' && draft.serviceType !== 'check_deposit') {
+    throw Error('Routing number pending. External transfers are disabled.')
+  }
   const { error } = await supabase.from(TABLE).insert({
     member_id: memberId,
     created_by: memberId,

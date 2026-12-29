@@ -2015,3 +2015,56 @@ test('recorded activity merges both registers before filtering and preserves ref
  assert.equal((await page({search:'wire-11'})).rows[0].referenceId,'Wire-11')
  assert.equal((await page({sort:'highest'})).rows[0].referenceId,'Wire-9')
 })
+
+test('member account selectors omit the raw number, including on older schemas',async()=>{
+  const {accountService}=await load('/src/services/accountService.ts')
+  let legacy=false
+  transport=async url=>{
+    const projection=url.searchParams.get('select')
+    assert.doesNotMatch(projection,/account_number|\*/)
+    assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+    if(legacy && projection.includes('account_suffix')) return json({code:'42703'},400)
+    return json([{id:ticket,user_id:member,account_number:'123456789012',account_suffix:legacy?null:'9012'}])
+  }
+  const [a]=await accountService.getAccounts(member)
+  assert.equal(a.accountNumber,'••••9012')
+  assert.doesNotMatch(JSON.stringify(a),/123456789012/)
+  legacy=true
+  assert.equal((await accountService.getAccountById(ticket,member)).accountNumber,'')
+})
+
+test('staff account operations pin the AAL2 bearer and omit raw identifiers and audit details',async()=>{
+  const handler=(await load('/api/admin-center.ts')).default
+  env('SUPABASE_URL',origin)
+  env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+  env('VERCEL_ENV','test')
+  env('VITE_SUPABASE_URL',origin)
+  let calls=0
+  const raw='123456789012'
+  async function invoke(operation,role='SUPER_ADMIN',token=creditSession()){
+    transport=async(url,opts)=>{
+      if(url.pathname.endsWith('/auth/v1/user'))return json({id:member,factors:[{status:'verified'}]})
+      if(url.pathname.endsWith('/admin_roles'))return json(role?[{role}]:[])
+      calls++
+      assert.equal(new Headers(opts.headers).get('authorization'),'Bearer '+token)
+      assert.ok(url.pathname.endsWith('/rpc/'+operation))
+      if(operation==='balance_detail')return json({account:raw,rows:[],requests:[],audit:[{action:'opened',details:{account_number:raw}}]})
+      return json([{account_id:ticket,account_number:raw,unexpected:raw}])
+    }
+    const res={status(n){this.code=n;return this},setHeader(){},json(data){this.data=data}}
+    await handler({method:'POST',query:{view:'account-operations'},headers:{authorization:'Bearer '+token},
+      body:{operation,p_member_id:ticket,p_account:ticket,p_currency:'USD',p_page:0,p_search:'Alice'}},res)
+    return res
+  }
+  for(const role of [null,'ADMIN','READ_ONLY']) assert.equal((await invoke('balance_detail',role)).code,403)
+  assert.equal((await invoke('balance_detail','SUPER_ADMIN',creditSession('aal1'))).code,403)
+  assert.equal((await invoke('not_approved')).code,400)
+  assert.equal(calls,0)
+  for(const operation of ['balance_detail','create_member_checking_account','balance_review','pending_balance_reviews']){
+    const result=await invoke(operation)
+    assert.equal(result.code,200)
+    assert.match(JSON.stringify(result.data),/••••9012/)
+    assert.doesNotMatch(JSON.stringify(result.data),/123456789012|details/)
+  }
+  assert.equal(calls,4)
+})

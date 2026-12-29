@@ -1,3 +1,5 @@
+import { supportRequest } from '@/services/adminSupportRequest'
+import { maskAccount } from '@/lib/bankingServices'
 import { useState, type FormEvent } from 'react'
 import { FinancialAccess } from '@/components/admin/FinancialAccess'
 import { AdminLayout } from '@/components/admin/AdminLayout'
@@ -43,13 +45,11 @@ function AccountOpeningWorkspace() {
     if (!window.confirm(`Open a new checking account for ${selected.first_name ?? ''} ${selected.last_name ?? ''} (${selected.email})? It will start with a zero balance.`)) return
     setBusy(true); setError(''); setCreated(null)
     try {
-      const { data, error: rpcError } = await supabase.rpc('create_member_checking_account',{
-        p_member_id:selected.member_id,p_currency:currency,
-      })
-      if (rpcError) throw rpcError
-      const result = Array.isArray(data) ? data[0] : data
+      const result = await supportRequest<CreatedAccount>('/api/admin-center?view=account-operations',{
+        method:'POST',body:JSON.stringify({operation:'create_member_checking_account',p_member_id:selected.member_id,p_currency:currency}),
+      },user!.id)
       if (!result?.account_id || !result?.account_number) throw new Error('Missing account result')
-      setCreated(result as CreatedAccount)
+      setCreated(result)
     } catch {
       setError('Account creation was not confirmed. Refresh the member record and audit history before retrying.')
     } finally { setBusy(false) }
@@ -91,9 +91,9 @@ function AccountOpeningWorkspace() {
         </div>}
         {created && <div role="status" className="rounded border border-emerald-700 bg-emerald-950 p-4">
           <h2 className="font-semibold text-emerald-300">Account created</h2>
-          <p>Account number: <strong>{created.account_number}</strong></p>
+          <p>Account number: <strong>{maskAccount(created.account_number)}</strong></p>
           <p>Type: Checking · Currency: {created.currency} · Opening balance: {created.balance} {created.currency}</p>
-          <p className="mt-2 text-sm text-slate-300">The account opening has been recorded in the administrative audit log. Funding is a separate operation and is not included here.</p>
+          <p className="mt-2 text-sm text-slate-300">Funding is a separate operation and is not included here.</p>
         </div>}
         {error && <p role="alert" className="text-amber-300">{error}</p>}
       </>}

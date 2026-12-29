@@ -144,6 +144,9 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   fixture.alerts={notifications:[{id:'notice',title:'Member alert',message:'Private details',read:false}],unreadCount:25}
   await act(async()=>root.root.findByProps({children:'Retry accounts'}).props.onClick())
   assert.match(view(),/25 unread alerts/)
+  assert.match(view(),/Routing number pending/)
+  assert.match(view(),/••••3456/)
+  assert.doesNotMatch(view(),/123456|services\/ach|services\/wire/)
   assert.match(view(),/Private details/)
   assert.match(view(),/Fixture activity/)
   assert.match(view(),/\$12\.34/)
@@ -256,4 +259,21 @@ test('lost inbox opens a human review draft and cannot submit under a different 
   assert.equal(calls[0][2],'Account Access: Sign-in email recovery')
   assert.equal(calls[0][4],'Bearer fixture')
   root.unmount()
+})
+
+test('account numbers stay masked and pending routing never collects or submits payment instructions',async()=>{
+  const {maskAccount}=await server.ssrLoadModule('/src/lib/bankingServices.ts')
+  assert.equal(maskAccount('100000001234'),'••••1234')
+  for(const value of ['1234','12','',null,undefined,'legacy']) assert.equal(maskAccount(value),'••••')
+  const {MemberBankingServicePage}=await server.ssrLoadModule('/src/pages/member/MemberBankingServicePage.tsx')
+  const {insertPendingServiceRequest}=await server.ssrLoadModule('/src/services/serviceRequestService.ts')
+  for(const service of ['ach','wire']){
+    let root
+    await act(async()=>{root=create(React.createElement(MemoryRouter,null,React.createElement(MemberBankingServicePage,{service})))})
+    assert.match(JSON.stringify(root.toJSON()),/Routing number pending/)
+    assert.equal(root.root.findAllByType('input').length,0)
+    assert.equal(root.root.findAllByType('form').length,0)
+    await assert.rejects(insertPendingServiceRequest('member',{serviceType:service}),/External transfers are disabled/)
+    await act(async()=>root.unmount())
+  }
 })
