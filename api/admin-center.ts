@@ -1,6 +1,7 @@
 // Fixed read models only. The service client must never accept table/column names from the caller.
 import { authenticateSupportUser, getBearerToken, getQueryString, getSupabaseAdmin, setJsonHeaders, type RequestLike, type ResponseLike } from './_lib/support.js'
 import { readCurrencyTotals } from './_lib/dashboardTotals.js'
+import { reportText } from '../shared/reportText.js'
 import { accountReport } from './_lib/accountReports.js'
 import { complaintCategories } from '../shared/supportCategories.js'
 
@@ -29,6 +30,9 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         return res.status(403).json({error:'A verified authenticator and multi-factor sign-in are required for financial operations.'})
       }
       if (accountPost) {
+        // These legacy RPCs are not part of the inspected production contract.
+        if (process.env.VERCEL_ENV === 'production' || process.env.VITE_REVIEW_BALANCE_WORKSPACE !== 'true')
+          return res.status(503).json({error:'Account operations are unavailable pending database approval.'})
         const result = await accountReport(db,token,req.body)
         if (!result) return res.status(400).json({error:'Invalid account operation.'})
         return res.status(200).json(result)
@@ -143,7 +147,15 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (!query) return res.status(400).json({error:'Unsupported report or filter.'})
     const result = await query.range(page*25,page*25+25)
     if (result.error || !result.data) throw Error()
-    const pageRows = result.data.slice(0,25)
+    const pageRows = result.data.slice(0,25).map(row => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('Invalid report row')
+      const safe:Record<string,unknown> = {...row}
+      for (const key of ['reference','reference_id','description','category','reason','subject','evidence']) {
+        const text = safe[key]
+        if (text != null) safe[key] = typeof text === 'string' ? reportText(text) : null
+      }
+      return safe
+    })
     if (view === 'members' && member && pageRows.length) {
       const profile: unknown = pageRows[0]
       if (pageRows.length !== 1 || !profile || typeof profile !== 'object' || !('id' in profile) || profile.id !== member) {

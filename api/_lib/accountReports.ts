@@ -1,3 +1,4 @@
+import { reportText } from '../../shared/reportText.js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
@@ -28,7 +29,7 @@ function safeField(key: string, value: unknown) {
   } else if (key === 'verified') {
     if (typeof value === 'boolean') return value
   } else if (typeof value === 'string') {
-    return value.normalize('NFKC').replace(/[^0-9]/g,'').length > 4 ? '[redacted]' : value
+    return reportText(value)
   }
   throw Error('Invalid account report field')
 }

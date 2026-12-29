@@ -1,3 +1,4 @@
+import {reportText} from '../../shared/reportText'
 /**
  * Maps a public.ledger_entries row into the activity shown to members and admins.
  *
@@ -107,13 +108,13 @@ export function mapLedgerRow(row: LedgerRowInput): MappedLedgerEntry {
     id: String(row.id || ''),
     accountId: String(row.account_id || ''),
     memberId: String(row.member_id || ''),
-    referenceId: row.reference_id ? String(row.reference_id) : '',
-    entryType: row.entry_type ? String(row.entry_type) : '',
+    referenceId: row.reference_id ? reportText(String(row.reference_id)) : '',
+    entryType: row.entry_type ? reportText(String(row.entry_type)) : '',
     amount: amount ?? classification.displayAmount,
     debit: asLedgerDecimal(row.debit),
     credit: asLedgerDecimal(row.credit),
-    description: row.description ? String(row.description) : '',
-    category: row.category ? String(row.category) : '',
+    description: row.description ? reportText(String(row.description)) : '',
+    category: row.category ? reportText(String(row.category)) : '',
     status,
     balanceAfter: asLedgerDecimal(row.balance_after),
     createdAt: row.created_at ? String(row.created_at) : '',

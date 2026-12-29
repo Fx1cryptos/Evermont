@@ -79,9 +79,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
           messages.push(...(page || []))
           if (!page || page.length < 200) break
         }
-        const accounts = await client.from('accounts').select('account_number').eq('user_id', conversation.user_id)
+        const accounts = await client.from('accounts').select('account_suffix').eq('user_id', conversation.user_id)
         const accountRefs = (accounts.data || []).flatMap(row =>
-          typeof row.account_number === 'string' && /^[0-9]{5,17}$/.test(row.account_number) ? ['••••' + row.account_number.slice(-4)] : [])
+          typeof row.account_suffix === 'string' && /^[0-9]{4}$/.test(row.account_suffix) ? ['••••' + row.account_suffix] : [])
         const metadata = memberData.user?.user_metadata ?? {}
         const name = [metadata.first_name, metadata.last_name].filter(Boolean).join(' ')
           || metadata.full_name

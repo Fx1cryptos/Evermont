@@ -2062,6 +2062,9 @@ test('staff account operations pin the AAL2 bearer and omit raw identifiers and 
   }
   for(const role of [null,'ADMIN','READ_ONLY']) assert.equal((await invoke('balance_detail',role)).code,403)
   assert.equal((await invoke('balance_detail','SUPER_ADMIN',creditSession('aal1'))).code,403)
+  env('VITE_REVIEW_BALANCE_WORKSPACE','false')
+  assert.equal((await invoke('create_member_checking_account')).code,503)
+  env('VITE_REVIEW_BALANCE_WORKSPACE','true')
   assert.equal((await invoke('not_approved')).code,400)
   assert.equal(calls,0)
   for(const operation of ['balance_detail','create_member_checking_account','balance_review','pending_balance_reviews']){
@@ -2078,4 +2081,12 @@ test('staff account operations pin the AAL2 bearer and omit raw identifiers and 
     }else assert.equal(redactions.length,operation==='balance_review'?2:operation==='pending_balance_reviews'?1:0)
   }
   assert.equal(calls,4)
+})
+
+test('ledger free text is redacted before dashboard, PDF and export presentation',async()=>{
+ const {mapLedgerRow}=await load('/src/utils/ledgerMapping.ts')
+ const row=mapLedgerRow({description:'Account 1234-5678-9012',reference_id:'ref １２３４５６７８９０１２',
+   category:'private 123456789012',amount:'123456.78',entry_type:'deposit'})
+ assert.deepEqual([row.description,row.referenceId,row.category],Array(3).fill('[redacted]'))
+ assert.equal(row.amount,'123456.78')
 })
