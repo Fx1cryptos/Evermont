@@ -1,5 +1,10 @@
 import { Notification, NotificationPreference, NotificationType } from '@/types'
 import { supabase } from '@/lib/supabase'
+const isMissingRelation = (error: unknown): boolean => Boolean(
+  error && typeof error === 'object' && 'code' in error &&
+  ['42P01', 'PGRST205'].includes(String((error as { code?: unknown }).code)),
+)
+
 const DEFAULT_PREFERENCES: NotificationPreference = {
   id: 'pref-default',
   userId: '',
@@ -41,6 +46,8 @@ export const notificationService = {
         })) || []
       )
     } catch (error) {
+      // Older production schemas do not yet have the optional notifications table.
+      if (isMissingRelation(error)) return []
       throw new Error('Notifications are currently unavailable.')
     }
   },

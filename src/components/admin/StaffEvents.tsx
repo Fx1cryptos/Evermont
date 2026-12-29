@@ -15,6 +15,8 @@ export function StaffEvents({staff}:{staff:string}){
   const channel=supabase.channel('staff-events-'+crypto.randomUUID()).on('postgres_changes',{schema:'public',table:'support_staff_events',event:'INSERT'},()=>{void Promise.all([mutate(),invalidate(['admin-support-unread',staff]),invalidate(['command-overview',staff])]).catch(()=>undefined)}).subscribe()
   return ()=>{void supabase.removeChannel(channel)}
  },[staff,mutate,invalidate])
+ // This optional event feed is introduced by a later migration; hide it on older schemas.
+ if(error?.code==='42P01'||error?.code==='PGRST205') return null
  return <details className="rounded-xl bg-white p-3"><summary>Staff notifications</summary>
  {error?<p role="alert">Notification history unavailable.</p>:!data?<p>Loading notifications…</p>:!data.length?<p>No notifications on this page.</p>:data.slice(0,20).map(r=><div key={r.id} className="flex flex-wrap gap-3 border-b py-2">
   <Link to={'/admin/support/'+r.ticket} className="underline">{r.kind} · {r.priority}</Link><time>{new Date(r.created_at).toLocaleString()}</time>

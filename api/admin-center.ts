@@ -17,6 +17,7 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (!actor) return res.status(401).json({error:'Session unavailable.'})
     if (actor.role !== 'SUPER_ADMIN') return res.status(403).json({error:'Verified Super Admin access required.'})
     const view = getQueryString(req,'view')
+    if (view === 'audit') return res.status(503).json({error:'Administrative audit history is not provisioned on this database.'})
     if (view === 'overview') {
       const count = (table:string) => db.from(table).select('id',{head:true,count:'exact'})
       const memberCount = () => db.from('profiles').select('id,admin_roles()',{count:'exact',head:true}).is('admin_roles',null)
@@ -27,19 +28,23 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         transactionsPending:count('transactions').eq('status','pending'),
         transactionsFailed:count('transactions').eq('status','failed'),
         transactionsReversed:count('transactions').eq('status','reversed'),
-        members:memberCount(), active:memberCount().eq('status','active'), suspended:memberCount().eq('status','suspended'),
+        members:memberCount(),
         completed:count('ledger_entries').eq('status','completed'), failed:count('ledger_entries').eq('status','failed'), reversed:count('ledger_entries').eq('status','reversed'),
         pending:count('ledger_entries').eq('status','pending'), requests:count('service_requests').eq('status','pending'),
         complaints:count('support_conversations').in('status',['open','pending_member','pending_support']).or(complaintCategories.map(c=>'subject.like."'+c+': *"').join(',')),
         unread:count('support_messages').eq('sender_role','member').eq('is_internal',false).eq('read_by_support',false),
       }
-      const [counts,deposits,withdrawals,checking,savings,recent,alerts] = await Promise.all([
+      const [countRows,deposits,withdrawals,checking,savings,recent] = await Promise.all([
         Promise.all(Object.entries(queries).map(async ([key,q])=>{const r=await q; return [key,r.error?null:r.count]})),
         readCurrencyTotals(db,'deposit'), readCurrencyTotals(db,'withdrawal'), readCurrencyTotals(db,'checking'), readCurrencyTotals(db,'savings'),
         db.from('ledger_entries').select('id,entry_type,status,created_at').order('created_at',{ascending:false}).limit(5),
-        db.from('audit_logs').select('id,action,status,timestamp').eq('status','failure').order('timestamp',{ascending:false}).limit(5),
       ])
-      return res.status(200).json({counts:Object.fromEntries(counts),deposits,withdrawals,checking,savings,recent:recent.data,alerts:alerts.data})
+      const counts = Object.fromEntries(countRows) as Record<string,number|null>
+      // Production profiles has no status column; these breakdowns remain unavailable.
+      counts.active = null
+      counts.suspended = null
+      // The inspected database has no audit_logs table; do not query it here.
+      return res.status(200).json({counts,deposits,withdrawals,checking,savings,recent:recent.data,alerts:null})
     }
     const page = Number(getQueryString(req,'page') || 0)
     const member = getQueryString(req,'member')
@@ -68,7 +73,7 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         case 'transactions': {
           const register = view === 'register'
           const q = register
-            ? db.from('transactions').select('id,account_id,created_at,reference_id,direction,amount::text,status,accounts(currency)')
+            ? db.from('transactions').select('id,account_id,created_at,reference,direction,amount::text,status,accounts(currency)')
             : db.from('ledger_entries').select(ledgerFields)
           const kind = getQueryString(req,'kind')
           if (kind && !['deposit','withdrawal','transfer'].includes(kind)) return null
@@ -78,14 +83,14 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
           if (kind && register) return null
           if (kind) q.eq('entry_type',kind)
           if (member) q.eq(register ? 'user_id' : 'member_id',member)
-          if (search) q.eq('reference_id',search)
+          if (search) q.eq(register ? 'reference' : 'reference_id',search)
           return q.order('created_at',{ascending:false}).order('id')
         }
         case 'requests':
           return (member ? db.from('service_requests').select('id,service_type,status,created_at').eq('member_id',member) : db.from('service_requests').select('id,service_type,status,created_at').eq('status','pending')).order('created_at',{ascending:false}).order('id')
         case 'conversations':
           return member ? db.from('support_conversations').select('id,subject,status,last_message_at').eq('user_id',member).order('last_message_at',{ascending:false}).order('id') : null
-        case 'audit': return db.from('audit_logs').select('id,staff_id,action,resource_type,status,timestamp').order('timestamp',{ascending:false}).order('id')
+        case 'audit': return null
         default:return null
       }
     })()

@@ -41,7 +41,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           .eq('sender_role','member').eq('read_by_support',false).eq('is_internal',false)
         if (error || count === null) throw new Error('Unread count unavailable')
         const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
-          .eq('human_requested',true).eq('status','pending_support').is('assigned_to',null)
+          .eq('status','pending_support').is('assigned_to',null)
         response.status(200).json({ unread: count, waiting: handoffs.error ? null : handoffs.count })
         return
       }
@@ -81,7 +81,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
           || metadata.name
           || null
         response.status(200).json({
-          conversation: { ...conversation, human_requested: (await client.from('support_conversations').select('human_requested').eq('id',id).maybeSingle()).data?.human_requested },
+          conversation,
           notification: (await client.from('support_notification_outbox').select('status').eq('conversation_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle()).data?.status,
           member: { accountRefs, name: typeof name === 'string' ? name : null, email: memberData.user?.email ?? null },
           messages: messages ?? [],
@@ -168,11 +168,13 @@ export default async function handler(request: RequestLike, response: ResponseLi
         if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(id => typeof id === 'string' && UUID_PATTERN.test(id))) {
           response.status(400).json({error:'Invalid message receipt.'}); return
         }
-        const receipt = await client.rpc('mark_staff_support_read', {
-          p_actor: user.id, p_ticket: conversationId, p_messages: ids,
-        })
+        // The live database does not expose mark_staff_support_read. The service client
+        // is used only after bearer verification and the staff-role check above.
+        const receipt = await client.from('support_messages').update({read_by_support:true})
+          .eq('conversation_id',conversationId).in('id',ids)
+          .eq('sender_role','member').eq('is_internal',false).select('id')
         if (receipt.error) throw Error('Message receipt unavailable')
-        response.status(200).json({ok:true}); return
+        response.status(200).json({ok:true,readMessageIds:(receipt.data ?? []).map(row=>row.id)}); return
       }
 
       if (['notify','handoff','read','assistant'].includes(action || '')) {
@@ -187,6 +189,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         }
         if (action === 'handoff') {
           const {data, error} = await client.from('support_conversations').update({human_requested:true,status:'pending_support'}).eq('id',conversationId).eq('user_id',user.id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+          if (error?.code === '42703') { response.status(503).json({error:'Human handoff controls are not installed on this database. You can still message the support team.'}); return }
           if (error) throw error
           response.status(!data ? 409 : 200).json(!data ? {error:'Handoff unavailable. Send a normal message to support.'} : {requested:true})
           return
@@ -293,6 +296,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         const {data,error} = await client.from('support_conversations')
           .update({human_requested:human,assistant_resumed:!human,assigned_to:human ? user.id : null,status:human ? 'pending_support':'open'})
           .eq('id',id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+        if (error?.code === '42703') { response.status(503).json({error:'AI handoff controls are not installed on this database. Staff replies remain available.'}); return }
         if (error) throw error
         response.status(data ? 200 : 409).json(data ? {conversation:data} : {error:'Reopen the ticket first.'})
         return

@@ -7,7 +7,7 @@ import { AdminLayout } from '@/components/admin/AdminLayout'
 
 const reports = {
   accounts:{title:'Institution account register',cols:['account_type','balance','currency','status','created_at']},
-  register:{title:'Transaction register',cols:['created_at','reference_id','account_ref','direction','amount','status']},
+  register:{title:'Transaction register',cols:['created_at','reference','account_ref','direction','amount','status']},
   members: {title:'Member directory',cols:['first_name','last_name','email','created_at']},
   transactions:{title:'Financial operations · ledger postings',cols:['created_at','account_ref','reference_id','entry_type','category','amount','status']},
   requests:{title:'Service requests',cols:['created_at','service_type','status']},

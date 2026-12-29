@@ -6,7 +6,7 @@ import React from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { NavLink } from 'react-router-dom'
-import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, Bell, LogOut, Menu, X } from 'lucide-react'
+import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, MessageSquare, LogOut, Menu, X } from 'lucide-react'
 
 interface AdminLayoutProps {
   children: React.ReactNode
@@ -107,7 +107,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             {canViewSupport && <a href={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
               aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
-              <Bell size={20} className="text-gray-600" />
+              <MessageSquare size={20} className="text-gray-600" />
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}
             </a>}
 

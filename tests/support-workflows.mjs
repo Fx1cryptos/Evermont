@@ -787,7 +787,8 @@ test('dashboard unread total requires an authorized inbox viewer and excludes in
     if(url.pathname.endsWith('/admin_roles')) return json(authorized?[{role:'OPERATIONS'}]:[])
     if(url.pathname.endsWith('/support_conversations')) {
       assert.equal(opt.method,'HEAD')
-      for (const [field,value] of Object.entries({human_requested:'eq.true',status:'eq.pending_support',assigned_to:'is.null'})) assert.equal(url.searchParams.get(field),value)
+      for (const [field,value] of Object.entries({status:'eq.pending_support',assigned_to:'is.null'})) assert.equal(url.searchParams.get(field),value)
+      assert.equal(url.searchParams.has('human_requested'),false)
       return new Response(null,{headers:{'content-range':'0-0/2'}})
     }
     assert.ok(url.pathname.endsWith('/support_messages'))
@@ -1135,10 +1136,15 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
    assert.ok(u.pathname.endsWith('/support_messages'))
    return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
   }
-  assert.ok(u.pathname.endsWith('/rpc/mark_staff_support_read'))
-  assert.equal(opt.method,'POST');writes++
-  assert.deepEqual(JSON.parse(opt.body),{p_actor:member,p_ticket:ticket,p_messages:[notice]})
-  return json(null)
+  assert.ok(u.pathname.endsWith('/support_messages'))
+  assert.equal(opt.method,'PATCH')
+  assert.equal(u.searchParams.get('conversation_id'),'eq.'+ticket)
+  assert.equal(u.searchParams.get('sender_role'),'eq.member')
+  assert.equal(u.searchParams.get('is_internal'),'eq.false')
+  assert.match(u.searchParams.get('id'),/in\.\(/)
+  assert.deepEqual(JSON.parse(opt.body),{read_by_support:true})
+  writes++
+  return json([{id:notice}])
  }
  const call=async(method,body)=>{const res={status(n){this.code=n;return this},json(){},setHeader(){}}
   await handler({method,query:{id:ticket},headers:{authorization:'Bearer fixture'},body},res);return res.code}
