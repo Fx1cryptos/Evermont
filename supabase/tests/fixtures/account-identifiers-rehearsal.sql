@@ -42,9 +42,17 @@ begin
     or to_regprocedure('public.require_financial_operator()') is null
     or to_regprocedure('public.create_member_checking_account(uuid,text)') is null
     or to_regclass('public.audit_logs') is null
+    or (select count(*) from pg_proc where pronamespace='public'::regnamespace
+          and proname in ('balance_review','pending_balance_reviews','balance_detail',
+                          'admin_pending_funding_intents','member_pending_funding_summary')) <> 5
     or exists (select from pg_proc p where p.pronamespace='public'::regnamespace
       and p.prosrc ~* 'account_number'
       and p.oid <> 'public.create_member_checking_account(uuid,text)'::regprocedure
+      and p.oid <> 'public.balance_review(text)'::regprocedure
+      and p.oid <> 'public.pending_balance_reviews(integer)'::regprocedure
+      and p.oid <> 'public.balance_detail(uuid,integer)'::regprocedure
+      and p.oid <> 'public.admin_pending_funding_intents(uuid)'::regprocedure
+      and p.oid <> 'public.member_pending_funding_summary()'::regprocedure
       and p.oid <> 'public.guard_account_opening()'::regprocedure)
     or exists (select from pg_depend d where d.refclassid='pg_class'::regclass
       and d.refobjid='public.accounts'::regclass and d.classid='pg_rewrite'::regclass)
@@ -63,17 +71,56 @@ create table evermont_identifiers.reservations (
   number_text text primary key,
   account_id uuid not null,
   kind text not null check(kind in ('legacy','conversion','opening')),
-  previous_number text unique references evermont_identifiers.reservations(number_text),
+  previous_number text unique,
+  unique(account_id,number_text),
+  foreign key(account_id,previous_number) references evermont_identifiers.reservations(account_id,number_text),
   recorded_at timestamptz not null default clock_timestamp(),
-  operator_name name not null default session_user,
-  actor_id uuid default auth.uid(),
-  unique(account_id,kind),
+  database_login name not null,
+  actor_id uuid not null,
+  auth_session_id uuid not null,
+  approval_id uuid,
+  check ((kind='opening') = (approval_id is null)),
   check ((kind='conversion') = (previous_number is not null)),
   check (number_text ~ '^[0-9]{1,17}$'),
   check (kind='legacy' or number_text ~ '^[1-9][0-9]{11}$')
 );
 alter table evermont_identifiers.reservations enable row level security;
 revoke all on evermont_identifiers.reservations from public,anon,authenticated,service_role;
+
+create unique index one_allocation on evermont_identifiers.reservations(account_id)
+  where kind in ('opening','conversion');
+
+-- Synthetic trusted gateway + independent authorization register, NOT a
+-- production identity source. Claims must never come from arbitrary SQL clients.
+create function evermont_identifiers.stamp_operator() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  perform public.require_financial_operator();
+  new.database_login := session_user;
+  new.actor_id := auth.uid();
+  new.auth_session_id := (current_setting('request.jwt.claims',true)::jsonb->>'session_id')::uuid;
+  if new.actor_id is null or new.auth_session_id is null then
+    raise exception 'Missing authenticated operator session';
+  end if;
+  if not exists (
+    select from fixture_authority.operator_sessions s
+      where s.actor_id=new.actor_id and s.session_id=new.auth_session_id
+        and s.expires_at>clock_timestamp() and s.revoked_at is null
+      for share
+  ) then raise exception 'Operator session not attested'; end if;
+  new.approval_id := null;
+  if new.kind <> 'opening' then
+    select a.evidence_id into new.approval_id from fixture_authority.approvals a
+      where a.actor_id=new.actor_id and a.session_id=new.auth_session_id
+        and a.database_login=session_user and a.expires_at>clock_timestamp()
+      for share;
+    if not found then raise exception 'No independent conversion approval'; end if;
+  end if;
+  return new;
+end $$;
+revoke all on function evermont_identifiers.stamp_operator() from public,anon,authenticated,service_role;
+create trigger attributed_reservation before insert on evermont_identifiers.reservations
+  for each row execute function evermont_identifiers.stamp_operator();
 
 -- First 48 random bits of a v4 UUID exclude version/variant bits.
 -- 312 complete blocks of 900 billion; reject the incomplete tail.
@@ -229,21 +276,24 @@ alter table public.service_requests enable row level security;
 create policy external_rails_closed on public.service_requests as restrictive
   for insert to public with check (service_type not in ('ach','wire'));
 
--- NOT VALID preserves existing requests. CHECK applies to future writes even
--- with BYPASSRLS; lock existing external requests against conversion to deposits.
-alter table public.service_requests add constraint deposit_requests_only
-  check(service_type is not null and service_type in ('mobile_deposit','check_deposit')) not valid;
+-- Check final row values, including changes from other BEFORE triggers.
+-- A historical external type may persist but can never be introduced or changed.
 create function evermont_identifiers.guard_request_type() returns trigger
 language plpgsql security invoker set search_path='' as $$
 begin
-  if old.service_type is distinct from new.service_type then
+  if tg_op='INSERT' then
+    if new.service_type is null or new.service_type not in ('mobile_deposit','check_deposit') then
+      raise exception 'External requests disabled';
+    end if;
+  elsif old.service_type is distinct from new.service_type then
     raise exception 'Request type is immutable';
   end if;
   return new;
 end $$;
 revoke all on function evermont_identifiers.guard_request_type() from public,anon,authenticated,service_role;
-create trigger preserve_request_type before update on public.service_requests
+create trigger preserve_request_type after insert or update on public.service_requests
   for each row execute function evermont_identifiers.guard_request_type();
+alter table public.service_requests enable always trigger preserve_request_type;
 
 create function evermont_identifiers.keep_history() returns trigger
 language plpgsql security invoker set search_path='' as $$
@@ -254,4 +304,5 @@ revoke all on function evermont_identifiers.keep_history() from public,anon,auth
 create trigger preserve_reservations before update or delete or truncate
 on evermont_identifiers.reservations for each statement execute function evermont_identifiers.keep_history();
 
+-- REPORT_CONTRACTS
 rollback;

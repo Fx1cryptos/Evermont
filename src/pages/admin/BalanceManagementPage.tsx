@@ -274,8 +274,8 @@ function BalanceManagementWorkspace() {
                   <p>Loading queue…</p>
                 ) : queue.data?.length ? (
                   <ul>
-                    {queue.data.map((r) => (
-                      <li key={r.reference}>
+                    {queue.data.map((r,index) => (
+                      <li key={r.account_id+":"+index}>
                         <button
                           disabled={busy}
                           className="underline"

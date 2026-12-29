@@ -72,4 +72,19 @@ where column_name ~* '(account_number|account_no|account_last4|account_suffix|ro
 -- defaults and dynamic SQL must be compared privately in the operator console.
 -- A hash or name alone cannot prove authorization, absence of other rail
 -- processors, identity of the target, or completeness of retired identifiers.
+-- Include missing signatures and unexpected overloads. Effective access includes
+-- inherited ACLs; authorization logic still needs private definition review.
+with expected(signature) as (values
+  ('public.balance_review(text)'),('public.pending_balance_reviews(integer)'),
+  ('public.admin_pending_funding_intents(uuid)'),('public.balance_detail(uuid,integer)'),('public.member_pending_funding_summary()'))
+select signature, p.oid::regprocedure installed, p.oid=to_regprocedure(signature) exact_match,
+  pg_get_userbyid(p.proowner) owner_name,p.prosecdef,
+  pg_get_function_result(p.oid) result_type,
+  encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex') definition_hash,
+  exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner)))
+    where grantee=0 and privilege_type='EXECUTE') public_execute,
+  r.rolname,has_function_privilege(r.oid,p.oid,'EXECUTE') effective_execute
+from expected left join pg_proc p on p.pronamespace='public'::regnamespace
+  and p.proname=split_part(split_part(signature,'.',2),'(',1) and p.prokind='f'
+cross join pg_roles r where r.rolname in ('anon','authenticated','service_role');
 rollback;

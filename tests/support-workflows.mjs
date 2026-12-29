@@ -2048,8 +2048,12 @@ test('staff account operations pin the AAL2 bearer and omit raw identifiers and 
       calls++
       assert.equal(new Headers(opts.headers).get('authorization'),'Bearer '+token)
       assert.ok(url.pathname.endsWith('/rpc/'+operation))
-      if(operation==='balance_detail')return json({account:raw,rows:[],requests:[],audit:[{action:'opened',details:{account_number:raw}}]})
-      return json([{account_id:ticket,account_number:raw,unexpected:raw}])
+      const text='memo '+raw+' end'
+      if(operation==='balance_detail')return json({account:raw,recorded:'123456.00',
+        rows:[{description:text,ref:text,classification:text,status:text},{description:'safe',ref:'1234-5678 9012'}],
+        requests:[{reference:text,reason:text,evidence:text,status:text}],
+        audit:[{action:text,details:{account_number:raw}}]})
+      return json([{account_id:ticket,account_number:raw,unexpected:raw,member_name:text,email:text,reference:text}])
     }
     const res={status(n){this.code=n;return this},setHeader(){},json(data){this.data=data}}
     await handler({method:'POST',query:{view:'account-operations'},headers:{authorization:'Bearer '+token},
@@ -2064,7 +2068,14 @@ test('staff account operations pin the AAL2 bearer and omit raw identifiers and 
     const result=await invoke(operation)
     assert.equal(result.code,200)
     assert.match(JSON.stringify(result.data),/••••9012/)
-    assert.doesNotMatch(JSON.stringify(result.data),/123456789012|details/)
+    const output=JSON.stringify(result.data)
+    assert.doesNotMatch(output,/123456789012|1234-5678|details/)
+    const redactions=output.match(/\[redacted\]/g)??[]
+    if(operation==='balance_detail'){
+      assert.equal(redactions.length,10)
+      assert.match(output,/safe/)
+      assert.match(output,/123456.00/)
+    }else assert.equal(redactions.length,operation==='balance_review'?2:operation==='pending_balance_reviews'?1:0)
   }
   assert.equal(calls,4)
 })
