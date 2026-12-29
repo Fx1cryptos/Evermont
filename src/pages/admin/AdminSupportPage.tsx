@@ -25,7 +25,7 @@ import { complaintCategories } from '../../../shared/supportCategories'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAuth } from '@/contexts/AuthContext'
-import { supportRequest } from '@/services/adminSupportRequest'
+import { supportRequest as sendStaffRequest } from '@/services/adminSupportRequest'
 import { useSupportTyping } from '@/hooks/useSupportTyping'
 
 type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
@@ -98,14 +98,17 @@ function getPriorityStyle(priority: Priority): string {
 }
 
 export const AdminSupportPage: React.FC = () => {
+  const { user } = useAuth()
   const {id} = useParams<{id:string}>()
   const {role}=useAdminAuth()
   if (!role || !['SUPER_ADMIN','ADMIN','SUPPORT','OPERATIONS'].includes(role)) return <AdminLayout><p role="alert">Your staff role does not have access to member conversations.</p></AdminLayout>
-  return <InboxWorkspace key={id ?? 'inbox'} />
+  return user ? <InboxWorkspace key={user.id + ':' + role + ':' + (id ?? 'inbox')} /> : null
 }
 const InboxWorkspace: React.FC = () => {
   const {role, canManageSupport} = useAdminAuth()
   const { user } = useAuth()
+  const supportRequest = useCallback(<T,>(path:string,init?:RequestInit) =>
+    sendStaffRequest<T>(path,init,user?.id),[user?.id])
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -133,19 +136,20 @@ const InboxWorkspace: React.FC = () => {
     () => supportRequest<GmailStatus>('/api/support-gmail'),
     { refreshInterval: 60000, revalidateOnFocus: true },
   )
-  const inboxKey = ['support-inbox', user?.id, unreadOnly, search, statusFilter, priorityFilter,category,assignment,page]
+  const inboxKey = ['support-inbox', user?.id, role, unreadOnly, search, statusFilter, priorityFilter,category,assignment,page]
   const { data: inboxData, error: inboxError, isLoading: inboxLoading, mutate: refreshInbox } = useSWR<InboxResult>(
     inboxKey,
     () => supportRequest<InboxResult>(`/api/support?unread=${unreadOnly ? 1 : 0}&q=${encodeURIComponent(search)}&status=${statusFilter}&priority=${priorityFilter}&category=${encodeURIComponent(category)}&assignment=${assignment}&page=${page}`),
     { refreshInterval: 5000, revalidateOnFocus: true },
   )
   const { data: cachedDetail, error: detailError, isLoading: detailLoading, mutate: refreshDetail } = useSWR<DetailResult>(
-    id ? ['support-ticket', user?.id, id] : null,
+    id ? ['support-ticket', user?.id, id,role] : null,
     () => supportRequest<DetailResult>(`/api/support?id=${encodeURIComponent(id as string)}`),
     { revalidateOnFocus: true, refreshInterval: 15000 },
   )
 
-  const detail = detailError ? undefined : cachedDetail
+  const detail = !detailError && cachedDetail?.conversation.id === id ? cachedDetail : undefined
+  const acceptingReplies = detail && ['open','pending_member','pending_support'].includes(detail.conversation.status)
 
   const transcript = useVisibleReceipts(detail, messageSearch, useCallback(async ids => {
     if (!canManageSupport || !id || detail?.conversation.id !== id) return
@@ -159,7 +163,7 @@ const InboxWorkspace: React.FC = () => {
       setReceiptFailed(true)
       throw error
     }
-  }, [canManageSupport,id,detail,refreshInbox,refreshDetail,mutate,user?.id]))
+  }, [canManageSupport,id,detail,refreshInbox,refreshDetail,mutate,user?.id,supportRequest]))
 
   useEffect(() => {
     if (!user) return
@@ -192,7 +196,7 @@ const InboxWorkspace: React.FC = () => {
   const replySending = useRef(false)
   const sendReply = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!id || !reply.trim() || working || replySending.current) return
+    if (!canManageSupport || !acceptingReplies || !id || !reply.trim() || working || replySending.current) return
     replySending.current = true
     const intent = JSON.stringify([user?.id, id, reply.trim()])
     setWorking(true)
@@ -373,13 +377,14 @@ const InboxWorkspace: React.FC = () => {
                 {detailError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{detailError.message} <button className="underline" onClick={() => void refreshDetail()}>Retry conversation</button></div>}
                 {detail?.messages.filter(message => !message.is_internal && message.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(message => {
                   const isStaff = message.sender_role !== 'member'
-                  return <div key={message.id} data-unread={canManageSupport && !isStaff && !message.read_by_support ? message.id : undefined} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}><article className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${isStaff ? 'rounded-br-md bg-[#0504AA] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}><div className={`mb-1.5 flex items-center gap-2 text-[11px] ${isStaff ? 'text-blue-100' : 'text-slate-400'}`}><span className="font-semibold">{message.is_internal ? 'Internal staff note' : message.sender_role === 'system' ? 'EVERMONT assistant / system' : isStaff ? 'Evermont Support' : (detail.member.name || 'Member')}</span><time>{formatDate(message.created_at)}</time>{message.sender_role === 'support' && !message.is_internal && <span>{message.read_by_member ? 'Read by member' : 'Saved to conversation'}</span>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p>{message.sender_role==='system' && (role==='ADMIN'||role==='SUPER_ADMIN') && <button type="button" className="mt-2 text-xs underline" onClick={async()=>{const suggestion=window.prompt('Suggest a correction for editorial review. Do not include member details.')?.trim();if(!suggestion)return;const r=await supabase.from('support_ai_feedback').insert({message_id:message.id,suggestion});setActionError(r.error?'Feedback could not be saved.':'Suggestion saved for editorial review.')}}>Flag this answer</button>}</article></div>
+                  return <div key={message.id} data-unread={canManageSupport && message.sender_role==='member' && !message.is_internal && !message.read_by_support ? message.id : undefined} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}><article className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${isStaff ? 'rounded-br-md bg-[#0504AA] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800'}`}><div className={`mb-1.5 flex items-center gap-2 text-[11px] ${isStaff ? 'text-blue-100' : 'text-slate-400'}`}><span className="font-semibold">{message.is_internal ? 'Internal staff note' : message.sender_role === 'system' ? 'EVERMONT assistant / system' : isStaff ? 'Evermont Support' : (detail.member.name || 'Member')}</span><time>{formatDate(message.created_at)}</time>{message.sender_role === 'support' && !message.is_internal && <span>{message.read_by_member ? 'Read by member' : 'Saved to conversation'}</span>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p>{message.sender_role==='system' && (role==='ADMIN'||role==='SUPER_ADMIN') && <button type="button" className="mt-2 text-xs underline" onClick={async()=>{const suggestion=window.prompt('Suggest a correction for editorial review. Do not include member details.')?.trim();if(!suggestion)return;const r=await supabase.from('support_ai_feedback').insert({message_id:message.id,suggestion});setActionError(r.error?'Feedback could not be saved.':'Suggestion saved for editorial review.')}}>Flag this answer</button>}</article></div>
                 })}
                 {detail && detail.messages.filter(message => !message.is_internal).length === 0 && <p className="text-sm text-slate-500">No messages have been sent in this ticket.</p>}
               </div>
               <div className="border-t border-slate-200 bg-white p-4 sm:px-6">
                 {actionError && <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"><AlertCircle size={14} className="mt-0.5 shrink-0" />{actionError}</div>}
-                {canManageSupport && <form onSubmit={sendReply}>
+                {canManageSupport && detail && !acceptingReplies && <p role="status" className="border-t p-4">This case is closed. Reopen it before replying.</p>}
+                {canManageSupport && acceptingReplies && <form onSubmit={sendReply}>
                   <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">Reply to member</label>
                   <textarea disabled={working} id="support-reply" value={reply} onChange={event => { setReply(event.target.value); typingState.typing() }} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
                   {typingState.otherTyping && <p role="status" className="mt-2 text-xs text-[#0504AA]">Member is typing…</p>}

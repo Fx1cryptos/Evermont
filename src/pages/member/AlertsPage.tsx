@@ -1,3 +1,4 @@
+import { SupportMessagePanel } from '@/components/member/SupportMessagePanel'
 import React from 'react'
 import { usePortalAlerts } from '@/hooks/useNotifications'
 import { Bell, CheckCheck, Circle, Link as LinkIcon } from 'lucide-react'
@@ -10,7 +11,7 @@ export const AlertsPage: React.FC = () => {
   const { user, loading } = useAuth()
   if (loading) return <main role="status">Loading alerts…</main>
   if (!user) return <main className="p-8"><Link to={ROUTES.LOGIN}>Sign in</Link></main>
-  return <PortalShell title="Alerts & notifications" eyebrow="Account messages"><AlertList /></PortalShell>
+  return <PortalShell title="Alerts & notifications" eyebrow="Account messages"><div className="space-y-5"><SupportMessagePanel /><AlertList /></div></PortalShell>
 }
 
 function AlertList() {

@@ -29,11 +29,12 @@ export async function memberAction(
   conversationId: string,
   action: 'notify' | 'handoff' | 'read' | 'assistant',
   ids?: string[],
+  expectedOwner?: string,
 ): Promise<boolean> {
   try {
     const { data } = await supabase.auth.getSession()
     const accessToken = data.session?.access_token
-    if (!accessToken) return false
+    if (!accessToken || (expectedOwner && data.session?.user?.id !== expectedOwner)) return false
     const response = await fetch('/api/support', {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
@@ -109,7 +110,7 @@ export const supportService = {
   async markMemberNoticeRead(userId: string, conversationId: string, messageId: string) {
     const owned = await this.getConversation(userId,conversationId)
     if (owned.error || !owned.data) return false
-    return memberAction(conversationId,'read',[messageId])
+    return memberAction(conversationId,'read',[messageId],userId)
   },
   async incomingCount(owner: string) {
     const result = await supabase.from('support_messages')

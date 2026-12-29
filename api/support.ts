@@ -46,7 +46,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
       if (getQueryString(request, 'summary') === 'unread') {
         const { count, error } = await client.from('support_messages').select('id',{count:'exact',head:true})
           .eq('sender_role','member').eq('read_by_support',false).eq('is_internal',false)
-        if (error || count === null) throw new Error('Unread count unavailable')
+        if (error || count === null || !Number.isSafeInteger(count) || count < 0) throw new Error('Unread count unavailable')
         const handoffs = await client.from('support_conversations').select('id',{count:'exact',head:true})
           .eq('status','pending_support').is('assigned_to',null)
         response.status(200).json({ unread: count, waiting: handoffs.error ? null : handoffs.count })
@@ -76,7 +76,9 @@ export default async function handler(request: RequestLike, response: ResponseLi
           if (!canManageSupport(user)) query = query.eq('is_internal',false)
           const {data:page,error:loadError} = await query
           if (loadError) throw new Error('Unable to load ticket messages')
-          messages.push(...(page || []))
+          if (!Array.isArray(page) || page.some(m=>m.conversation_id !== id || (!canManageSupport(user) && m.is_internal !== false)))
+            throw Error('Invalid support transcript')
+          messages.push(...page)
           if (!page || page.length < 200) break
         }
         const accounts = await client.from('accounts').select('account_suffix').eq('user_id', conversation.user_id)
@@ -136,13 +138,17 @@ export default async function handler(request: RequestLike, response: ResponseLi
       }
       if (error) throw new Error('Unable to load support tickets')
       const filtered = (conversations || []).slice(0,pageSize)
+      if (filtered.some(row => {
+        const count = row.unread?.[0]?.count
+        return !Number.isSafeInteger(count) || count < 0
+      })) throw Error('Unread totals unavailable')
       const owners = [...new Set(filtered.map(row=>row.user_id))]
       const profiles = owners.length ? await client.from('profiles').select('id,first_name,last_name').in('id',owners) : {data:[]}
       const names = new Map((profiles.data || []).map(p=>[p.id,[p.first_name,p.last_name].filter(Boolean).join(' ')]))
       response.status(200).json({ hasMore:(conversations || []).length > pageSize, conversations: filtered.map(({latest, unread, ...item}) => ({
         ...item,
         memberName:names.get(item.user_id) || null,
-        unreadCount: unread?.[0]?.count ?? 0,
+        unreadCount: unread[0].count,
         preview: latest?.[0]?.body ?? '',
       })) })
       return
@@ -161,7 +167,7 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       const { data: conversation, error: ticketError } = await client.from('support_conversations')
-        .select('id,user_id')
+        .select('id,user_id,status')
         .eq('id', conversationId)
         .maybeSingle()
       if (ticketError) throw new Error('Unable to load ticket')
@@ -228,6 +234,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
         return
       }
       if (action === 'reply') {
+        if (!['open','pending_member','pending_support'].includes(conversation.status)) {
+          response.status(409).json({error:'This case is closed or unavailable. Refresh the conversation.'})
+          return
+        }
         const message = getString(body?.message, 4000)
         if (!message) {
           response.status(400).json({ error: 'Write a reply of 1–4,000 characters.' })
@@ -257,7 +267,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
           }
           response.status(409).json({error:'Reply request conflicts with a previous submission.'}); return
         }
-        if (error) throw new Error('Unable to save the support reply')
+        if (error?.code==='23514') {
+          response.status(409).json({error:'The conversation changed. Refresh before replying.'}); return
+        }
+        if (error || data?.id!==requestId) throw new Error('Unable to save the support reply')
         console.info({event:'support.staff_reply.saved'})
         response.status(201).json({ message: data })
         return

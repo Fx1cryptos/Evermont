@@ -12,5 +12,5 @@ export interface Summary {
   alerts:Activity[]|null
 }
 export const adminDashboardService = {
-  getMetrics: () => supportRequest<Summary>('/api/admin-center?view=overview'),
+  getMetrics: (owner:string) => supportRequest<Summary>('/api/admin-center?view=overview',{},owner),
 }

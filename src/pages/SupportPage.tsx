@@ -21,6 +21,11 @@ const labels: Record<SupportStatus, string> = {
 }
 export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { user } = useAuth()
+  return <MemberInbox key={user?.id} embedded={embedded} />
+}
+
+const MemberInbox: React.FC<{embedded:boolean}> = ({embedded}) => {
+  const {user}=useAuth()
   const navigate = useNavigate()
   const attempt = useRef<{ draft: string; key: string } | null>(null)
   const sending = useRef(false)

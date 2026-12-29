@@ -13,7 +13,7 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   'react-router-dom':'export const {Link,NavLink,useLocation,useParams,useNavigate,useSearchParams}=f.router',
   '@/contexts/AuthContext':'export const useAuth=()=>({user:{id:"staff"},adminRole:f.role})',
   '@/contexts/AdminAuthContext':'export const useAdminAuth=()=>({role:f.role})',
-  '@/hooks/useInbox':'export const useInboxUpdates=()=>{},useIncomingCount=()=>0',
+  '@/hooks/useInbox':'export const useInboxUpdates=()=>{},useIncomingCount=()=>3',
   '@/hooks/useNotifications':'export const useNotifications=()=>({unreadCount:0}),NotificationContext=f.context',
   './StaffEvents':'export const StaffEvents=()=>null',
   '@/services/adminSupportRequest':'export const supportRequest=()=>{}',
@@ -49,6 +49,7 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   mount(PortalShell)
   checkFrame()
   assert.ok(!links().includes('/admin/dashboard'))
+  assert.equal(tree.root.findAllByType('a').find(a=>a.props['aria-label']==='Messages, 3 unread')?.props.href,'/support')
   const desktop=tree.root.findByProps({'aria-label':'Member navigation'})
   const destinations=desktop.findAllByType('a').map(a=>a.props.href)
   for (const route of ['/activation','/alerts','/accounts','/transactions','/support','/settings','/services/transfer']) {
@@ -58,7 +59,9 @@ test('staff entry, mobile admin navigation and scoped ledger history follow curr
   f.role='ADMIN'
   mount(PortalShell)
   assert.ok(links().includes('/admin/dashboard'))
+  f.data={unread:4,waiting:0}
   mount(AdminDashboardPage)
+  assert.equal(tree.root.findAllByType('a').find(a=>a.props['aria-label']?.includes('4 unread messages'))?.props.href,'/admin/support?unread=1')
   checkFrame()
   act(()=>tree.root.findByProps({'aria-label':'Open administration navigation'}).props.onClick())
   assert.ok(links().filter(x=>x==='/admin/automation').length>=2)

@@ -8,7 +8,7 @@ export function useInboxUpdates(owner: string | undefined, staff = false) {
   const { mutate } = useSWRConfig()
   useEffect(() => {
     if (!owner) return
-    const keys = staff ? ['admin-support-unread','support-inbox','support-ticket']
+    const keys = staff ? ['admin-support-unread','support-inbox','support-ticket','command-overview']
       : ['member-unread','support-list','member-thread']
     return watchSupport(supabase, staff ? { staffId: owner } : { owner }, () => {
       void mutate(key => Array.isArray(key) && key[1] === owner && keys.includes(key[0]))

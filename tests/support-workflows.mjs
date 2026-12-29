@@ -786,6 +786,12 @@ test('authenticated inbox, admin reply and member retrieval with Google unavaila
  assert.equal((await request('POST',reply)).code,201)
  assert.equal((await request('POST',reply)).code,200)
  assert.equal((await request('POST',{...reply,message:'Different answer'})).code,409)
+ for(const state of ['closed','resolved']){
+   conversation.status=state
+   assert.equal((await request('POST',{...reply,requestId:crypto.randomUUID()})).code,409)
+   assert.equal(rows.length,2)
+ }
+ conversation.status='open'
  assert.deepEqual((await supportService.listMessages(member,ticket)).data.map(m=>m.body),['Synthetic question','Synthetic answer'])
  await supportService.submit(crypto.randomUUID(),ticket,null,'Member follow-up')
  assert.equal(rows.at(-1).body,'Member follow-up')
@@ -1022,6 +1028,7 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
        assert.equal(url.searchParams.get('latest.order'),'created_at.desc,id.desc')
        assert.equal(url.searchParams.get('subject'),'like.Cards: %')
        assert.equal(url.searchParams.get('assigned_to'),'eq.'+member)
+       return json([{...row,unread:[{count:3}]}])
      }
      return json([row])
    }
@@ -1029,7 +1036,8 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
     assert.equal(opt.method,'GET')
     assert.equal(url.searchParams.get('order'),'created_at.asc,id.asc')
     assert.equal(url.searchParams.get('is_internal'),role==='OPERATIONS'?'eq.false':null)
-    return json(role==='OPERATIONS'?[{body:'Public'}]:[{body:'Public'},{body:'Private',is_internal:true}])
+    const visible={conversation_id:ticket,body:'Public',is_internal:false}
+    return json(role==='OPERATIONS'?[visible]:[visible,{conversation_id:ticket,body:'Private',is_internal:true}])
    }
    return json([])
   }
@@ -1038,8 +1046,30 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
    await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
    assert.equal(res.code,200)
    if(query.id){assert.equal(res.body.conversation.id,ticket);assert.equal(res.body.messages.length,role==='OPERATIONS'?1:2)}
-   else assert.equal(res.body.conversations[0].id,ticket)
+   else {
+     assert.equal(res.body.conversations[0].id,ticket)
+     assert.equal(res.body.conversations[0].unreadCount,3)
+   }
   }
+ }
+})
+
+test('staff inbox rejects absent counts or transcripts outside the selected ticket',async()=>{
+ const handler=(await load('/api/support.ts')).default
+ env('SUPABASE_URL',origin);env('SUPABASE_SERVICE_ROLE_KEY','fixture')
+ transport=async url=>{
+   if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
+   if(url.pathname.endsWith('/admin_roles'))return json([{role:'SUPPORT'}])
+   if(url.pathname.includes('/auth/v1/admin/users/'))return json({id:member})
+   if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,user_id:member}])
+   if(url.pathname.endsWith('/support_messages'))return json([{conversation_id:notice,body:'wrong ticket'}])
+   return json([])
+ }
+ for(const query of [{},{id:ticket}]){
+   const res={status(n){this.code=n;return this},json(b){this.body=b},setHeader(){}}
+   await handler({method:'GET',headers:{authorization:'Bearer fixture'},query},res)
+   assert.equal(res.code,500)
+   assert.doesNotMatch(JSON.stringify(res.body),/wrong ticket|unreadCount/)
  }
 })
 

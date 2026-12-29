@@ -6,8 +6,8 @@ import { supportRequest } from '@/services/adminSupportRequest'
 import React from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
-import { NavLink } from 'react-router-dom'
-import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, Bell, LogOut, Menu, X } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
+import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, MessageCircle, LogOut, Menu, X } from 'lucide-react'
 
 interface AdminLayoutProps {
   children: React.ReactNode
@@ -28,7 +28,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   useInboxUpdates(canViewSupport ? user?.id : undefined, true)
   const {data: counts, error: countError} = useSWR(
     canViewSupport && user ? ['admin-support-unread',user.id] : null,
-    () => supportRequest<{unread:number; waiting:number | null}>('/api/support?summary=unread'),
+    () => supportRequest<{unread:number; waiting:number | null}>('/api/support?summary=unread',{},user?.id),
     { refreshInterval: 10000 },
   )
   const unread = countError ? undefined : counts?.unread
@@ -109,12 +109,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-4">
-            {canViewSupport && <a href={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
+            {canViewSupport && <Link to={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 p-2 rounded hover:bg-gray-100"
               aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
-              <Bell size={20} className="text-gray-600" />
+              <MessageCircle size={22} aria-hidden="true" className="text-[#0504AA]" />
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}
-            </a>}
+            </Link>}
 
             <div className="hidden sm:flex items-center gap-3 pl-4 border-l border-evermont-border">
               <div className="hidden max-w-44 truncate lg:block text-right">

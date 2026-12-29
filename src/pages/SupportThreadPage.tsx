@@ -1,3 +1,4 @@
+import {memberRequest} from '@/lib/memberRequest'
 import {useVisibleReceipts} from '@/hooks/useVisibleReceipts'
 import {useCallback} from 'react'
 import {useSWRConfig} from 'swr'
@@ -45,7 +46,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   }), [owner, id, mutate])
   const { mutate: refresh } = useSWRConfig()
   const transcript = useVisibleReceipts(error || data, "", useCallback(async ids => {
-    if (!await memberAction(id, 'read', ids)) {
+    if (!await memberAction(id, 'read', ids, owner)) {
       setReceiptError(true)
       throw Error('Receipt unavailable')
     }
@@ -58,7 +59,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
     setBusy(true)
-    const ok = await memberAction(id, 'assistant')
+    const ok = await memberAction(id, 'assistant', undefined, owner)
     setNotice(ok ? 'Assistant reply saved.' : 'No new reply confirmed. Your message is saved. Retry or request a human.')
     setBusy(false)
     void mutate().catch(() => undefined)
@@ -71,7 +72,8 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     setBusy(true)
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
-      const result = await supportService.submit(attempt.current.key, id, null, draft)
+      const requestId = attempt.current.key
+      const result = await memberRequest(owner, authorization => supportService.submit(requestId, id, null, draft, authorization))
       if (result.error) throw result.error
       if (result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
@@ -88,7 +90,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   }
   async function handoff() {
     setBusy(true)
-    const ok = await memberAction(id, 'handoff')
+    const ok = await memberAction(id, 'handoff', undefined, owner)
     setNotice(
       ok
         ? 'Your request for a human agent is saved.'
@@ -97,7 +99,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     setBusy(false)
     if (ok) {
       void mutate().catch(() => undefined)
-      void memberAction(id, 'notify')
+      void memberAction(id, 'notify', undefined, owner)
     }
   }
   return (

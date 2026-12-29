@@ -82,6 +82,11 @@ test('a staff user can follow an unread inbox row, reply, and reopen the selecte
     await mount('/admin/support/'+id+'?unread=1')
     const transcript=tree.root.findAllByType('article').map(a=>a.findByType('p').children[0])
     assert.deepEqual(transcript,['Member question','Confirmed reply'])
+    await act(async()=>tree.unmount())
+    thread.status='closed'
+    await mount('/admin/support/'+id+'?unread=1')
+    assert.equal(tree.root.findAllByType('textarea').length,0)
+    assert.match(JSON.stringify(tree.toJSON()),/Reopen it before replying/)
   } finally {
     if(tree) await act(async()=>tree.unmount())
     delete globalThis.document
