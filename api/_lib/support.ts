@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-import { requiresStagingTarget, resolveSupabaseUrl } from '../../shared/supabasePublicConfig.js'
+import { resolveSupabaseUrl } from '../../shared/supabasePublicConfig.js'
 
 export type SupportRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATIONS' | 'SUPPORT' | 'COMPLIANCE' | 'READ_ONLY'
 export type RequestLike = {
@@ -26,7 +26,10 @@ const viewRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'OPERATIONS', 'S
 const manageRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'SUPPORT'])
 
 export function getSupabaseAdmin(): SupabaseClient {
-  const url = (requiresStagingTarget(process.env) || process.env.VERCEL_ENV === 'production')
+  if (process.env.VERCEL_ENV === 'preview') {
+    throw new Error('Supabase access is disabled in Vercel Preview deployments.')
+  }
+  const url = process.env.VERCEL_ENV === 'production'
     ? resolveSupabaseUrl(process.env)
     : process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY

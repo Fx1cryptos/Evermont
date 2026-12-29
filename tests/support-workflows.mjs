@@ -1045,55 +1045,29 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
  }
 })
 
-test('Preview browser build and privileged API/worker clients require the same independent staging pin', async()=>{
- const {resolveSupabaseUrl,resolveSupabaseAnonKey}=await load('/shared/supabasePublicConfig.ts')
+test('Preview browser builds and privileged API clients fail closed even if Production credentials are present', async () => {
+ const {resolveSupabaseUrl}=await load('/shared/supabasePublicConfig.ts')
  const {getSupabaseAdmin}=await load('/api/_lib/support.ts')
  const quote=(await load('/api/activation-quote.ts')).default
- const stage='buwormipuvioeqowwseq', prod='gdodqiwjcezdznzroupw'
+ const prod='gdodqiwjcezdznzroupw'
  const url=ref=>'https://'+ref+'.supabase.co'
- const anon=ref=>'eyJ0.'+Buffer.from(JSON.stringify({role:'anon',ref})).toString('base64url')+'.synthetic'
- const good={VERCEL_ENV:'preview',STAGING_SUPABASE_PROJECT_REF:stage,VITE_SUPABASE_URL:url(stage),
-   SUPABASE_URL:url(stage),NEXT_PUBLIC_SUPABASE_URL:url(stage),VITE_SUPABASE_ANON_KEY:anon(stage),
-   VITE_SUPABASE_PUBLISHABLE_KEY:'',SUPABASE_SERVICE_ROLE_KEY:'fixture'}
- const bind=cfg=>{for(const k of Object.keys(good)){env(k,cfg[k]??'');if(cfg[k]===undefined)delete process.env[k]}}
+ const preview={VERCEL_ENV:'preview',VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod),
+   NEXT_PUBLIC_SUPABASE_URL:url(prod),VITE_SUPABASE_ANON_KEY:'fixture-public',SUPABASE_SERVICE_ROLE_KEY:'fixture'}
+ const bind=cfg=>{for(const k of Object.keys(preview)){env(k,cfg[k]??'');if(cfg[k]===undefined)delete process.env[k]}}
  const requestQuote=async()=>{
    const res={status(n){this.code=n;return this},json(){},end(){},setHeader(){}}
    await quote({method:'GET',headers:{authorization:'Bearer fixture'}},res)
    return res.code
  }
  let calls=0
- transport=async()=>{calls++;throw Error('Unexpected network request')}
- for(const change of [
-   {VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod),NEXT_PUBLIC_SUPABASE_URL:url(prod)},
-   {STAGING_SUPABASE_PROJECT_REF:prod,VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod),NEXT_PUBLIC_SUPABASE_URL:url(prod)},
-   {STAGING_SUPABASE_PROJECT_REF:'other',VITE_SUPABASE_URL:url('other'),SUPABASE_URL:url('other'),NEXT_PUBLIC_SUPABASE_URL:url('other')},
-   {STAGING_SUPABASE_PROJECT_REF:undefined},{STAGING_SUPABASE_PROJECT_REF:''},{STAGING_SUPABASE_PROJECT_REF:'anotherproject'},
-   {VITE_SUPABASE_URL:undefined},{SUPABASE_URL:undefined},{VITE_SUPABASE_URL:url(prod)},
-   {SUPABASE_URL:url('anotherproject')},{NEXT_PUBLIC_SUPABASE_URL:url(prod)},
-   {VERCEL_ENV:undefined,SUPABASE_URL:url(prod)} // private scheduler with no Vercel metadata
- ]){
-   const cfg={...good,...change};bind(cfg)
-   assert.throws(()=>resolveSupabaseUrl(cfg,true),/Preview/)
-   assert.throws(()=>getSupabaseAdmin(),/Preview/) // same initializer used by scripts/support-worker.ts
-   assert.equal(await requestQuote(),503)
- }
+ transport=async()=>{calls++;throw Error('Preview must not make a Supabase request')}
+ bind(preview)
+ assert.throws(()=>resolveSupabaseUrl(preview,true),/Supabase access is disabled in Vercel Preview/)
+ assert.throws(()=>getSupabaseAdmin(),/Supabase access is disabled in Vercel Preview/)
+ assert.equal(await requestQuote(),503)
  assert.equal(calls,0)
- bind(good)
- assert.equal(resolveSupabaseUrl(good,true),url(stage))
- await assert.rejects(resolveSupabaseAnonKey({},url(stage)))
- await assert.rejects(resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon(prod)},url(stage)))
- transport=async u=>{assert.equal(u.origin,url(stage)); return json({})}
- assert.equal(await resolveSupabaseAnonKey(good,url(stage)),anon(stage))
- transport=async u=>{assert.equal(u.origin,url(stage));calls++;return json({})}
- await getSupabaseAdmin().from('support_conversations').select('id').limit(1)
- assert.equal(calls,1)
- transport=async u=>{assert.equal(u.origin,url(stage));return u.pathname.endsWith('/health')?json({}):json({message:'No session'},401)}
- assert.equal(await requestQuote(),401) // reached fixture Auth on staging
- const production={VERCEL_ENV:'production',VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod)}
- bind({...good,VERCEL_ENV:'production'})
- assert.throws(()=>getSupabaseAdmin(),/Production Supabase target/)
- assert.equal(resolveSupabaseUrl(production,true),url(prod))
- assert.throws(()=>resolveSupabaseUrl({...production,VITE_SUPABASE_URL:url(stage)},true))
+ // Restore the pre-test process environment so later local fixture tests are isolated.
+ for(const k of Object.keys(preview)){const value=saved.get(k);if(value===undefined)delete process.env[k];else process.env[k]=value}
 })
 
 test('worker recovery distinguishes failed database reads from skipped support turns', async () => {
