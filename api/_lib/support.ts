@@ -32,7 +32,7 @@ export function getSupabaseAdmin(): SupabaseClient {
   const url = process.env.VERCEL_ENV === 'production'
     ? resolveSupabaseUrl(process.env)
     : process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
   if (!url || !serviceRoleKey) throw new Error('Support server configuration is incomplete')
   if (process.env.VITE_SUPABASE_URL &&
       process.env.VITE_SUPABASE_URL.trim().replace(/\/$/,'') !== url.trim().replace(/\/$/,'')) {
