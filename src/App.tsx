@@ -46,12 +46,15 @@ import { NotFoundPage } from '@/pages/public/NotFoundPage'
 import { PAGES } from '@/pages/public/content'
 import { AdminRoute } from '@/components/admin/AdminRoute'
 import { NoIndex } from '@/components/Seo'
+import { SWRConfig } from 'swr'
 import { ROUTES } from '@/constants/routes'
+
+const privateCache = { provider: () => new Map() }
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth()
   if (loading) return <AccessFrame><p role="status">Loading member portal…</p></AccessFrame>
-  return user ? <React.Fragment key={user.id}>{children}</React.Fragment> : <Navigate to={ROUTES.LOGIN} replace />
+  return user ? <SWRConfig key={user.id} value={privateCache}>{children}</SWRConfig> : <Navigate to={ROUTES.LOGIN} replace />
 }
 
 /** Private screens: protected + noindex. */
@@ -62,7 +65,7 @@ const Private: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const Auth: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <><NoIndex title={title} />{children}</>
 const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   const { user } = useAuth()
-  return <><NoIndex title={title} /><AdminRoute key={user?.id}>{children}</AdminRoute></>
+  return <><NoIndex title={title} /><AdminRoute key={user?.id}><SWRConfig value={privateCache}>{children}</SWRConfig></AdminRoute></>
 }
 
 function MemberDashboardEntry() {

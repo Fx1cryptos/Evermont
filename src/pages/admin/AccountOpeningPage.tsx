@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { FinancialAccess } from '@/components/admin/FinancialAccess'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -8,6 +9,10 @@ type Member = { member_id: string; email: string; first_name: string | null; las
 type CreatedAccount = { account_id: string; account_number: string; account_type: string; currency: string; balance: number }
 
 export function AccountOpeningPage() {
+  return <FinancialAccess><AccountOpeningWorkspace /></FinancialAccess>
+}
+
+function AccountOpeningWorkspace() {
   const { role } = useAdminAuth()
   const { user } = useAuth()
   const [term,setTerm] = useState('')

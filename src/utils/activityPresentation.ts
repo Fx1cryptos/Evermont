@@ -2,6 +2,7 @@ import type { LedgerActivity } from '@/services/transactionService'
 import { asLedgerDecimal } from '@/utils/ledgerMapping'
 
 export function activityDescription(row: LedgerActivity) {
+  if (!row.isSample) return row.description.trim() || 'Ledger entry'
   const description = row.description.replace(/^(?:\s*\[DEMO\]\s*[-:–—]?\s*)+/i,'').trim()
   return description || 'Ledger entry'
 }

@@ -27,7 +27,7 @@ export const accountService = {
         })) || []
       )
     } catch (error) {
-      console.error('Error fetching accounts:', error)
+      console.error('Error fetching accounts')
       throw error
     }
   },
@@ -42,11 +42,11 @@ export const accountService = {
         .single()
 
       if (error) {
-        console.warn('Failed to fetch account:', error)
+        console.warn('Failed to fetch account')
         return null
       }
 
-      return data
+      return data && data.id === accountId && data.user_id === userId
         ? {
             id: data.id,
             userId: data.user_id,
@@ -59,8 +59,8 @@ export const accountService = {
             updatedAt: data.updated_at,
           }
         : null
-    } catch (error) {
-      console.error('Error fetching account:', error)
+    } catch {
+      console.error('Error fetching account')
       return null
     }
   },

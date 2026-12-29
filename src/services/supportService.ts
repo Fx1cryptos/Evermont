@@ -173,7 +173,10 @@ export const supportService = {
         .order('id')
         .range(start, start + size - 1)
       if (error) return { data: [], error }
-      messages.push(...((data || []) as SupportMessage[]))
+      if (!Array.isArray(data) || data.some(row => row?.conversation_id !== conversationId)) {
+        return { data: [], error: new Error('Conversation history could not be verified.') }
+      }
+      messages.push(...(data as SupportMessage[]))
       if (!data || data.length < size) break
     }
     const seen = new Set<string>()

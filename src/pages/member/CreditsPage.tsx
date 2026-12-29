@@ -2,20 +2,12 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
 import { useAuth } from '@/contexts/AuthContext'
-import { supabase } from '@/lib/supabase'
+import { readMemberCredits } from '@/services/memberCredits'
 
 export function CreditsPage() {
   const {user}=useAuth()
   const [page,setPage]=useState(0)
-  const {data,error,isLoading,mutate}=useSWR(user ? ['evermont-credits',user.id,page] : null, async ([,owner,index])=>{
-    const [total, result] = await Promise.all([
-      supabase.rpc('evermont_credit_total'),
-      supabase.from('evermont_credit_entries').select('request_id,operation,units,created_at')
-        .eq('member_id',owner).order('created_at',{ascending:false}).order('request_id').range(index*20,index*20+20),
-    ])
-    if (total.error || typeof total.data !== 'string' || result.error || !result.data) throw Error('Credits unavailable')
-    return {total:total.data,history:result.data.slice(0,20),more:result.data.length>20}
-  })
+  const {data,error,isLoading,mutate}=useSWR(user ? ['evermont-credits',user.id,page] : null, ([,owner,index]) => readMemberCredits(owner,index))
   return <PortalShell title="Evermont Credits" eyebrow="Membership benefits">
     <section className="max-w-3xl rounded-2xl border bg-white p-5 sm:p-8">
       <h2 className="text-xl font-bold text-[#0504AA]">Internal credits</h2>

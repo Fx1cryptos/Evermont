@@ -206,9 +206,17 @@ export async function sendSupportReply(input: {
 export const handoffAdminEmail = 'fxcrypto1invest@gmail.com'
 export const supportMailbox = 'evermontcreditunion@gmail.com'
 export function notificationReference(id: string) { return `<notice.${id}@evermontcredit.online>` }
+// The scheduled worker runs outside Vercel. Never send ticket links to the marketing site.
+export function supportPortalOrigin() {
+  if (process.env.VERCEL_ENV !== 'preview') return 'https://app.evermontcredit.online'
+  const host = process.env.VERCEL_URL
+  if (!host || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(host)) throw Error('Preview portal unavailable')
+  return 'https://' + host
+}
+
 export function createRawMessage(content: SupportEmailContent, sender: string, recipient: string): string {
   const safe = (value: string) => redactSensitiveText(cleanHeader(value)).replace(/\d(?:[ -]?\d){3,}/g, '[redacted]').slice(0,120)
-  const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://v0-evermont.vercel.app'
+  const origin = supportPortalOrigin()
   // Unrestricted member prose can contain secrets even without labels. Only forward
   // verbatim questions from a small, non-sensitive allowlist; keep the rest in the portal.
   const question = content.question?.trim() || ''

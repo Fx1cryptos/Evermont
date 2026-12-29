@@ -11,6 +11,9 @@ const fixture = globalThis.memberReleaseFixture = {
   gate:{check: async()=>({label:'Active'})}, pending:{},
 }
 const mocks = {
+  './AdminLayout':'export const AdminLayout=({children})=>children',
+  '@/contexts/AdminAuthContext':'export const useAdminAuth=()=>({role:f.role})',
+  './supabase':'export const supabase=f.supabase',
   'react-router-dom':'export const Link=f.Link',
   '@/lib/supabase':'export const supabase=f.supabase',
   '@/services/notificationService':'export const notificationService=f.notificationService',
@@ -69,6 +72,11 @@ test('alert feed reconciles duplicates, receipts, fallback, reconnect and member
     assert.equal(state.unreadCount,0)
     await act(async()=>events.INSERT({new:{user_id:'b'}}))
     assert.equal(reads,1)
+    fixture.notificationService.getUnreadCount=async()=>{throw Error('Count unavailable')}
+    await act(async()=>state.retry())
+    assert.equal(state.notifications[0].userId,'a')
+    assert.equal(state.unreadCount,undefined)
+    fixture.notificationService.getUnreadCount=async()=>unread
     unread=2
     await act(async()=>{for(let i=0;i<2;i++) events.INSERT({new:{user_id:'a'}})})
     assert.equal(state.unreadCount,2)
@@ -87,6 +95,13 @@ test('alert feed reconciles duplicates, receipts, fallback, reconnect and member
     unread=0
     await act(async()=>document.dispatchEvent(new Event('visibilitychange')))
     assert.equal(state.unreadCount,0)
+    const read = fixture.notificationService.getNotifications
+    fixture.notificationService.getNotifications=async()=>{throw Error('unavailable')}
+    await act(async()=>state.retry())
+    assert.match(state.error,/refreshed/)
+    assert.equal(state.notifications[0].userId,'a')
+    assert.equal(state.unreadCount,undefined)
+    fixture.notificationService.getNotifications=read
     const stale=events.UPDATE
     await act(async()=>root.update(React.createElement(Feed,{id:'b'})))
     const before=reads
@@ -108,7 +123,7 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   const {MemberDashboardPage}=await server.ssrLoadModule('/src/pages/MemberDashboardPage.tsx')
   fixture.profileService.getProfile=async()=>({id:'b',firstName:'Foreign'})
   fixture.accountService.getAccounts=async()=>{throw Error('network')}
-  fixture.transactionService.getTransactions=async()=>[{isSample:true,description:'Simulated record'}]
+  fixture.transactionService.getRecentActivity=async()=>[{isSample:true,description:'Simulated record'}]
   fixture.pending={error:Error('offline'),data:[{intent_id:'1',intent_reason:'Stale record',currency:'USD'}]}
   let root
   await act(async()=>{root=create(React.createElement(MemoryRouter,null,React.createElement(MemberDashboardPage)))})
@@ -118,7 +133,7 @@ test('dashboard distinguishes account errors from zero, retries and suppresses s
   assert.match(view(),/Retry funding/)
   assert.doesNotMatch(view(),/Simulated record|Stale record|\$0\.00/)
   fixture.accountService.getAccounts=async()=>[{id:'one',accountType:'checking',currency:'USD',balance:'0.00',accountNumber:'123456'}]
-  fixture.transactionService.getTransactions=async()=>[
+  fixture.transactionService.getRecentActivity=async()=>[
     {id:'entry',accountId:'one',source:'ledger_entries',description:'Fixture activity',direction:'credit',status:'posted',displayAmount:'12.34'},
     {id:'example',isSample:true,description:'Sample activity'},
   ]
@@ -153,7 +168,7 @@ test('seasonal dashboard greeting is optional, private and quick actions keep th
   root.unmount()
   fixture.profileService.getProfile=async()=>({id:'a',firstName:'Owner'})
   fixture.accountService.getAccounts=async()=>[]
-  fixture.transactionService.getTransactions=async()=>[]
+  fixture.transactionService.getRecentActivity=async()=>[]
   fixture.pending={}
   const {MemberDashboardPage}=await server.ssrLoadModule('/src/pages/MemberDashboardPage.tsx')
   await act(async()=>{root=create(React.createElement(MemoryRouter,null,React.createElement(MemberDashboardPage)))})
@@ -164,4 +179,40 @@ test('seasonal dashboard greeting is optional, private and quick actions keep th
   assert.deepEqual(links.map(link=>link.props.to),['/accounts','/services/transfer','/transactions','/support'])
   assert.ok(links.every(link=>link.props.className.includes('member-action')))
   root.unmount()
+})
+
+test('financial tools require Super Admin and confirmed AAL2; failure and retry never submit a financial operation',async t=>{
+  const {FinancialAccess}=await server.ssrLoadModule('/src/components/admin/FinancialAccess.tsx')
+  let level='aal1', challenges=0, tree
+  fixture.role='ADMIN'
+  fixture.supabase.auth={
+    getSession:async()=>({data:{session:{user:fixture.user}}}),
+    mfa:{
+      getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:level}}),
+      listFactors:async()=>({data:{totp:[{id:'factor',status:'verified'}]}}),
+      challengeAndVerify:async()=>{challenges++; if(challenges===2)level='aal2';return {error:null}},
+    },
+  }
+  const original = globalThis.FormData
+  t.after(()=>{globalThis.FormData=original})
+  globalThis.FormData=class {get(){return '123456'}}
+  const render=()=>React.createElement(FinancialAccess,null,'Private tools')
+  try {
+    await act(async()=>{tree=create(render())})
+    const view=()=>JSON.stringify(tree.toJSON())
+    assert.match(view(),/Super Admin access required/)
+    fixture.role='SUPER_ADMIN'
+    await act(async()=>tree.update(render()))
+    assert.doesNotMatch(view(),/Private tools/)
+    const submit=()=>act(async()=>tree.root.findByType('form').props.onSubmit({preventDefault(){},currentTarget:{reset(){}}}))
+    await submit()
+    assert.match(view(),/Verification failed/)
+    assert.doesNotMatch(view(),/Private tools/)
+    await submit()
+    assert.match(view(),/Private tools/)
+    assert.equal(challenges,2)
+    fixture.role='READ_ONLY'
+    await act(async()=>tree.update(render()))
+    assert.doesNotMatch(view(),/Private tools/)
+  } finally {tree?.unmount()}
 })

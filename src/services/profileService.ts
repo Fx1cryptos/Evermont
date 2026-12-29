@@ -12,11 +12,11 @@ export const profileService = {
         .single()
 
       if (error) {
-        console.warn('Failed to fetch profile from Supabase:', error)
+        console.warn('Failed to fetch profile from Supabase')
         return null
       }
 
-      return data
+      return data && data.id === userId
         ? {
             id: data.id,
             email: data.email,
@@ -33,8 +33,8 @@ export const profileService = {
             updatedAt: data.updated_at,
           }
         : null
-    } catch (error) {
-      console.error('Error fetching profile:', error)
+    } catch {
+      console.error('Error fetching profile')
       return null
     }
   },
@@ -94,25 +94,24 @@ export const profileService = {
         throw error
       }
 
-      return data
-        ? {
-            id: data.id,
-            email: data.email,
-            firstName: data.first_name,
-            lastName: data.last_name,
-            phone: data.phone,
-            street: data.street,
-            city: data.city,
-            state: data.state,
-            zipCode: data.zip_code,
-            country: data.country,
-            avatarUrl: data.avatar_url,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-          }
-        : updates as Profile
-    } catch (error) {
-      console.error('Error updating profile:', error)
+      if (!data || data.id !== userId) throw new Error('Profile update not confirmed')
+      return {
+        id: data.id,
+        email: data.email,
+        firstName: data.first_name,
+        lastName: data.last_name,
+        phone: data.phone,
+        street: data.street,
+        city: data.city,
+        state: data.state,
+        zipCode: data.zip_code,
+        country: data.country,
+        avatarUrl: data.avatar_url,
+        createdAt: data.created_at,
+        updatedAt: data.updated_at,
+      }
+    } catch {
+      console.error('Error updating profile')
       throw new Error('Failed to update profile')
     }
   },

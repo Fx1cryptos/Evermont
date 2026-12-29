@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { useAuth } from '@/contexts/AuthContext'
 import { useSWRConfig } from 'swr'
 import { verifyStaffFactor } from '@/lib/staffVerification'
 import { supportRequest } from '@/services/adminSupportRequest'
 
 export function MemberCreditsPanel({member}: {member:string}) {
+  const {user}=useAuth()
   const {mutate}=useSWRConfig()
   const [operation,setOperation]=useState('issue')
   const [units,setUnits]=useState('')
@@ -17,7 +19,7 @@ export function MemberCreditsPanel({member}: {member:string}) {
   async function post(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const amount=Number(units)
-    if (sending.current || !Number.isSafeInteger(amount) || !amount || !reason.trim()) return
+    if (!user || sending.current || !Number.isSafeInteger(amount) || !amount || !reason.trim()) return
     if (!window.confirm('Confirm this internal credit operation?')) return
     const draft=JSON.stringify([member,operation,amount,reason.trim()])
     if (request.current?.draft!==draft) request.current={id:crypto.randomUUID(),draft}
@@ -31,7 +33,7 @@ export function MemberCreditsPanel({member}: {member:string}) {
       await verifyStaffFactor(otp)
       const result=await supportRequest<{changed:boolean}>('/api/admin-center?view=credits&action=post',{
         method:'POST',body:JSON.stringify({member,operation,units:amount,reason:reason.trim(),request:request.current.id}),
-      })
+      },user.id)
       setNotice(result.changed?'Credit entry posted.':'This credit entry was already posted.')
       void mutate(key=>Array.isArray(key) && key[0]==='operations-report' && typeof key[2]==='string'
         && new URLSearchParams(key[2].split('?')[1]).get('view')==='credits').catch(()=>undefined)

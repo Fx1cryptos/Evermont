@@ -4,15 +4,16 @@ import { useAuth } from '@/contexts/AuthContext'
 import { supportRequest } from '@/services/adminSupportRequest'
 
 type Contact = {delivery:'sending'|'sent'|'failed'|'verified';attempt_id:string;attempted_at:string;id:string;email:string;verified_at:string|null;primary_contact:boolean;expires_at:string|null}
-type Sensitive = {action:'primary'|'default'|'remove'; id?:string}
+type Sensitive = {action:'primary'|'remove'; id:string} | {action:'default'}
 
 export function useContactEmails() {
   const {user}=useAuth()
-  return useSWR(user ? ['member-contact-emails',user.id] : null, ()=>
-    supportRequest<{rows:Contact[]}>('/api/member-contacts'))
+  return useSWR(user ? ['member-contact-emails',user.id] : null, ([,owner])=>
+    supportRequest<{rows:Contact[]}>('/api/member-contacts',{},owner))
 }
 
 export function ContactEmailSettings() {
+  const {user}=useAuth()
   const contacts=useContactEmails()
   const [email,setEmail]=useState('')
   const [code,setCode]=useState('')
@@ -33,7 +34,8 @@ export function ContactEmailSettings() {
     if(submitting.current) return
     submitting.current=true; setBusy(true);setNotice('');setError('')
     try {
-      await supportRequest('/api/member-contacts',{method:'POST',body:JSON.stringify(body)})
+      if (!user) throw new Error('Sign in again.')
+      await supportRequest('/api/member-contacts',{method:'POST',body:JSON.stringify(body)},user.id)
       setNotice(success)
       if(body.action==='verify') setCode('')
       if(body.action==='request') setEmail('')

@@ -57,7 +57,8 @@ const mapTransactionRow = (row: Parameters<typeof mapLedgerRow>[0] & {user_id?: 
   return {...toActivity(mapLedgerRow({...row, member_id:row.user_id, entry_type:row.entry_type || side})), source:'transactions' as const}
 }
 
-function isIllustrativeRecord(row: {is_demo?: unknown; is_sample?: unknown; isSample?: unknown}) {
+function isIllustrativeRecord(row: {is_demo?: unknown; is_sample?: unknown; isSample?: unknown; description?: unknown}) {
+  if (typeof row.description === 'string' && /^\s*\[demo\]/i.test(row.description)) return true
   return [row.is_demo,row.is_sample,row.isSample].some(value=>value != null && value !== false)
 }
 
@@ -180,6 +181,13 @@ function calculateDemoHistory(accountId: string, rows: LedgerActivity[]): DemoAc
 }
 
 export const transactionService = {
+  async getRecentActivity(owner: string) {
+    const {rows} = await this.getHistoryPage(owner, {
+      page: 0, account: null, search: '', status: null, side: null, from: null, until: null, sort: 'newest',
+    })
+    return rows.slice(0, 8)
+  },
+
   async getHistoryPage(owner: string, filters: {
     page:number; account:string|null; search:string; status:string|null; side:string|null;
     from:string|null; until:string|null; sort:string

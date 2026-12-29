@@ -58,9 +58,10 @@ function NotificationPreview({hidden}: {hidden: boolean}) {
         </Link>
       }
     >
+      {notificationError && notifications.length > 0 && <p role="alert" className="p-4">{notificationError} <button className="underline" onClick={retry}>Retry alerts</button></p>}
       {notificationsLoading ? (
         <p role="status" className="px-5 py-8 text-sm text-slate-500 sm:px-6">Loading notifications…</p>
-      ) : notificationError ? (
+      ) : notificationError && notifications.length === 0 ? (
         <p role="alert" className="px-5 py-8 text-sm text-rose-800 sm:px-6">Notifications could not be loaded. <button type="button" className="underline" onClick={retry}>Retry alerts</button></p>
       ) : notifications.length === 0 ? (
         <div className="px-5 py-10 text-center sm:px-6">
@@ -135,7 +136,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [historyAttempt,retryHistory] = useState(0)
   const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
-  const pendingFunding = useSWR(user ? ['member-pending-funding', user.id, historyAttempt] : null, () => pendingFundingService.getMemberSummary())
+  const pendingFunding = useSWR(user ? ['member-pending-funding', user.id, historyAttempt] : null, ([,id]) => pendingFundingService.getMemberSummary(id))
   const pendingAccountTotals = useMemo(() => {
     const unique = [...new Map((pendingFunding.data ?? []).map(row => [row.account_id, row])).values()]
     const group = (key:'available_balance'|'pending_balance'|'total_display_balance') =>
@@ -168,7 +169,7 @@ export const MemberDashboardPage: React.FC = () => {
         setProfileFailed(!owned)
       }),
       accountService.getAccounts(user.id).then(a=>{if(active) setAccounts(a)}).catch(()=>{if(active){setAccounts([]);setError('We could not load your accounts.')}}),
-      transactionService.getTransactions(user.id,{limit:8}).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
+      transactionService.getRecentActivity(user.id).then(rows=>{if(active) setRows(rows)}).catch(()=>{if(active){setRows([]);setActivityError(true)}})
     ]).finally(()=>{if(active) setLoading(false)})
     return () => { active = false }
   }, [user,historyAttempt])
@@ -181,7 +182,9 @@ export const MemberDashboardPage: React.FC = () => {
     return () => { mounted = false }
   }, [user, attempt, checkActivation])
 
-  const recent = rows.filter(row=>!row.isSample).slice(0, 8)
+  const recorded = rows.filter(row => !row.isSample)
+  const mismatched = recorded.some(row => !accounts.some(account => account.id === row.accountId))
+  const recent = mismatched ? [] : recorded.slice(0, 8)
   const shown = (value: unknown, currency: string) => hidden ? '••••••' : activityMoney(value, currency)
   const posted = recent.filter(row => !row.isSample && row.source === 'ledger_entries' && ['completed', 'posted'].includes(row.status))
 
@@ -276,7 +279,7 @@ export const MemberDashboardPage: React.FC = () => {
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Panel title="Recent transactions" description="Recent activity across your accounts." action={<Link to={ROUTES.TRANSACTIONS} className="text-sm font-semibold text-[#0504AA]">View All Transactions</Link>}>
-            {activityError ? <p className="px-4 py-6 text-sm text-slate-500">We couldn’t load your activity. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
+            {activityError || error || mismatched ? <p className="px-4 py-6 text-sm text-slate-500">We couldn’t load your activity. <button className="font-semibold underline" onClick={()=>retryHistory(n=>n+1)}>Retry history</button></p> : <ActivityList format={(value,id) => hidden ? '••••••' : activityMoney(value,accounts.find(a=>a.id===id)?.currency)} rows={recent} empty="Posted ledger entries and transactions will appear here." />}
         </Panel>
         <NotificationPreview hidden={hidden} />
       </div>

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { assistMember } from './assistant.js'
-import { handoffAdminEmail, sendSupportEmail, sendSupportReply } from './gmail.js'
+import { handoffAdminEmail, sendSupportEmail, sendSupportReply, supportPortalOrigin } from './gmail.js'
 
 type OutboxRow = {
   id: string
@@ -167,7 +167,7 @@ export async function deliverSupportNotification(client: SupabaseClient, job: Ou
           'Your support team has replied to your private EVERMONT support conversation.',
           `Reference: ${job.conversation_id}`,
           `Received: ${typedMessage.created_at}`,
-          `Read securely: https://evermontcredit.online/support/${encodeURIComponent(job.conversation_id)}`,
+          `Read securely: ${supportPortalOrigin()}/support/${encodeURIComponent(job.conversation_id)}`,
           'Sign in to read the reply.',
         ].join('\n'),
         threadId: typedConversation.gmail_thread_id,

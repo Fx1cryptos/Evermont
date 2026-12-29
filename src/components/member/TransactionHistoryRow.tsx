@@ -11,6 +11,7 @@ export function TransactionHistoryRow({row,account,open,toggle}: {
   const posted = (value: string | null) => value == null ? 'PENDING VERIFICATION' : money(value)
   const credit = row.direction === 'credit'
   const debit = row.direction === 'debit'
+  const finalized = row.status === 'completed' || row.status === 'posted'
   const DirectionIcon = credit ? ArrowDownLeft : debit ? ArrowUpRight : Minus
   const detailId = `transaction-${row.id}`
   return <div className="p-5 transition-colors hover:bg-slate-50/70">
@@ -37,8 +38,8 @@ export function TransactionHistoryRow({row,account,open,toggle}: {
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">Entry type</dt><dd className="mt-1 capitalize text-slate-700">{row.entryType || '—'}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">Reference</dt><dd className="mt-1 text-slate-700">{row.referenceId || '—'}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">Amount</dt><dd className="mt-1 text-slate-700">{posted(row.amount)}</dd></div>
-      <div><dt className="text-xs uppercase tracking-wide text-slate-400">Debit</dt><dd className="mt-1 text-slate-700">{posted(row.debit)}</dd></div>
-      <div><dt className="text-xs uppercase tracking-wide text-slate-400">Credit</dt><dd className="mt-1 text-slate-700">{posted(row.credit)}</dd></div>
+      <div><dt className="text-xs uppercase tracking-wide text-slate-400">Debit</dt><dd className="mt-1 text-slate-700">{finalized && credit && row.debit == null ? '—' : posted(row.debit)}</dd></div>
+      <div><dt className="text-xs uppercase tracking-wide text-slate-400">Credit</dt><dd className="mt-1 text-slate-700">{finalized && debit && row.credit == null ? '—' : posted(row.credit)}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">{row.isSample ? 'Illustrative balance after' : 'Balance after'}</dt><dd className="mt-1 text-slate-700">{posted(row.balanceAfter)}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">Posted</dt><dd className="mt-1 text-slate-700">{activityDate(row.createdAt)}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-slate-400">Status</dt><dd className="mt-1 capitalize text-slate-700">{row.status || '—'}</dd></div>

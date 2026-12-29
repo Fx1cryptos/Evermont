@@ -13,19 +13,6 @@ export const auditService = {
     const now = new Date().toISOString()
 
     try {
-      if (!supabase) {
-        return {
-          id,
-          staffId,
-          action,
-          resourceType,
-          resourceId,
-          details,
-          status: 'success',
-          timestamp: now,
-        }
-      }
-
       const { error } = await supabase.from('audit_logs').insert([
         {
           id,
@@ -39,9 +26,7 @@ export const auditService = {
         },
       ])
 
-      if (error) {
-        console.warn('Failed to create audit log:', error)
-      }
+      if (error) throw error
 
       return {
         id,
@@ -53,8 +38,8 @@ export const auditService = {
         status: 'success',
         timestamp: now,
       }
-    } catch (error) {
-      console.error('Error creating audit log:', error)
+    } catch {
+      console.error('Error creating audit log')
       throw new Error('Failed to create audit log')
     }
   },
@@ -73,7 +58,7 @@ export const auditService = {
         .range(offset, offset + limit - 1)
 
       if (error) {
-        console.warn('Failed to fetch audit logs:', error)
+        console.warn('Failed to fetch audit logs')
         return []
       }
 
@@ -90,8 +75,8 @@ export const auditService = {
           metadata: log.metadata,
         })) || []
       )
-    } catch (error) {
-      console.error('Error fetching audit logs:', error)
+    } catch {
+      console.error('Error fetching audit logs')
       return []
     }
   },
@@ -110,7 +95,7 @@ export const auditService = {
         .limit(limit)
 
       if (error) {
-        console.warn('Failed to fetch staff audit logs:', error)
+        console.warn('Failed to fetch staff audit logs')
         return []
       }
 
@@ -127,8 +112,8 @@ export const auditService = {
           metadata: log.metadata,
         })) || []
       )
-    } catch (error) {
-      console.error('Error fetching staff audit logs:', error)
+    } catch {
+      console.error('Error fetching staff audit logs')
       return []
     }
   },

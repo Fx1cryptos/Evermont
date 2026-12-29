@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { useLocation } from 'react-router-dom'
+import { FinancialAccess } from '@/components/admin/FinancialAccess'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -74,6 +75,10 @@ async function read<T>(
 const input =
   'rounded border border-slate-500 bg-slate-950 px-3 py-2 text-white'
 export function BalanceManagementPage() {
+  return <FinancialAccess><BalanceManagementWorkspace /></FinancialAccess>
+}
+
+function BalanceManagementWorkspace() {
   const { role } = useAdminAuth()
   const { user } = useAuth()
   const [classification, setClassification] = useState('All')

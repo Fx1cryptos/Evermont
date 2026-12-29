@@ -1,22 +1,20 @@
+import { memberRequest } from '@/lib/memberRequest'
 import { supabase } from '@/lib/supabase'
 
-async function getAccessToken(): Promise<string> {
+export async function supportRequest<T>(path: string, init: RequestInit = {}, expectedUserId?: string): Promise<T> {
+  if (expectedUserId !== undefined) {
+    return memberRequest(expectedUserId, authorization => send<T>(path, init, authorization))
+  }
   const { data, error } = await supabase.auth.getSession()
   if (error || !data.session?.access_token) throw new Error('Your session has expired. Sign in again.')
-  return data.session.access_token
+  return send<T>(path, init, 'Bearer ' + data.session.access_token)
 }
 
-export async function supportRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getAccessToken()
-  const response = await fetch(path, {
-    signal: AbortSignal.timeout(15000),
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
-  })
+async function send<T>(path: string, init: RequestInit, authorization: string): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', authorization)
+  headers.set('Content-Type', 'application/json')
+  const response = await fetch(path, { signal: AbortSignal.timeout(15000), ...init, headers })
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('The staff API is unavailable on this site. Open the banking portal or contact your administrator.')
   }

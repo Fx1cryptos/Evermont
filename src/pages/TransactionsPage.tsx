@@ -33,7 +33,7 @@ export const TransactionsPage: React.FC = () => {
     ([,id])=>transactionService.getMemberActivityResult(id))
   const owned = useSWR(owner ? ['history-accounts',owner] : null, ([,id])=>accountService.getAccounts(id))
   const accounts = owned.data ?? []
-  const pending = useSWR(owner ? ['member-pending-funding',owner] : null,()=>pendingFundingService.getMemberSummary())
+  const pending = useSWR(owner ? ['member-pending-funding',owner] : null,([,id]) => pendingFundingService.getMemberSummary(id))
   const pendingRows = (pending.data ?? []).filter(row=>row.intent_id)
   const invalidRange = Boolean(startDate && endDate && startDate > endDate)
   const history = useSWR(owner && !invalidRange ? ['history-page',owner,accountFilter,query,status,activityType,startDate,endDate,sort,page] : null,

@@ -250,7 +250,7 @@ test('outbox sends minimal notification; import requires mailbox, role, direct r
       const body = Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString()
       assert.match(body, /Member: Fixture/)
       assert.ok(!body.includes('12345678'))
-      assert.ok(body.includes('/admin/support/' + ticket))
+      assert.ok(body.includes('https://app.evermontcredit.online/admin/support/' + ticket))
       return json({ id: 'out', threadId: 'thread' })
     }
     if (url.hostname === 'gmail.googleapis.com')
@@ -894,7 +894,7 @@ test('staff alerts retry temporary Gmail failures and reconcile an accepted send
   assert.equal(bodies.length, 2)
   for (const body of bodies) {
     assert.ok(body.includes('Human support requested'))
-    assert.ok(body.includes('/admin/support/' + ticket))
+    assert.ok(body.includes('https://app.evermontcredit.online/admin/support/' + ticket))
     assert.ok(body.includes(job.created_at))
     assert.doesNotMatch(body, /secret-fixture|MEMBER REPLY/)
   }
@@ -933,7 +933,7 @@ test('public staff reply email links to the authenticated conversation without c
  const ok=await deliverSupportNotification(client,{id:notice,conversation_id:ticket,message_id:messageId,
   event_type:'support_reply',created_at:received,locked_at:received,attempt_count:1,payload:{}})
  assert.equal(ok,true)
- assert.match(sentBody,new RegExp('/support/'+ticket))
+ assert.ok(sentBody.includes('https://app.evermontcredit.online/support/' + ticket))
  assert.match(sentBody,new RegExp('Reference: '+ticket))
  assert.match(sentBody,new RegExp('Received: '+received))
  assert.doesNotMatch(sentBody,/Private body|12345678/)
@@ -1436,7 +1436,7 @@ test('member reopens a saved thread on a schema without AI handoff columns', asy
     assert.equal(p.get('conversation_id'),'eq.'+ticket)
     assert.equal(p.get('is_internal'),'eq.false')
     assert.equal(p.get('order'),'created_at.asc,id.asc')
-    return json([{id:notice,body:'Persisted staff reply'}])
+    return json([{id:notice,conversation_id:ticket,body:'Persisted staff reply'}])
   }
   const result = await supportService.listMessages(member,ticket)
   assert.equal(result.error,null)
@@ -1886,4 +1886,133 @@ test('notification views reject malformed content, foreign ownership and unconfi
  assert.equal((await service.getNotifications(member))[0].id,notice)
  transport=async()=>json({id:notice,user_id:ticket})
  await assert.rejects(service.updatePreferences(member,{emailSecurity:true}),/Failed/)
+})
+
+test('member detail and history fail closed on mismatched database responses', async () => {
+  const {supportService} = await load('/src/services/supportService.ts')
+  const {accountService} = await load('/src/services/accountService.ts')
+  const {profileService} = await load('/src/services/profileService.ts')
+  transport = async url => {
+    if (url.pathname.endsWith('/support_conversations')) return json([{id:ticket}])
+    if (url.pathname.endsWith('/support_messages')) return json([{conversation_id:notice,body:'Wrong ticket'}])
+    return json({id:ticket,user_id:'other'})
+  }
+  assert.equal(await accountService.getAccountById(ticket,member),null)
+  assert.equal(await profileService.getProfile(member),null)
+  const history = await supportService.listMessages(member,ticket)
+  assert.ok(history.error)
+  assert.deepEqual(history.data,[])
+})
+
+test('failed audit inserts never report success or log provider details', async t => {
+  const {auditService} = await load('/src/services/auditService.ts')
+  transport = async () => json({message:'private fixture detail'},403)
+  const log = t.mock.method(console,'error',()=>{})
+  await assert.rejects(auditService.createAuditLog(member,'review','ticket',ticket,{}),/Failed to create audit log/)
+  assert.deepEqual(log.mock.calls.map(call=>call.arguments),[['Error creating audit log']])
+})
+
+test('support email links follow the portal project in Preview and the canonical domain in production', async () => {
+  const {supportPortalOrigin} = await load('/api/_lib/gmail.ts')
+  env('VERCEL_URL','portal-preview.example.invalid')
+  env('VERCEL_ENV','preview')
+  assert.equal(supportPortalOrigin(),'https://portal-preview.example.invalid')
+  env('VERCEL_ENV','production')
+  assert.equal(supportPortalOrigin(),'https://app.evermontcredit.online')
+})
+
+test('contact read and mutation cannot follow a switched session',async t=>{
+  const {supportRequest}=await load('/src/services/adminSupportRequest.ts')
+  const session={access_token:'fixture',user:{id:'other'}}
+  t.mock.method(client.auth,'getSession',async()=>({data:{session}}))
+  let requests=0
+  t.mock.method(globalThis,'fetch',async path=>{
+    requests++
+    assert.equal(path,'/api/member-contacts')
+    return Response.json({rows:[]})
+  })
+  for(const method of ['GET','POST']){
+    await assert.rejects(supportRequest('/api/member-contacts',{method},member),/session has changed/)
+  }
+  assert.equal(requests,0)
+  session.user.id=member
+  assert.deepEqual(await supportRequest('/api/member-contacts',{},member),{rows:[]})
+  assert.equal(requests,1)
+})
+
+test('completed activity distinguishes an unused posting side from missing values',async()=>{
+ const {TransactionHistoryRow}=await load('/src/components/member/TransactionHistoryRow.tsx')
+ const {createElement}=await import('react'),{renderToStaticMarkup}=await import('react-dom/server')
+ for (const direction of ['credit','debit']) {
+  const row={id:'entry',description:'Synthetic activity',direction,createdAt:'2026-01-01',amount:'5',displayAmount:'5',debit:null,credit:null,[direction]:'5',balanceAfter:'5',status:'completed'}
+  const html=renderToStaticMarkup(createElement(TransactionHistoryRow,{row,account:{currency:'USD'},open:true,toggle(){}}))
+  assert.doesNotMatch(html,/PENDING VERIFICATION/)
+ }
+})
+
+test('pending funding and Credits pin the bearer and reject changed sessions and foreign rows',async t=>{
+  const {pendingFundingService}=await load('/src/services/pendingFundingService.ts')
+  const {readMemberCredits}=await load('/src/services/memberCredits.ts')
+  const session={access_token:'synthetic',user:{id:member}}
+  t.mock.method(client.auth,'getSession',async()=>({data:{session}}))
+  let foreign=false, change=false
+  transport=async (url,init)=>{
+    assert.equal(new Headers(init.headers).get('authorization'),'Bearer synthetic')
+    if(change) session.user.id=notice
+    switch(url.pathname.split('/').at(-1)){
+      case 'accounts': return json([{id:ticket,user_id:member}])
+      case 'member_pending_funding_summary': return json([{account_id:foreign?notice:ticket}])
+      case 'evermont_credit_total': return json('12')
+      case 'evermont_credit_entries': return json([{request_id:ticket,member_id:foreign?notice:member}])
+      default: throw Error('Unexpected path')
+    }
+  }
+  const funding=()=>pendingFundingService.getMemberSummary(member)
+  const credits=()=>readMemberCredits(member,0)
+  assert.equal((await funding())[0].account_id,ticket)
+  assert.equal((await credits()).total,'12')
+  foreign=true
+  await assert.rejects(funding,/unavailable/)
+  await assert.rejects(credits,/unavailable/)
+  foreign=false
+  change=true
+  for(const fetcher of [funding,credits]){
+    session.user.id=member
+    await assert.rejects(fetcher,/session has changed/)
+    await assert.rejects(fetcher,/session has changed/)
+  }
+})
+
+test('contact responses arriving after an identity change are discarded',async t=>{
+  const {supportRequest}=await load('/src/services/adminSupportRequest.ts')
+  const session={access_token:'synthetic',user:{id:member}}
+  t.mock.method(client.auth,'getSession',async()=>({data:{session}}))
+  t.mock.method(globalThis,'fetch',async(_,init)=>{
+    assert.equal(init.headers.get('authorization'),'Bearer synthetic')
+    session.user.id=notice
+    return Response.json({rows:[]})
+  })
+  await assert.rejects(supportRequest('/api/member-contacts',{},member),/session has changed/)
+})
+
+test('recent activity uses a single bounded page and rejects unflagged legacy examples',async()=>{
+  const {transactionService}=await load('/src/services/transactionService.ts')
+  const {activityDescription}=await load('/src/utils/activityPresentation.ts')
+  const rows=Array.from({length:11},(_,i)=>({id:'id'+i,member_id:member,user_id:member,account_id:ticket,source:'ledger_entries',description:'Recorded'}))
+  let calls=0
+  transport=async (url,init)=>{
+    calls++
+    assert.ok(url.pathname.endsWith('/rpc/member_activity_page'))
+    const params=JSON.parse(init.body)
+    assert.equal(params.p_page,0)
+    assert.equal(params.p_sort,'newest')
+    return json(rows)
+  }
+  assert.equal((await transactionService.getRecentActivity(member)).length,8)
+  assert.equal(calls,1)
+  rows[0].description='  [dEmO] Deposit'
+  await assert.rejects(transactionService.getRecentActivity(member),/History unavailable/)
+  assert.match(activityDescription(rows[0]),/\[demo\]/i)
+  transport=async()=>json(rows.slice(0,2))
+  assert.deepEqual((await transactionService.getTransactions(member)).map(r=>r.id),['id1'])
 })

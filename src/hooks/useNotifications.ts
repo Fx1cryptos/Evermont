@@ -3,7 +3,7 @@ import type { Notification } from '@/types'
 import { supabase } from '@/lib/supabase'
 import { notificationService as service } from '@/services/notificationService'
 
-type Snapshot = { owner: string; rows: Notification[]; count: number; error?: string }
+type Snapshot = { owner: string; rows: Notification[]; count: number | undefined; error?: string }
 let channelId = 0
 
 export function useNotifications(userId?: string) {
@@ -27,12 +27,12 @@ export function useNotifications(userId?: string) {
         queued = false
         try {
           const [rows, count] = await Promise.all([
-            service.getNotifications(userId), service.getUnreadCount(userId),
+            service.getNotifications(userId), service.getUnreadCount(userId).catch(() => undefined),
           ])
           if (live && !queued) setSnapshot({owner:userId, rows, count})
         } catch {
           connected = false
-          if (live && !queued) setSnapshot({owner:userId, rows:[], count:0, error:'Alerts could not be refreshed.'})
+          if (live && !queued) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Alerts could not be refreshed.'}))
         }
       } while (live && queued)
       fetching = false
@@ -79,7 +79,7 @@ export function useNotifications(userId?: string) {
       await action(userId)
       reload()
     } catch {
-      if (reload === refresh.current) setSnapshot({owner:userId,rows:[],count:0,error:'Could not update alerts. Try again.'})
+      if (reload === refresh.current) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Could not update alerts. Try again.'}))
     } finally {
       if (reload === refresh.current) setSaving(undefined)
     }
