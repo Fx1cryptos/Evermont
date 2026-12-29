@@ -53,8 +53,8 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     await Promise.all([mutate(), refresh(['member-unread', owner]), refresh(['support-list', owner])])
   }, [id, owner, mutate, refresh]))
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
-  const assistantMode = data && typeof data.conversation.human_requested === 'boolean' && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
-    (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
+  const assistantMode = data && data.conversation.status === 'open' && !data.conversation.assigned_to &&
+    !isHumanComplaint(data.conversation.subject)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
     setBusy(true)

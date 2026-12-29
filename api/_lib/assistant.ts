@@ -36,7 +36,7 @@ export async function approvedAnswer(messages: string[], articles: Article[], se
 export async function assistMember(client: SupabaseClient, ticket: string, member: string, expectedMessage?: string) {
   const { data: conversation, error } = await client
     .from('support_conversations')
-    .select('id,human_requested,status,assigned_to,subject,assistant_resumed')
+    .select('id,status,assigned_to,subject')
     .eq('id', ticket)
     .eq('user_id', member)
     .maybeSingle()
@@ -45,8 +45,8 @@ export async function assistMember(client: SupabaseClient, ticket: string, membe
   if (error) throw new Error('Could not read support conversation')
   if (
     !conversation ||
-    (isHumanComplaint(conversation.subject) && !conversation.assistant_resumed) ||
-    conversation.human_requested ||
+    isHumanComplaint(conversation.subject) ||
+    conversation.status !== 'open' ||
     conversation.assigned_to ||
     ['resolved', 'closed'].includes(conversation.status)
   )

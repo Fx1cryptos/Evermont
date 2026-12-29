@@ -14,7 +14,8 @@ export const AlertsPage: React.FC = () => {
 }
 
 function AlertList() {
-  const { notifications:rows, unreadCount, loading, error, retry, markAsRead, markAllAsRead, updating } = usePortalAlerts()
+  const { unavailable, notifications:rows, unreadCount, loading, error, retry, markAsRead, markAllAsRead, updating } = usePortalAlerts()
+  if (unavailable) return <p role="status" className="private-surface p-5">Member notifications are unavailable. <Link className="underline" to={ROUTES.SUPPORT}>Check support messages</Link></p>
   if (loading) return <p role="status">Loading alerts…</p>
   return <div className="space-y-5 [overflow-wrap:anywhere]">
       {error && <p role="alert">{error} <button className="underline" onClick={retry}>Retry</button></p>}

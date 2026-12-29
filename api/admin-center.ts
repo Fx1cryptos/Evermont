@@ -58,19 +58,18 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         transactionsPending:count('transactions').eq('status','pending'),
         transactionsFailed:count('transactions').eq('status','failed'),
         transactionsReversed:count('transactions').eq('status','reversed'),
-        members:memberCount(), active:memberCount().eq('status','active'), suspended:memberCount().eq('status','suspended'),
+        members:memberCount(),
         completed:count('ledger_entries').eq('status','completed'), failed:count('ledger_entries').eq('status','failed'), reversed:count('ledger_entries').eq('status','reversed'),
         pending:count('ledger_entries').eq('status','pending'), requests:count('service_requests').eq('status','pending'),
         complaints:count('support_conversations').in('status',['open','pending_member','pending_support']).or(complaintCategories.map(c=>'subject.like."'+c+': *"').join(',')),
         unread:count('support_messages').eq('sender_role','member').eq('is_internal',false).eq('read_by_support',false),
       }
-      const [counts,deposits,withdrawals,checking,savings,recent,alerts] = await Promise.all([
+      const [counts,deposits,withdrawals,checking,savings,recent] = await Promise.all([
         Promise.all(Object.entries(queries).map(async ([key,q])=>{const r=await q; return [key,r.error?null:r.count]})),
         readCurrencyTotals(db,'deposit'), readCurrencyTotals(db,'withdrawal'), readCurrencyTotals(db,'checking'), readCurrencyTotals(db,'savings'),
         db.from('ledger_entries').select('id,entry_type,status,created_at').order('created_at',{ascending:false}).limit(5),
-        db.from('audit_logs').select('id,action,status,timestamp').eq('status','failure').order('timestamp',{ascending:false}).limit(5),
       ])
-      return res.status(200).json({counts:Object.fromEntries(counts),deposits,withdrawals,checking,savings,recent:recent.data,alerts:alerts.data})
+      return res.status(200).json({counts:{...Object.fromEntries(counts),active:null,suspended:null},deposits,withdrawals,checking,savings,recent:recent.data,alerts:null})
     }
     const page = Number(getQueryString(req,'page') || 0)
     const member = getQueryString(req,'member')
@@ -92,7 +91,10 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
             .eq('account_id',account).order('created_at',{ascending:false}).order('id')
         }
         case 'members': {
-          const q = db.from('profiles').select(memberFields).is('admin_roles',null)
+          const accountStatus = getQueryString(req,'accountStatus')
+          if (accountStatus && !['active','inactive','frozen'].includes(accountStatus)) return null
+          const q = db.from('profiles').select(accountStatus ? (`${memberFields},accounts!inner()` as const) : memberFields).is('admin_roles',null)
+          if (accountStatus) q.eq('accounts.status',accountStatus)
           if (member) return q.eq('id',member).order('id')
           if (uuid.test(search)) return q.eq('id',search).order('id')
           const term = search.replace(/[^\p{L}\p{N}@+. -]/gu,' ').trim()
@@ -109,7 +111,7 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         case 'transactions': {
           const register = view === 'register'
           const q = register
-            ? db.from('transactions').select('id,account_id,created_at,reference_id,direction,amount::text,status,accounts(currency)')
+            ? db.from('transactions').select('id,account_id,created_at,reference,direction,amount::text,status,accounts(currency)')
             : db.from('ledger_entries').select(ledgerFields)
           const kind = getQueryString(req,'kind')
           if (kind && !['deposit','withdrawal','transfer'].includes(kind)) return null
@@ -119,21 +121,38 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
           if (kind && register) return null
           if (kind) q.eq('entry_type',kind)
           if (member) q.eq(register ? 'user_id' : 'member_id',member)
-          if (search) q.eq('reference_id',search)
+          if (search) q.eq(register ? 'reference' : 'reference_id',search)
           return q.order('created_at',{ascending:false}).order('id')
         }
         case 'requests':
           return (member ? db.from('service_requests').select('id,service_type,status,created_at').eq('member_id',member) : db.from('service_requests').select('id,service_type,status,created_at').eq('status','pending')).order('created_at',{ascending:false}).order('id')
         case 'conversations':
           return member ? db.from('support_conversations').select('id,subject,status,last_message_at').eq('user_id',member).order('last_message_at',{ascending:false}).order('id') : null
-        case 'audit': return db.from('audit_logs').select('id,staff_id,action,resource_type,status,timestamp').order('timestamp',{ascending:false}).order('id')
+        case 'audit': return null
         default:return null
       }
     })()
+    if (view === 'audit') return res.status(503).json({error:'Audit history unavailable.'})
     if (!query) return res.status(400).json({error:'Unsupported report or filter.'})
     const result = await query.range(page*25,page*25+25)
     if (result.error || !result.data) throw Error()
     const pageRows = result.data.slice(0,25)
+    if (view === 'members' && member && pageRows.length) {
+      const profile: unknown = pageRows[0]
+      if (pageRows.length !== 1 || !profile || typeof profile !== 'object' || !('id' in profile) || profile.id !== member) {
+        throw Error('Member detail mismatch')
+      }
+      // Return only verification status, never the Auth record or its metadata.
+      let emailVerified: boolean | null = null
+      try {
+        const identity = await db.auth.admin.getUserById(member)
+        const account = identity.data.user
+        if (!identity.error && account?.id === member && account.email) {
+          emailVerified = !!account.email_confirmed_at
+        }
+      } catch { /* Keep authorized profile data available during provider outages. */ }
+      return res.status(200).json({rows:[{...profile, emailVerified}],more:false})
+    }
     // The report needs a short account reference, never the full account or member ID.
     const rows = (view === 'transactions' || view === 'register') ? pageRows.map(row => {
       const {account_id,member_id: _owner,...entry} = row as Record<string,unknown>

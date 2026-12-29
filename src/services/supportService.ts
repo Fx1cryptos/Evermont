@@ -1,3 +1,4 @@
+import { memberRequest } from '@/lib/memberRequest'
 import { supabase } from '@/lib/supabase'
 
 export type SupportStatus = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
@@ -7,8 +8,6 @@ export type SupportConversation = {
   status: SupportStatus
   created_at: string
   updated_at: string
-  assistant_resumed?: boolean
-  human_requested?: boolean
   assigned_to?: string | null
   unread?: { count: number }[]
   support_messages?: Pick<SupportMessage, 'body' | 'sender_role' | 'read_by_member'>[]
@@ -46,8 +45,7 @@ export async function memberAction(
     const result = await response.json()
     if (action === 'handoff') return result.requested === true
     if (action === 'assistant') return result.answered === true
-    return result.read === true && Array.isArray(result.readMessageIds) &&
-      !!ids?.length && ids.every(id => result.readMessageIds.includes(id))
+    return result.read === true && result.conversationId === conversationId
   } catch {
     return false
   }
@@ -148,10 +146,7 @@ export const supportService = {
     const baseFields = 'id,subject,status,assigned_to,created_at,updated_at'
     const read = (fields: string) => supabase.from('support_conversations')
       .select(fields).eq('id', id).eq('user_id', userId).maybeSingle()
-    let result = await read(baseFields + ',human_requested,assistant_resumed')
-    // Older installations support staff messaging without the AI handoff columns.
-    if (result.error?.code === '42703') result = await read(baseFields)
-    const { data, error } = result
+    const { data, error } = await read(baseFields)
     return { data: data as unknown as SupportConversation | null, error }
   },
   async listMessages(userId: string, conversationId: string) {
@@ -189,10 +184,12 @@ export const supportService = {
     return { data: history, error: null }
   },
   // The database commits the ticket, message and outbox event before acknowledging.
-  async submit(requestId: string, ticket: string | null, subject: string | null, body: string) {
-    const result = await supabase.rpc('submit_member_support_message', {
+  async submit(requestId: string, ticket: string | null, subject: string | null, body: string, authorization?: string) {
+    const request = supabase.rpc('submit_member_support_message', {
       p_request: requestId, p_ticket: ticket, p_subject: subject, p_body: body.trim(),
     }).abortSignal(AbortSignal.timeout(15000))
+    if (authorization) request.setHeader('Authorization',authorization)
+    const result = await request
     if (result.error) return result
     if (typeof result.data !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.data)
         || (ticket !== null && result.data !== ticket)) {
@@ -201,42 +198,17 @@ export const supportService = {
     void memberAction(result.data, 'notify')
     return result
   },
-  async createConversation(userId: string, subject: string, body: string) {
-    const { data: conversation, error: conversationError } = await supabase
-      .from('support_conversations')
-      .insert({ user_id: userId, subject: subject.trim() })
-      .select('id,subject,status,created_at,updated_at')
-      .single()
-    if (conversationError || !conversation)
-      return { data: null, error: conversationError || new Error('Conversation could not be created') }
-    const { error: messageError } = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversation.id,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!messageError) void memberAction(conversation.id, 'notify')
-    return { data: conversation as SupportConversation, error: messageError }
+  async createConversation(userId: string, subject: string, body: string, requestId = crypto.randomUUID()) {
+    const result = await memberRequest(userId, bearer => this.submit(requestId,null,subject.trim(),body,bearer))
+    if (result.error || !result.data) return {data:null,error:result.error || Error('Conversation not confirmed')}
+    return this.getConversation(userId,result.data)
   },
-  async sendMessage(userId: string, conversationId: string, body: string) {
+  async sendMessage(userId: string, conversationId: string, body: string, requestId = crypto.randomUUID()) {
     const conversation = await this.getConversation(userId, conversationId)
     if (conversation.error || !conversation.data)
       return { error: conversation.error || new Error('Conversation not found') }
     if (['closed', 'resolved'].includes(conversation.data.status))
       return { error: new Error('This conversation is closed.') }
-    const result = await supabase
-      .from('support_messages')
-      .insert({
-        conversation_id: conversationId,
-        sender_id: userId,
-        sender_role: 'member',
-        body: body.trim(),
-        is_internal: false,
-      })
-    if (!result.error) void memberAction(conversationId, 'notify')
-    return result
+    return memberRequest(userId,bearer => this.submit(requestId,conversationId,null,body,bearer))
   },
 }

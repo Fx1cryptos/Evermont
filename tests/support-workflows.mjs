@@ -93,28 +93,25 @@ test('activation is owned, distinguishes missing, pending, conflict, permission 
   failure = 1
   await assert.rejects(readActivation(member), /unreachable/)
 })
-test('member post uses restricted inserts; hidden or foreign messages are never requested', async () => {
+test('member post uses owner-bound RPC only; hidden or foreign messages are never requested', async t => {
   const { supportService } = await load('/src/services/supportService.ts')
   const saved = []
-  client.auth.getSession = async () => ({ data: { session: null } })
+  t.mock.method(client.auth,'getSession',async () => ({ data: { session: {user:{id:member},access_token:'fixture'} } }))
+  t.mock.method(globalThis,'fetch',async(input,opt)=>input==='/api/support' ? json({}) : transport(new URL(input.url || input),opt))
   transport = async (url, opt) => {
+    if (opt.method==='POST') {
+      assert.ok(url.pathname.endsWith('/rpc/submit_member_support_message'))
+      const row=JSON.parse(opt.body)
+      assert.deepEqual(Object.keys(row).sort(),['p_body','p_request','p_subject','p_ticket'])
+      assert.equal(row.p_ticket,saved.length ? ticket : null)
+      assert.equal(new Headers(opt.headers).get('authorization'),'Bearer fixture')
+      saved.push({body:row.p_body,conversation_id:ticket})
+      return json(ticket)
+    }
     if (url.pathname.endsWith('/support_conversations')) {
-      if (opt.method === 'POST') {
-        const row = JSON.parse(opt.body)
-        assert.deepEqual(Object.keys(row).sort(), ['subject', 'user_id'])
-        return json({ id: ticket, ...row, status: 'open' })
-      }
       return json(url.searchParams.get('user_id') === 'eq.' + member ? [{ id: ticket, status: 'open' }] : [])
     }
     assert.ok(url.pathname.endsWith('/support_messages'))
-    if (opt.method === 'POST') {
-      const row = JSON.parse(opt.body)
-      assert.equal(row.sender_id, member)
-      assert.equal(row.conversation_id, ticket)
-      assert.equal(row.is_internal, false)
-      saved.push(row)
-      return json(null, 201)
-    }
     assert.equal(url.searchParams.get('is_internal'), 'eq.false')
     assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
     return json(saved)
@@ -191,7 +188,8 @@ test('handoff requires a verified owner; closed tickets cannot be reopened by th
     if (opt.method === 'PATCH') {
       assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
       assert.equal(url.searchParams.get('status'), 'not.in.(resolved,closed)')
-      assert.deepEqual(JSON.parse(opt.body), { human_requested: true, status: 'pending_support' })
+      assert.equal(JSON.parse(opt.body).status,'pending_support')
+      assert.ok(!('human_requested' in JSON.parse(opt.body)))
       updates++
       return json([{ id: ticket }])
     }
@@ -348,7 +346,7 @@ test('assistant only commits to the owned source turn, stops after a handoff, an
     }
     if (url.pathname.endsWith('/support_conversations')) {
       assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
-      return json([{ id: ticket, human_requested: human, status: 'open' }])
+      return json([{ id: ticket, status: human ? 'pending_support' : 'open' }])
     }
     if (url.pathname.endsWith('/support_messages')) {
       assert.equal(url.searchParams.get('order'),'created_at.desc,id.desc')
@@ -721,7 +719,7 @@ test('missing Gemini configuration requests human support for the owned active t
       assert.equal(args.p_message,notice);assert.ok(args.p_lease);assert.equal(args.p_body,null)
       handoffs++;return json(true)
     }
-    if(url.pathname.endsWith('/support_conversations')) return json([{id:ticket,human_requested:false,status:'open',assigned_to:null}])
+    if(url.pathname.endsWith('/support_conversations')) return json([{id:ticket,status:'open',assigned_to:null}])
     if(url.pathname.endsWith('/support_messages')) return json([{id:notice,sender_role:'member',body:'Help'}])
     if(url.pathname.endsWith('/support_knowledge_articles')) return json([])
     throw Error('Unexpected request')
@@ -820,7 +818,7 @@ test('dashboard unread total requires an authorized inbox viewer and excludes in
     if(url.pathname.endsWith('/admin_roles')) return json(authorized?[{role:'OPERATIONS'}]:[])
     if(url.pathname.endsWith('/support_conversations')) {
       assert.equal(opt.method,'HEAD')
-      for (const [field,value] of Object.entries({human_requested:'eq.true',status:'eq.pending_support',assigned_to:'is.null'})) assert.equal(url.searchParams.get(field),value)
+      for (const [field,value] of Object.entries({status:'eq.pending_support',assigned_to:'is.null'})) assert.equal(url.searchParams.get(field),value)
       return new Response(null,{headers:{'content-range':'0-0/2'}})
     }
     assert.ok(url.pathname.endsWith('/support_messages'))
@@ -1081,13 +1079,13 @@ test('worker recovery distinguishes failed database reads from skipped support t
         return json([{ ticket, member, message: notice }])
       }
       assert.ok(url.pathname.endsWith('/support_conversations'))
-      return status === 200 ? json({ human_requested: true }) : json({ message: 'denied' }, status)
+      return status === 200 ? json({ status:'pending_support' }) : json({ message: 'denied' }, status)
     }
     assert.equal(await recoverExpiredSupportTurns(client), status === 200)
   }
 })
 
-test('legacy and current receipt requests acknowledge only visible replies in the verified member ticket', async () => {
+test('legacy and current receipt requests use the verified member conversation RPC', async () => {
   const { default: handler } = await load('/api/support.ts')
   env('SUPABASE_URL', origin)
   env('SUPABASE_SERVICE_ROLE_KEY', 'fixture')
@@ -1099,13 +1097,12 @@ test('legacy and current receipt requests acknowledge only visible replies in th
     if (url.pathname.endsWith('/user')) return json({ id: member })
     if (url.pathname.endsWith('/admin_roles')) return json([])
     if (url.pathname.endsWith('/support_conversations')) return json([{ id: ticket, user_id: owner }])
-    assert.equal(opt.method, 'PATCH')
-    assert.equal(url.searchParams.get('conversation_id'), 'eq.' + ticket)
-    assert.equal(url.searchParams.get('is_internal'), 'eq.false')
-    assert.equal(url.searchParams.get('sender_role'), 'in.(support,system)')
-    assert.equal(url.searchParams.get('id'), 'in.(' + notice + ')')
+    assert.equal(opt.method,'POST')
+    assert.ok(url.pathname.endsWith('/rpc/mark_member_support_messages_read'))
+    assert.equal(new Headers(opt.headers).get('authorization'),'Bearer fixture')
+    assert.deepEqual(JSON.parse(opt.body),{p_conversation_id:ticket})
     writes++
-    return json([{ id: notice }])
+    return json(null)
   }
   const mark = async field => {
     const res = {status(n){this.code=n;return this},json(value){this.body=value},setHeader(){}}
@@ -1116,7 +1113,7 @@ test('legacy and current receipt requests acknowledge only visible replies in th
   for (const field of ['ids','messageIds']) {
     const result = await mark(field)
     assert.equal(result.code,200)
-    assert.deepEqual(result.body.readMessageIds,[notice])
+    assert.deepEqual(result.body,{read:true,conversationId:ticket})
   }
   owner = 'other'
   assert.equal((await mark('messageIds')).code,403)
@@ -1179,9 +1176,10 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
    assert.ok(u.pathname.endsWith('/support_messages'))
    return Number(u.searchParams.get('offset'))===0?json(Array.from({length:200},()=>({id:notice,sender_role:'member',read_by_support:false}))):json({code:'fixture'},400)
   }
-  assert.ok(u.pathname.endsWith('/rpc/mark_staff_support_read'))
+  assert.ok(u.pathname.endsWith('/rpc/mark_support_messages_read'))
   assert.equal(opt.method,'POST');writes++
-  assert.deepEqual(JSON.parse(opt.body),{p_actor:member,p_ticket:ticket,p_messages:[notice]})
+  assert.equal(new Headers(opt.headers).get('authorization'),'Bearer fixture')
+  assert.deepEqual(JSON.parse(opt.body),{p_conversation_id:ticket})
   return json(null)
  }
  const call=async(method,body)=>{const res={status(n){this.code=n;return this},json(){},setHeader(){}}
@@ -1190,6 +1188,8 @@ test('failed transcript pagination never acknowledges earlier pages; explicit re
  const receipt={action:'staff-read',conversationId:ticket,messageIds:[notice],p_actor:ticket}
  role='OPERATIONS';assert.equal(await call('POST',receipt),403);assert.equal(writes,0)
  role='SUPPORT';assert.equal(await call('POST',receipt),200);assert.equal(writes,1)
+ assert.equal(await call('POST',{action:'note',message:'private',conversationId:ticket}),403)
+ assert.equal(writes,1)
 })
 
 test('rendered transaction rows retain individual provenance and disclose illustrative running balances in details',async()=>{
@@ -1279,10 +1279,24 @@ test('command center requires a fresh verified Super Admin role before any insti
     transport=async url=>{
       if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
       if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+      if(url.pathname.endsWith('/admin/users/'+ticket))return json({id:ticket,email:'member@example.invalid',email_confirmed_at:'2026-12-01',app_metadata:{private:true}})
       assert.ok(url.pathname.endsWith('/'+table));assert.equal(url.searchParams.get(column),'eq.'+ticket)
-      return json([])
+      return json([{id:ticket}])
     }
-    assert.equal((await call(headers,{view,member:ticket})).code,200)
+    const detail=await call(headers,{view,member:ticket})
+    assert.equal(detail.code,200)
+    if(view==='members')assert.deepEqual(detail.body.rows,[{id:ticket,emailVerified:true}])
+    if(view==='members'){
+      assert.equal((await call(headers,{view,accountStatus:'invalid'})).code,400)
+      const previous=transport
+      transport=async url=>{
+        if(!url.pathname.endsWith('/profiles'))return previous(url)
+        assert.equal(url.searchParams.get('accounts.status'),'eq.frozen')
+        assert.match(url.searchParams.get('select'),/accounts!inner/)
+        return json([])
+      }
+      assert.equal((await call(headers,{view,accountStatus:'frozen'})).code,200)
+    }
   }
 
 })
@@ -1327,15 +1341,19 @@ test('only authorized support writers can resolve and reopen a case; persisted r
     if(url.pathname.endsWith('/admin_roles'))return json([{role}])
     assert.ok(url.pathname.endsWith('/support_conversations'));assert.equal(opts.method,'PATCH')
     assert.equal(url.searchParams.get('id'),'eq.'+ticket)
+    if (url.searchParams.get('updated_at') !== 'eq.2026-12-29T00:00:00.123456+00:00') return json([])
     writes++;savedStatus=JSON.parse(opts.body).status
     return json([{id:ticket,status:savedStatus}])
   }
-  const update=async status=>{
+  const update=async (status,expectedUpdatedAt='2026-12-29T00:00:00.123456+00:00')=>{
     const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
-    await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,status}},r)
+    await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,status,expectedUpdatedAt}},r)
     return r
   }
+  assert.equal((await update('x'.repeat(33000))).code,413)
   assert.equal((await update('resolved')).body.conversation.status,'resolved')
+  assert.equal((await update('open','2026-12-28T00:00:00Z')).code,409)
+  assert.equal((await update('open',null)).code,400)
   role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
   role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
   assert.equal(writes,2)
@@ -1404,7 +1422,7 @@ test('member reopens a saved thread on a schema without AI handoff columns', asy
     if (url.pathname.endsWith('/support_conversations')) {
       assert.equal(p.get('id'), 'eq.'+ticket)
       assert.equal(p.get('user_id'), 'eq.'+member)
-      if (p.get('select').includes('human_requested')) return json({code:'42703',message:'missing handoff column'},400)
+      assert.doesNotMatch(p.get('select'),/human_requested|assistant_resumed/)
       return json([{id:ticket}])
     }
     assert.equal(p.get('conversation_id'),'eq.'+ticket)
@@ -1487,8 +1505,9 @@ test('scheduled worker exposes partial delivery failure after saving the retry s
  env('SUPABASE_URL',origin);env('VERCEL_ENV','test');env('VITE_SUPABASE_URL','')
  delete process.env.STAGING_SUPABASE_PROJECT_REF
  env('SUPABASE_SERVICE_ROLE_KEY','fixture');env('CRON_SECRET','fixture');env('SUPPORT_OVERDUE_HOURS','')
- let claims=0,recorded=false
+ let claims=0,recorded=false,loginChecked=false
  transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/claim_login_notice')){loginChecked=true;return json([])}
   if(url.pathname.endsWith('/claim_support_notifications'))return json(claims++?[]:[{id:notice,event_type:'support_message',attempt_count:1,locked_at:'2026-01-01T00:00:00Z'}])
   assert.ok(url.pathname.endsWith('/support_notification_outbox'));const patch=JSON.parse(opt.body)
   assert.equal(patch.status,'failed');assert.ok(Date.parse(patch.available_at)>Date.now())
@@ -1496,14 +1515,14 @@ test('scheduled worker exposes partial delivery failure after saving the retry s
  }
  const response={status(code){this.code=code;return this},setHeader(){},json(body){this.body=body}}
  await handler({method:'GET',headers:{authorization:'Bearer fixture'}},response)
- assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
+ assert.equal(loginChecked,true);assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
 })
 
 test('outbox recovery uses its durable source ID even when another message sorts first',async()=>{
  const {assistMember}=await load('/api/_lib/assistant.ts')
  let claimed=[]
  transport=async(url,opt)=>{
-  if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,human_requested:false,status:'open'}])
+  if(url.pathname.endsWith('/support_conversations'))return json([{id:ticket,status:'open'}])
   if(url.pathname.endsWith('/support_messages'))return json([{id:ticket,sender_role:'support',body:'Earlier reply'},
    {id:notice,sender_role:'member',body:'Follow up'}])
   assert.ok(url.pathname.endsWith('/claim_support_assistant'))
@@ -1737,7 +1756,7 @@ test('receipt, handoff and reply checks require persisted results, not HTTP succ
  try {
    for(const [action,result,ok] of [
      ['read',{read:true,readMessageIds:[]},false],
-     ['read',{read:true,readMessageIds:[notice]},true],
+     ['read',{read:true,conversationId:ticket},true],
      ['handoff',{},false],['handoff',{requested:true},true],
      ['assistant',{answered:false},false],['assistant',{answered:true},true],
    ]) {
@@ -1837,27 +1856,33 @@ test('support notices fail closed on missing counts and out-of-scope replies', a
  }
 })
 
-test('transaction pages reject another account and demo or foreign rows', async()=>{
+test('transaction pages validate account, member, amount and source before paging', async()=>{
  const {transactionService}=await load('/src/services/transactionService.ts')
- const row={id:notice,account_id:ticket,member_id:member,source:'ledger_entries',amount:'42',entry_type:'credit'}
- const page=()=>transactionService.getHistoryPage(member,{page:0,account:ticket,sort:'newest'})
- for(const mismatch of [{account_id:notice},{member_id:ticket},{is_sample:true},{is_demo:true},{isSample:true}]){
-   transport=async()=>json([{...row,...mismatch}])
-   await assert.rejects(page(),/History unavailable/)
+ const row={id:notice,account_id:ticket,user_id:member,reference:'R1',amount:'42',direction:'credit'}
+ const page=()=>transactionService.getHistoryPage(member,{page:0,account:null,sort:'newest'})
+ let mismatch={}
+ transport=async url=>{
+   if(url.pathname.endsWith('/accounts'))return json([{id:ticket,user_id:member}])
+   if(url.pathname.endsWith('/ledger_entries'))return json([])
+   assert.ok(url.pathname.endsWith('/transactions'))
+   assert.equal(url.searchParams.get('user_id'),'eq.'+member)
+   return json([{...row,...mismatch}])
  }
- transport=async()=>json([row])
- assert.equal((await page()).rows[0].accountId,ticket)
+ assert.equal((await page()).rows[0].referenceId,'R1')
+ for(mismatch of [{account_id:notice},{user_id:ticket},{amount:'-1'},{credit:'1',debit:'2'}]){
+   await assert.rejects(page(),/unavailable|Unable to load/)
+ }
+ for(mismatch of [{is_sample:true},{is_demo:true},{isSample:true},{description:' [DEMO] test'}]){
+   assert.deepEqual((await page()).rows,[])
+ }
 })
 
-test('notification views reject malformed content, foreign ownership and unconfirmed preferences',async()=>{
+test('unsupported alert sources cannot return success or contact the backend',async()=>{
  const {notificationService:service}=await load('/src/services/notificationService.ts')
- const row={id:notice,user_id:member,read:false,title:'Status',message:'Updated',created_at:'2026-12-15T00:00:00Z'}
- for(const mismatch of [{user_id:ticket},{message:{}},{read:'false'},{created_at:'invalid'}]){
-   transport=async()=>json([{...row,...mismatch}])
-   await assert.rejects(service.getNotifications(member),/unavailable/)
- }
- transport=async()=>json([row])
- assert.equal((await service.getNotifications(member))[0].id,notice)
+ let calls=0
+ transport=async()=>{calls++;return json([])}
+ for(const request of [service.getNotifications(member),service.getUnreadCount(member),service.markAsRead(notice,member)])await assert.rejects(request,/unavailable/)
+ assert.equal(calls,0)
  transport=async()=>json({id:notice,user_id:ticket})
  await assert.rejects(service.updatePreferences(member,{emailSecurity:true}),/Failed/)
 })
@@ -1883,7 +1908,7 @@ test('failed audit inserts never report success or log provider details', async 
   transport = async () => json({message:'private fixture detail'},403)
   const log = t.mock.method(console,'error',()=>{})
   await assert.rejects(auditService.createAuditLog(member,'review','ticket',ticket,{}),/Failed to create audit log/)
-  assert.deepEqual(log.mock.calls.map(call=>call.arguments),[['Error creating audit log']])
+  assert.equal(log.mock.calls.length,0)
 })
 
 test('support email links follow the portal project in Preview and the canonical domain in production', async () => {
@@ -1924,7 +1949,7 @@ test('completed activity distinguishes an unused posting side from missing value
  }
 })
 
-test('pending funding and Credits pin the bearer and reject changed sessions and foreign rows',async t=>{
+test('pending funding is unavailable; Credits pin the bearer and reject changed sessions and foreign rows',async t=>{
   const {pendingFundingService}=await load('/src/services/pendingFundingService.ts')
   const {readMemberCredits}=await load('/src/services/memberCredits.ts')
   const session={access_token:'synthetic',user:{id:member}}
@@ -1935,7 +1960,6 @@ test('pending funding and Credits pin the bearer and reject changed sessions and
     if(change) session.user.id=notice
     switch(url.pathname.split('/').at(-1)){
       case 'accounts': return json([{id:ticket,user_id:member}])
-      case 'member_pending_funding_summary': return json([{account_id:foreign?notice:ticket}])
       case 'evermont_credit_total': return json('12')
       case 'evermont_credit_entries': return json([{request_id:ticket,member_id:foreign?notice:member}])
       default: throw Error('Unexpected path')
@@ -1943,14 +1967,15 @@ test('pending funding and Credits pin the bearer and reject changed sessions and
   }
   const funding=()=>pendingFundingService.getMemberSummary(member)
   const credits=()=>readMemberCredits(member,0)
-  assert.equal((await funding())[0].account_id,ticket)
+  assert.equal(pendingFundingService.available,false)
+  await assert.rejects(funding,/unavailable/)
   assert.equal((await credits()).total,'12')
   foreign=true
   await assert.rejects(funding,/unavailable/)
   await assert.rejects(credits,/unavailable/)
   foreign=false
   change=true
-  for(const fetcher of [funding,credits]){
+  for(const fetcher of [credits]){
     session.user.id=member
     await assert.rejects(fetcher,/session has changed/)
     await assert.rejects(fetcher,/session has changed/)
@@ -1969,24 +1994,24 @@ test('contact responses arriving after an identity change are discarded',async t
   await assert.rejects(supportRequest('/api/member-contacts',{},member),/session has changed/)
 })
 
-test('recent activity uses a single bounded page and rejects unflagged legacy examples',async()=>{
-  const {transactionService}=await load('/src/services/transactionService.ts')
-  const {activityDescription}=await load('/src/utils/activityPresentation.ts')
-  const rows=Array.from({length:11},(_,i)=>({id:'id'+i,member_id:member,user_id:member,account_id:ticket,source:'ledger_entries',description:'Recorded'}))
-  let calls=0
-  transport=async (url,init)=>{
-    calls++
-    assert.ok(url.pathname.endsWith('/rpc/member_activity_page'))
-    const params=JSON.parse(init.body)
-    assert.equal(params.p_page,0)
-    assert.equal(params.p_sort,'newest')
-    return json(rows)
-  }
-  assert.equal((await transactionService.getRecentActivity(member)).length,8)
-  assert.equal(calls,1)
-  rows[0].description='  [dEmO] Deposit'
-  await assert.rejects(transactionService.getRecentActivity(member),/History unavailable/)
-  assert.match(activityDescription(rows[0]),/\[demo\]/i)
-  transport=async()=>json(rows.slice(0,2))
-  assert.deepEqual((await transactionService.getTransactions(member)).map(r=>r.id),['id1'])
+test('recorded activity merges both registers before filtering and preserves reference, precision and pagination',async()=>{
+ const {transactionService}=await load('/src/services/transactionService.ts')
+ const rows=Array.from({length:12},(_,i)=>({id:'id'+i,user_id:member,account_id:ticket,reference:'Wire-'+i,amount:'9007199254740993.'+i,direction:'debit',status:'pending',created_at:'2026-01-01'}))
+ rows[0].description='  [dEmO] Deposit'
+ transport=async url=>{
+    if(url.pathname.endsWith('/accounts'))return json([{id:ticket,user_id:member}])
+    if(url.pathname.endsWith('/transactions'))return json(rows)
+    assert.ok(url.pathname.endsWith('/ledger_entries'))
+    return json([{id:'id1',member_id:member,account_id:ticket,reference_id:'Posted',status:'completed',created_at:'2026-01-02'}])
+ }
+ assert.equal((await transactionService.getRecentActivity(member)).length,8)
+ const page=(opts={})=>transactionService.getHistoryPage(member,{page:0,sort:'newest',...opts})
+ const first=await page(),second=await page({page:1})
+ assert.equal(first.more,true)
+ assert.equal(second.more,false)
+ assert.equal(new Set([...first.rows,...second.rows].map(r=>r.id)).size,11)
+ assert.equal(first.rows[0].referenceId,'Posted')
+ assert.equal((await page({status:'pending'})).rows.length,10)
+ assert.equal((await page({search:'wire-11'})).rows[0].referenceId,'Wire-11')
+ assert.equal((await page({sort:'highest'})).rows[0].referenceId,'Wire-9')
 })

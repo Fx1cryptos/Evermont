@@ -1,3 +1,4 @@
+import { processLoginNotice } from './_lib/loginNotice.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { RequestLike, ResponseLike } from './_lib/support.js'
 import { getSupabaseAdmin, setJsonHeaders } from './_lib/support.js'
@@ -27,9 +28,11 @@ export default async function handler(request: RequestLike, response: ResponseLi
   }
 
   try {
-    const result = await processSupportNotificationBatch(getSupabaseAdmin(), 20)
+    const client = getSupabaseAdmin()
+    const result = await processSupportNotificationBatch(client, 20)
+    const noticesOk = await processLoginNotice(client)
     // Make partial failures visible to the scheduled caller; each job retains its own retry lease.
-    response.status(result.failed ? 503 : 200).json(result)
+    response.status(result.failed || !noticesOk ? 503 : 200).json(result)
   } catch {
     response.status(503).json({ error: 'Support notification processing is temporarily unavailable.' })
   }

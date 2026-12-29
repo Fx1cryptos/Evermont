@@ -47,7 +47,7 @@ const quickActions = [
 ]
 
 function NotificationPreview({hidden}: {hidden: boolean}) {
-  const {notifications, unreadCount, loading: notificationsLoading, error: notificationError, retry} = usePortalAlerts()
+  const {unavailable, notifications, unreadCount, loading: notificationsLoading, error: notificationError, retry} = usePortalAlerts()
   return (
     <Panel
       title="Your notifications"
@@ -59,7 +59,7 @@ function NotificationPreview({hidden}: {hidden: boolean}) {
       }
     >
       {notificationError && notifications.length > 0 && <p role="alert" className="p-4">{notificationError} <button className="underline" onClick={retry}>Retry alerts</button></p>}
-      {notificationsLoading ? (
+      {unavailable ? <p role="status" className="p-5 text-sm">Member notifications are unavailable.</p> : notificationsLoading ? (
         <p role="status" className="px-5 py-8 text-sm text-slate-500 sm:px-6">Loading notifications…</p>
       ) : notificationError && notifications.length === 0 ? (
         <p role="alert" className="px-5 py-8 text-sm text-rose-800 sm:px-6">Notifications could not be loaded. <button type="button" className="underline" onClick={retry}>Retry alerts</button></p>
@@ -136,7 +136,7 @@ export const MemberDashboardPage: React.FC = () => {
   const [historyAttempt,retryHistory] = useState(0)
   const [activityError,setActivityError] = useState(false)
   const [error, setError] = useState('')
-  const pendingFunding = useSWR(user ? ['member-pending-funding', user.id, historyAttempt] : null, ([,id]) => pendingFundingService.getMemberSummary(id))
+  const pendingFunding = useSWR(pendingFundingService.available && user ? ['member-pending-funding', user.id, historyAttempt] : null, ([,id]) => pendingFundingService.getMemberSummary(id))
   const pendingAccountTotals = useMemo(() => {
     const unique = [...new Map((pendingFunding.data ?? []).map(row => [row.account_id, row])).values()]
     const group = (key:'available_balance'|'pending_balance'|'total_display_balance') =>
@@ -219,26 +219,6 @@ export const MemberDashboardPage: React.FC = () => {
         </div>
       </section>
 
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {quickActions.map(({ label, to, icon: Icon, note }) => (
-          <Link
-            key={to}
-            to={to}
-            className="member-action member-action--secondary group min-w-0 flex-col xl:flex-row gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition motion-safe:hover:-translate-y-0.5 hover:border-[#C9A227]/70 hover:shadow-[0_10px_28px_rgba(20,32,63,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] sm:p-5"
-          >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#0504AA]/[0.06] text-[#0504AA] transition-colors group-hover:bg-[#0504AA] group-hover:text-white">
-              <Icon className="size-[17px]" aria-hidden="true" />
-            </span>
-            <span className="min-w-0 break-words pt-0.5">
-              <span className="block text-xs font-semibold text-[#17213C]">{label}</span>
-              <span className="mt-1 block text-[10px] leading-4 text-slate-500">{note}</span>
-            </span>
-          </Link>
-        ))}
-      </nav>
-
-      <WinterWelcome />
-
       <section className="private-surface p-5" aria-labelledby="account-summary-title"><p className="private-overline">Portfolio details</p>
         <div className="flex items-center justify-between gap-3">
           <h2 id="account-summary-title" className="private-heading">Accounts</h2>
@@ -260,13 +240,30 @@ export const MemberDashboardPage: React.FC = () => {
         ))}</ul> : <p className="mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">{error ? 'Account details could not be loaded.' : 'No account details were returned.'}</p>}
       </section>
 
-      <SupportMessagePanel />
+      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {quickActions.map(({ label, to, icon: Icon, note }) => (
+          <Link
+            key={to}
+            to={to}
+            className="member-action member-action--secondary group min-w-0 flex-col xl:flex-row gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition motion-safe:hover:-translate-y-0.5 hover:border-[#C9A227]/70 hover:shadow-[0_10px_28px_rgba(20,32,63,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227] sm:p-5"
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#0504AA]/[0.06] text-[#0504AA] transition-colors group-hover:bg-[#0504AA] group-hover:text-white">
+              <Icon className="size-[17px]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 break-words pt-0.5">
+              <span className="block text-xs font-semibold text-[#17213C]">{label}</span>
+              <span className="mt-1 block text-[10px] leading-4 text-slate-500">{note}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
 
       <nav aria-labelledby="services-title">
         <h2 id="services-title" className="private-heading">Banking services</h2>
         <p className="mb-3 text-sm text-slate-600">Open a request or check service availability.</p>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[...GATED_FEATURES.filter(item=>item.key!=='digital-assets'),
+            {key:'digital-assets',title:'Digital Assets',path:'/digital-assets/overview'},
             {key:'profile',title:'Beneficiaries',path:ROUTES.BENEFICIARIES},
           ].map(({key,title,path}) => {
             const Icon = FEATURE_ICONS[key] || Landmark
@@ -284,13 +281,15 @@ export const MemberDashboardPage: React.FC = () => {
         <NotificationPreview hidden={hidden} />
       </div>
 
+      <SupportMessagePanel />
+
+      {pendingFundingService.available === false && <p role="status" className="rounded-xl border bg-white p-4 text-sm text-slate-600">Pending funding information is unavailable.</p>}
       {pendingFunding.error && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Pending funding status is temporarily unavailable.  <button type="button" className="underline" onClick={()=>void pendingFunding.mutate()}>Retry funding</button></p>}
       {pendingFunding.isLoading && <p role="status">Checking pending funding…</p>}
-      {!pendingFunding.error && pendingFunding.data && <section className="private-surface space-y-3 p-5">
+      {!pendingFunding.error && pendingFunding.data && pendingAccountTotals.length > 0 && <section className="private-surface space-y-3 p-5">
         <div><p className="private-overline">Balance breakdown</p><h2 className="private-heading">Available and pending funds</h2><p className="text-sm text-slate-600">Pending amounts are informational only and are not available to withdraw, transfer, or use toward activation fees.</p></div>
-        {!pendingAccountTotals.length && <p className="text-sm text-slate-600">No funding breakdown was returned for your accounts.</p>}
         {pendingAccountTotals.map(([currency, totals])=><div key={currency} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-3">
-          <div><p className="text-xs text-slate-500">Recorded balance</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(totals.available,currency)}</p></div>
+          <div><p className="text-xs text-slate-500">Available balance</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(totals.available,currency)}</p></div>
           <div><p className="text-xs text-slate-500">Pending · not spendable</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(totals.pending,currency)}</p></div>
           <div><p className="text-xs text-slate-500">Total displayed · includes pending</p><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(totals.total,currency)}</p></div>
         </div>)}
@@ -299,6 +298,8 @@ export const MemberDashboardPage: React.FC = () => {
           <div className="text-right"><p className="font-semibold tabular-nums">{hidden ? "••••••" : activityMoney(String(row.intent_amount ?? ''),row.currency)}</p><span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-semibold uppercase text-amber-900">PENDING</span></div>
         </li>)}</ul></div>}
       </section>}
+      <WinterWelcome />
+
       <nav aria-label="More member services" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#0504AA] underline">
         <Link to="/accounts?type=savings">Savings</Link>
         <Link to="/accounts/credits">Evermont Credits</Link>

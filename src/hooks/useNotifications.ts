@@ -15,7 +15,7 @@ export function useNotifications(userId?: string) {
   useEffect(() => {
     setSnapshot(undefined)
     setSaving(undefined)
-    if (!userId) return
+    if (!userId || service.available === false) return
     let live = true, connected = false, fetching = false, queued = false
     let channel: ReturnType<typeof supabase.channel> | undefined
     // Never render change payloads. Serialize reads and repeat if an event raced the query.
@@ -29,7 +29,10 @@ export function useNotifications(userId?: string) {
           const [rows, count] = await Promise.all([
             service.getNotifications(userId), service.getUnreadCount(userId).catch(() => undefined),
           ])
-          if (live && !queued) setSnapshot({owner:userId, rows, count})
+          if (live && !queued) setSnapshot({
+            owner:userId, rows, count,
+            error: count === undefined ? 'Unread count unavailable.' : undefined,
+          })
         } catch {
           connected = false
           if (live && !queued) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Alerts could not be refreshed.'}))
@@ -86,8 +89,9 @@ export function useNotifications(userId?: string) {
   }
 
   return {
+    unavailable: service.available === false,
     notifications: current?.rows ?? [], unreadCount: current?.error ? undefined : current?.count,
-    loading: !!userId && !current, updating: !!userId && saving === userId, error: current?.error,
+    loading: service.available !== false && !!userId && !current, updating: !!userId && saving === userId, error: service.available === false ? 'Member notifications are unavailable.' : current?.error,
     retry: () => refresh.current(),
     markAsRead: (id:string) => write(owner => service.markAsRead(id,owner)),
     markAllAsRead: () => write(owner => service.markAllAsRead(owner)),

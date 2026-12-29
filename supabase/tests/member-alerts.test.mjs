@@ -138,3 +138,28 @@ test('email digest upgrade fails closed when prerequisite functions are missing'
   assert.equal((await db.query("select to_regprocedure('public.claim_login_notice()') as fn")).rows[0].fn,null)
  }finally{await db.close()}
 })
+
+test('contact edits preserve protected profile fields and audit only successful changes',async()=>{
+  const db=new PGlite(), owner=crypto.randomUUID(), other=crypto.randomUUID()
+  const rows=async q=>(await db.query(q)).rows
+  try {
+    await db.exec(`create role authenticated; create role anon; create role service_role;
+      create schema auth; grant usage on schema auth to authenticated;
+      create function auth.uid() returns uuid language sql as $$ select current_setting('fixture.uid')::uuid $$;
+      create table profiles(id uuid primary key,first_name text,status text,phone text,street text,city text,state text,zip_code text,country text,updated_at timestamptz);
+      grant select,update on profiles to authenticated;
+      create policy legacy on profiles using(true);
+      insert into profiles(id) values ('${owner}'), ('${other}');
+      set fixture.uid='${owner}'`)
+    await db.exec(readFileSync('supabase/review/20261230105000_profile_contact_boundary.sql','utf8'))
+    await db.exec('set role authenticated')
+    assert.deepEqual(await rows("update profiles set city='City' returning id"),[{id:owner}])
+    for(const field of ['first_name','status']){
+      await assert.rejects(rows("update profiles set "+field+"='changed'"),{code:'42501'})
+    }
+    await assert.rejects(rows('select * from portal_contact_events'),{code:'42501'})
+    await db.exec('reset role')
+    assert.deepEqual(await rows('select subject_id,actor_id from portal_contact_events'),[{subject_id:owner,actor_id:owner}])
+    assert.deepEqual(await rows(`select city from profiles where id='${other}'`),[{city:null}])
+  } finally { await db.close() }
+})

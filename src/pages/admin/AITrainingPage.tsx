@@ -24,7 +24,7 @@ function Training(){
    supabase.from('support_ai_settings').select('primary_provider,fallback_provider,instructions,escalation_terms,min_matches,models,response_style,enabled_categories').single(),
    supabase.from('support_ai_usage').select('id,provider,model,result,duration_ms,tokens,created_at').order('id',{ascending:false}).limit(30),
    supabase.from('support_ai_feedback').select('message_id,suggestion,created_at,support_messages(conversation_id)').is('reviewed_at',null).order('created_at',{ascending:false}).limit(30),
-   supabase.from('support_conversations').select('id,subject').eq('human_requested',true).eq('status','pending_support').order('last_message_at',{ascending:false}).limit(30)])
+   supabase.from('support_conversations').select('id,subject').eq('status','pending_support').order('last_message_at',{ascending:false}).limit(30)])
   if(config.error||usage.error||feedback.error||waiting.error)throw Error('Training records unavailable.')
   return {providers:health.providers,config:config.data as Settings,usage:usage.data,feedback:feedback.data,waiting:waiting.data}
  })

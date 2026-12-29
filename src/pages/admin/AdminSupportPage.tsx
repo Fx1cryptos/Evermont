@@ -31,12 +31,12 @@ import { useSupportTyping } from '@/hooks/useSupportTyping'
 type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
 type Conversation = {
+  updated_at: string
   id: string
   user_id: string
   subject: string
   status: Status
   priority: Priority
-  human_requested?: boolean
   assigned_to: string | null
   last_message_at: string | null
   created_at: string
@@ -119,7 +119,6 @@ const InboxWorkspace: React.FC = () => {
   const [category,setCategory] = useState('all')
   const [assignment,setAssignment] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState('all')
-  const [note, setNote] = useState(false)
   const [reply, setReply] = useState('')
   const [working, setWorking] = useState(false)
   const [testSending, setTestSending] = useState(false)
@@ -127,7 +126,7 @@ const InboxWorkspace: React.FC = () => {
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState('')
   const [actionError, setActionError] = useState('')
-  const typingState = useSupportTyping(id, Boolean(id && canManageSupport && !note))
+  const typingState = useSupportTyping(id, Boolean(id && canManageSupport))
 
   const { data: gmailStatus, error: gmailError, mutate: refreshGmailStatus } = useSWR<GmailStatus>(
     canManageSupport && user ? ['support-gmail-status',user.id] : null,
@@ -170,51 +169,41 @@ const InboxWorkspace: React.FC = () => {
     })
   }, [user,id,refreshInbox,refreshDetail])
 
-  const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
-    if (!id || !canManageSupport) return
-    if ((updates.status === 'closed' || updates.status === 'resolved' || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
+  const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean }) => {
+    if (!id || working || !canManageSupport || detail?.conversation.id !== id) return
+    if ((updates.status === 'closed' || updates.status === 'resolved') && !window.confirm('Confirm this change to the member’s support case?')) return
     setWorking(true)
     setActionError('')
     try {
       await supportRequest('/api/support', {
         method: 'PATCH',
-        body: JSON.stringify({ conversationId: id, ...updates }),
+        body: JSON.stringify({ conversationId: id, expectedUpdatedAt: detail.conversation.updated_at, ...updates }),
       })
       await Promise.all([refreshInbox(), refreshDetail()])
     } catch (error) {
+      await refreshDetail().catch(()=>undefined)
       setActionError(error instanceof Error ? error.message : 'Ticket update failed.')
     } finally {
       setWorking(false)
     }
   }
 
-  async function escalate() {
-    if (!id || working || !canManageSupport || !window.confirm('Escalate this case to urgent human support?')) return
-    setWorking(true);setActionError('')
-    try {
-      const result = await supabase.rpc('escalate_support_case',{p_ticket:id})
-      if (result.error) throw result.error
-      if (!result.data) setActionError('The case is already escalated or is no longer open.')
-      await Promise.all([refreshInbox(),refreshDetail()])
-    } catch {setActionError('Escalation could not be confirmed. Check the case before retrying.')}
-    finally {setWorking(false)}
-  }
   const replyAttempt = useRef<{intent: string; key: string} | null>(null)
   const replySending = useRef(false)
   const sendReply = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!id || !reply.trim() || working || replySending.current) return
     replySending.current = true
-    const intent = JSON.stringify([user?.id, id, note, reply.trim()])
+    const intent = JSON.stringify([user?.id, id, reply.trim()])
     setWorking(true)
     setActionError('')
     try {
       if (replyAttempt.current?.intent !== intent) replyAttempt.current = {intent, key: crypto.randomUUID()}
       const receipt = await supportRequest<{ message?: { id?: string } }>('/api/support', {
         method: 'POST',
-        body: JSON.stringify({ action: note ? 'note' : 'reply', requestId:replyAttempt.current?.key, conversationId: id, message: reply.trim() }),
+        body: JSON.stringify({ action: 'reply', requestId:replyAttempt.current?.key, conversationId: id, message: reply.trim() }),
       })
-      if (!receipt.message?.id || (!note && receipt.message.id !== replyAttempt.current.key)) throw new Error('Reply not confirmed')
+      if (!receipt.message?.id || receipt.message.id !== replyAttempt.current.key) throw new Error('Reply not confirmed')
       replyAttempt.current = null
       typingState.stop()
       setReply('')
@@ -330,7 +319,7 @@ const InboxWorkspace: React.FC = () => {
                 <label className="relative">
                   <span className="sr-only">Filter by status</span>
                   <select value={statusFilter} onChange={event => {setPage(0);setStatusFilter(event.target.value)}} className="h-9 w-full appearance-none rounded-lg border border-slate-200 bg-white pl-2.5 pr-7 text-xs text-slate-600 outline-none focus:border-[#0504AA]">
-                    <option value="all">All statuses</option><option value="active">All open conversations</option><option value="escalated">Escalated to human support</option>
+                    <option value="all">All statuses</option><option value="active">All open conversations</option><option value="escalated">Pending support</option>
                     <option value="open">Open</option>
                     <option value="pending_support">Pending · support</option>
                     <option value="pending_member">Pending · member</option>
@@ -371,7 +360,7 @@ const InboxWorkspace: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
                 <div className="flex min-w-0 items-center gap-3"><button type="button" onClick={() => navigate('/admin/support')} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Back to conversations"><ArrowLeft size={18} /></button><div className="min-w-0"><p className="truncate text-xs text-slate-500">Ticket {id.slice(0, 8).toUpperCase()} · {detail?.member.name || 'Member'}</p><h2 className="truncate text-base font-semibold text-slate-950">{ticket?.subject || 'Support conversation'}</h2></div></div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs">{ticket?.human_requested ? "Human requested · " : ""}Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><button disabled={working || typeof ticket?.human_requested !== 'boolean' || !canManageSupport} onClick={()=>void updateTicket({handling:ticket?.human_requested || ticket?.assigned_to ? 'ai':'human'})}>{ticket?.human_requested || ticket?.assigned_to ? 'Return to AI':'Take over'}</button><label className="relative"><span className="sr-only">Ticket status</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.status || 'open'} onChange={event => void updateTicket({ status: event.target.value as Status })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="open">Open</option><option value="pending_support">Pending · support</option><option value="pending_member">Pending · member</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
+                  <span className="text-xs">Email: {detail?.notification || "No delivery status"}</span><button className="text-xs font-bold text-[#0504AA]" disabled={working || !ticket || !canManageSupport} onClick={() => void updateTicket({assignSelf:true})}>{ticket?.assigned_to === user?.id ? "Assigned to you" : "Assign to me"}</button><label className="relative"><span className="sr-only">Ticket status</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.status || 'open'} onChange={event => void updateTicket({ status: event.target.value as Status })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="open">Open</option><option value="pending_support">Pending · support</option><option value="pending_member">Pending · member</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
                   <label className="relative"><span className="sr-only">Ticket priority</span><select disabled={working || !ticket || !canManageSupport} value={ticket?.priority || 'normal'} onChange={event => void updateTicket({ priority: event.target.value as Priority })} className="h-9 appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none disabled:opacity-60"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select><ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-3 text-slate-400" aria-hidden="true" /></label>
                 </div>
               </div>
@@ -391,10 +380,10 @@ const InboxWorkspace: React.FC = () => {
               <div className="border-t border-slate-200 bg-white p-4 sm:px-6">
                 {actionError && <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800"><AlertCircle size={14} className="mt-0.5 shrink-0" />{actionError}</div>}
                 {canManageSupport && <form onSubmit={sendReply}>
-                  <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">{note ? 'Internal note · staff only' : 'Reply to member'}</label><label className="my-2 flex gap-2 text-sm"><input type="checkbox" checked={note} onChange={e => setNote(e.target.checked)} /> Internal note</label>
-                  <textarea disabled={working} id="support-reply" value={reply} onChange={event => { setReply(event.target.value); if (!note) typingState.typing() }} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
-                  {typingState.otherTyping && !note && <p role="status" className="mt-2 text-xs text-[#0504AA]">Member is typing…</p>}
-                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {note ? 'Save note' : 'Send reply'}</button></div>
+                  <label htmlFor="support-reply" className="mb-2 block text-xs font-semibold text-slate-700">Reply to member</label>
+                  <textarea disabled={working} id="support-reply" value={reply} onChange={event => { setReply(event.target.value); typingState.typing() }} maxLength={4000} rows={3} placeholder="Write a clear, helpful response…" className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 outline-none placeholder:text-slate-400 focus:border-[#0504AA] focus:ring-2 focus:ring-blue-100" />
+                  {typingState.otherTyping && <p role="status" className="mt-2 text-xs text-[#0504AA]">Member is typing…</p>}
+                  <div className="mt-2 flex items-center justify-between gap-3"><p className="text-[11px] text-slate-400">Never request a password, PIN, CVV, or one-time code.</p><button type="submit" disabled={working || !ticket || !reply.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-[#0504AA] px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50">{working ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {'Send reply'}</button></div>
                 </form>}
               </div>
             </>}
@@ -408,8 +397,7 @@ const InboxWorkspace: React.FC = () => {
               Status:statusLabel[detail.conversation.status], Assignment:detail.conversation.assigned_to===user?.id?'Assigned to you':detail.conversation.assigned_to||'Unassigned',
               Reference:detail.conversation.id
             }).map(([label,value])=><div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value}</dd></div>)}</dl>
-            {(role==='ADMIN'||role==='SUPER_ADMIN') && <button disabled={working} onClick={async()=>{const agent=window.prompt('Authorized staff user ID, or leave blank to return to the support team');if(agent===null)return;setWorking(true);try{const r=await supabase.rpc('reassign_support_case',{p_ticket:id,p_agent:agent.trim()||null});if(r.error)throw r.error;await Promise.all([refreshDetail(),refreshInbox()])}catch{setActionError('Reassignment failed. Verify the staff ID and case status.')}finally{setWorking(false)}}}>Reassign case</button>}
-            {canManageSupport && !['closed','resolved'].includes(detail.conversation.status) && <button type="button" disabled={working} onClick={()=>void escalate()} className="rounded-lg border p-2 text-sm">Escalate to urgent support</button>}
+            {canManageSupport && <p className="text-sm text-slate-600">Audited reassignment and escalation are unavailable.</p>}
             {canManageSupport && <section className="border-t pt-3"><h3 className="text-sm font-bold">Private staff notes</h3>{detail.messages.some(m=>m.is_internal)?<ul className="space-y-2">{detail.messages.filter(m=>m.is_internal && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m=><li key={m.id} className="break-words rounded-lg bg-amber-50 p-2 text-sm"><time className="block text-xs">{formatDate(m.created_at)}</time>{m.body}</li>)}</ul>:<p className="text-xs text-slate-500">No private notes.</p>}</section>}
           </aside>}
         </div>

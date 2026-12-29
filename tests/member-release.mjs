@@ -2,19 +2,22 @@ import assert from 'node:assert/strict'
 import test, {after} from 'node:test'
 import React from 'react'
 import {act, create} from 'react-test-renderer'
-import {MemoryRouter, Link} from 'react-router-dom'
+import {MemoryRouter, Link, useNavigate, useSearchParams} from 'react-router-dom'
 import {createServer} from 'vite'
 import {resolve} from 'node:path'
 
 const fixture = globalThis.memberReleaseFixture = {
-  Link, React, alerts:{notifications:[],unreadCount:0}, supabase:{}, notificationService:{}, user:{id:'a'}, profileService:{}, transactionService:{}, accountService:{},
+  Link, useNavigate, useSearchParams, React, alerts:{notifications:[],unreadCount:0}, supabase:{}, notificationService:{}, user:{id:'a'}, profileService:{}, transactionService:{}, accountService:{},
   gate:{check: async()=>({label:'Active'})}, pending:{},
 }
 const mocks = {
   './AdminLayout':'export const AdminLayout=({children})=>children',
   '@/contexts/AdminAuthContext':'export const useAdminAuth=()=>({role:f.role})',
   './supabase':'export const supabase=f.supabase',
-  'react-router-dom':'export const Link=f.Link',
+  'react-router-dom':'export const {Link,useNavigate,useSearchParams}=f',
+  '@/services/supportService':'export const supportService={submit:(...args)=>f.submit(...args)}; export const submissionFailure=()=>"Request not confirmed"',
+  '@/lib/supportRealtime':'export const watchSupport=()=>()=>{}',
+  '@/components/site/ContactChannels':'export const CONTACT_EMAIL="support@example.invalid"',
   '@/lib/supabase':'export const supabase=f.supabase',
   '@/services/notificationService':'export const notificationService=f.notificationService',
   '@/contexts/AuthContext':'export const useAuth=()=>({user:f.user})',
@@ -76,6 +79,7 @@ test('alert feed reconciles duplicates, receipts, fallback, reconnect and member
     await act(async()=>state.retry())
     assert.equal(state.notifications[0].userId,'a')
     assert.equal(state.unreadCount,undefined)
+    assert.match(state.error,/Unread count unavailable/)
     fixture.notificationService.getUnreadCount=async()=>unread
     unread=2
     await act(async()=>{for(let i=0;i<2;i++) events.INSERT({new:{user_id:'a'}})})
@@ -172,6 +176,9 @@ test('seasonal dashboard greeting is optional, private and quick actions keep th
   fixture.pending={}
   const {MemberDashboardPage}=await server.ssrLoadModule('/src/pages/MemberDashboardPage.tsx')
   await act(async()=>{root=create(React.createElement(MemoryRouter,null,React.createElement(MemberDashboardPage)))})
+  const rendered=JSON.stringify(root.toJSON())
+  assert.doesNotMatch(rendered,/Proposed gift|Welcome Gift|\$500/i)
+  assert.ok(rendered.includes('Portfolio details') && rendered.indexOf('Portfolio details')<rendered.indexOf('Quick actions'))
   const nav=root.root.findByProps({'aria-label':'Quick actions'})
   assert.match(nav.props.className,/grid-cols-2/)
   assert.match(nav.props.className,/sm:grid-cols-4/)
@@ -215,4 +222,38 @@ test('financial tools require Super Admin and confirmed AAL2; failure and retry 
     await act(async()=>tree.update(render()))
     assert.doesNotMatch(view(),/Private tools/)
   } finally {tree?.unmount()}
+})
+
+test('unverified token identity cannot invite a transfer or present a contract or supply',async()=>{
+  const {TokenIdentity}=await server.ssrLoadModule('/src/components/TokenIdentity.tsx')
+  const root=create(React.createElement(TokenIdentity))
+  const view=JSON.stringify(root.toJSON())
+  assert.match(view,/\$EVERMONT/)
+  assert.match(view,/Deployment unverified/)
+  assert.equal(root.root.findAllByType('dd').filter(x=>x.children[0]==='Unavailable').length,3)
+  assert.doesNotMatch(view,/0x[a-f0-9]{40}|basescan|href/i)
+  root.unmount()
+})
+
+test('lost inbox opens a human review draft and cannot submit under a different account',async()=>{
+  const {SupportPage}=await server.ssrLoadModule('/src/pages/SupportPage.tsx')
+  fixture.user={id:'owner'}
+  fixture.pending={data:[]}
+  const session={user:{id:'other'},access_token:'fixture'}
+  fixture.supabase.auth={getSession:async()=>({data:{session}})}
+  const calls=[]
+  fixture.submit=async(...args)=>{calls.push(args);return {data:'case'}}
+  let root
+  await act(async()=>{root=create(React.createElement(MemoryRouter,{initialEntries:['/support?chat=recovery']},React.createElement(SupportPage)))})
+  const send=()=>root.root.findByType('form').props.onSubmit({preventDefault(){}})
+  assert.match(JSON.stringify(root.toJSON()),/Never share passwords/)
+  assert.equal(calls.length,0)
+  await act(send)
+  assert.equal(calls.length,0)
+  session.user.id='owner'
+  await act(send)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0][2],'Account Access: Sign-in email recovery')
+  assert.equal(calls[0][4],'Bearer fixture')
+  root.unmount()
 })
