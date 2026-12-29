@@ -29,7 +29,10 @@ export function useNotifications(userId?: string) {
           const [rows, count] = await Promise.all([
             service.getNotifications(userId), service.getUnreadCount(userId).catch(() => undefined),
           ])
-          if (live && !queued) setSnapshot({owner:userId, rows, count})
+          if (live && !queued) setSnapshot({
+            owner:userId, rows, count,
+            error: count === undefined ? 'Unread count unavailable.' : undefined,
+          })
         } catch {
           connected = false
           if (live && !queued) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Alerts could not be refreshed.'}))

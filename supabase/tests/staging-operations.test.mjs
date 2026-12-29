@@ -45,6 +45,13 @@ test('bounded history preserves both sources, ledger precedence before filters, 
     assert.equal((await page(0,'shadow')).length,1)
     assert.deepEqual(await page(0,'outgoing'),[])
     assert.equal((await page(1,'deposit')).length,4)
+    await db.exec('reset role')
+    await db.query("insert into ledger_entries(id,account_id,member_id,created_at,description) values(gen_random_uuid(),$1,$2,now(),'  [DeMo] deposit')",[a,owner])
+    await db.query("insert into transactions(id,account_id,user_id,created_at,description) values(gen_random_uuid(),$1,$2,now(),'[DEMO] deposit')",[a,owner])
+    await db.exec(sql('../migrations/20261230103000_exclude_legacy_activity.sql'))
+    await session(db,owner)
+    assert.deepEqual(await page(0,'demo'),[])
+    assert.equal((await page(1,'deposit')).length,4)
     await session(db,other)
     assert.deepEqual(await page(0),[])
   } finally {await db.close()}
@@ -72,5 +79,24 @@ test('case escalation and single-job scheduling require verified roles, preserve
     assert.deepEqual((await db.query('select priority,human_requested,assigned_to from support_conversations')).rows,[{priority:'urgent',human_requested:true,assigned_to:agent}])
     assert.equal((await db.query('select * from audit_logs')).rows.length,2)
     assert.equal((await db.query('select * from support_messages')).rows.length,0)
+    const runtime=sql('../migrations/20261207120000_support_runtime.sql')
+    await db.exec(runtime.slice(runtime.indexOf('create or replace function public.can_edit_support_knowledge'),runtime.indexOf('grant execute on function public.can_edit_support_knowledge')))
+    const staff=sql('../migrations/20261207122000_staff_support_alerts.sql')
+    await db.exec(staff.slice(staff.indexOf('create function public.reassign_support_case'),staff.indexOf('grant execute on function public.reassign_support_case')))
+    await db.exec(sql('../migrations/20261230104000_version_support_actions.sql'))
+    const version=(await db.query('select updated_at::text as stamp from support_conversations')).rows[0].stamp
+    const route=async(action='reassign')=>(await db.query('select route_support_case($1,$2,$3,null) ok',[ticket,version,action])).rows[0].ok
+    for(const id of [member,ops,agent]) {
+      await session(db,id)
+      await assert.rejects(route(),/insufficient_privilege|permission denied/)
+    }
+    await session(db,admin)
+    await assert.rejects(escalate(),/permission denied/)
+    assert.equal(await route(),true)
+    assert.equal(await route(),false)
+    assert.equal(await route('escalate'),false)
+    await db.exec('reset role')
+    assert.equal((await db.query('select assigned_to from support_conversations')).rows[0].assigned_to,null)
+    assert.equal((await db.query('select * from audit_logs')).rows.length,3)
   } finally {await db.close()}
 })

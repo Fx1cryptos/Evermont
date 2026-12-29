@@ -1045,7 +1045,7 @@ test('authenticated staff list and detail use the role-checked API; OPERATIONS d
  }
 })
 
-test('Preview browser build and privileged API/worker clients require the same independent staging pin', async()=>{
+test('Preview browser build and privileged API/worker clients reject all hosted targets', async()=>{
  const {resolveSupabaseUrl,resolveSupabaseAnonKey}=await load('/shared/supabasePublicConfig.ts')
  const {getSupabaseAdmin}=await load('/api/_lib/support.ts')
  const quote=(await load('/api/activation-quote.ts')).default
@@ -1079,16 +1079,12 @@ test('Preview browser build and privileged API/worker clients require the same i
  }
  assert.equal(calls,0)
  bind(good)
- assert.equal(resolveSupabaseUrl(good,true),url(stage))
+ assert.throws(()=>resolveSupabaseUrl(good,true),/Preview/)
+ assert.throws(()=>getSupabaseAdmin(),/Preview/)
+ assert.equal(await requestQuote(),503)
+ assert.equal(calls,0)
  await assert.rejects(resolveSupabaseAnonKey({},url(stage)))
  await assert.rejects(resolveSupabaseAnonKey({VITE_SUPABASE_ANON_KEY:anon(prod)},url(stage)))
- transport=async u=>{assert.equal(u.origin,url(stage)); return json({})}
- assert.equal(await resolveSupabaseAnonKey(good,url(stage)),anon(stage))
- transport=async u=>{assert.equal(u.origin,url(stage));calls++;return json({})}
- await getSupabaseAdmin().from('support_conversations').select('id').limit(1)
- assert.equal(calls,1)
- transport=async u=>{assert.equal(u.origin,url(stage));return u.pathname.endsWith('/health')?json({}):json({message:'No session'},401)}
- assert.equal(await requestQuote(),401) // reached fixture Auth on staging
  const production={VERCEL_ENV:'production',VITE_SUPABASE_URL:url(prod),SUPABASE_URL:url(prod)}
  bind({...good,VERCEL_ENV:'production'})
  assert.throws(()=>getSupabaseAdmin(),/Production Supabase target/)
@@ -1305,10 +1301,24 @@ test('command center requires a fresh verified Super Admin role before any insti
     transport=async url=>{
       if(url.pathname.endsWith('/auth/v1/user'))return json({id:member})
       if(url.pathname.endsWith('/admin_roles'))return json([{role}])
+      if(url.pathname.endsWith('/admin/users/'+ticket))return json({id:ticket,email:'member@example.invalid',email_confirmed_at:'2026-12-01',app_metadata:{private:true}})
       assert.ok(url.pathname.endsWith('/'+table));assert.equal(url.searchParams.get(column),'eq.'+ticket)
-      return json([])
+      return json([{id:ticket}])
     }
-    assert.equal((await call(headers,{view,member:ticket})).code,200)
+    const detail=await call(headers,{view,member:ticket})
+    assert.equal(detail.code,200)
+    if(view==='members')assert.deepEqual(detail.body.rows,[{id:ticket,emailVerified:true}])
+    if(view==='members'){
+      assert.equal((await call(headers,{view,accountStatus:'invalid'})).code,400)
+      const previous=transport
+      transport=async url=>{
+        if(!url.pathname.endsWith('/profiles'))return previous(url)
+        assert.equal(url.searchParams.get('accounts.status'),'eq.frozen')
+        assert.match(url.searchParams.get('select'),/accounts!inner/)
+        return json([])
+      }
+      assert.equal((await call(headers,{view,accountStatus:'frozen'})).code,200)
+    }
   }
 
 })
@@ -1353,15 +1363,19 @@ test('only authorized support writers can resolve and reopen a case; persisted r
     if(url.pathname.endsWith('/admin_roles'))return json([{role}])
     assert.ok(url.pathname.endsWith('/support_conversations'));assert.equal(opts.method,'PATCH')
     assert.equal(url.searchParams.get('id'),'eq.'+ticket)
+    if (url.searchParams.get('updated_at') !== 'eq.2026-12-29T00:00:00.123456+00:00') return json([])
     writes++;savedStatus=JSON.parse(opts.body).status
     return json([{id:ticket,status:savedStatus}])
   }
-  const update=async status=>{
+  const update=async (status,expectedUpdatedAt='2026-12-29T00:00:00.123456+00:00')=>{
     const r={status(n){this.code=n;return this},setHeader(){},json(b){this.body=b}}
-    await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,status}},r)
+    await handler({method:'PATCH',headers:{authorization:'Bearer fixture'},body:{conversationId:ticket,status,expectedUpdatedAt}},r)
     return r
   }
+  assert.equal((await update('x'.repeat(33000))).code,413)
   assert.equal((await update('resolved')).body.conversation.status,'resolved')
+  assert.equal((await update('open','2026-12-28T00:00:00Z')).code,409)
+  assert.equal((await update('open',null)).code,400)
   role='OPERATIONS';assert.equal((await update('open')).code,403);assert.equal(savedStatus,'resolved')
   role='SUPER_ADMIN';assert.equal((await update('open')).body.conversation.status,'open')
   assert.equal(writes,2)
@@ -1513,8 +1527,9 @@ test('scheduled worker exposes partial delivery failure after saving the retry s
  env('SUPABASE_URL',origin);env('VERCEL_ENV','test');env('VITE_SUPABASE_URL','')
  delete process.env.STAGING_SUPABASE_PROJECT_REF
  env('SUPABASE_SERVICE_ROLE_KEY','fixture');env('CRON_SECRET','fixture');env('SUPPORT_OVERDUE_HOURS','')
- let claims=0,recorded=false
+ let claims=0,recorded=false,loginChecked=false
  transport=async(url,opt)=>{
+  if(url.pathname.endsWith('/claim_login_notice')){loginChecked=true;return json([])}
   if(url.pathname.endsWith('/claim_support_notifications'))return json(claims++?[]:[{id:notice,event_type:'support_message',attempt_count:1,locked_at:'2026-01-01T00:00:00Z'}])
   assert.ok(url.pathname.endsWith('/support_notification_outbox'));const patch=JSON.parse(opt.body)
   assert.equal(patch.status,'failed');assert.ok(Date.parse(patch.available_at)>Date.now())
@@ -1522,7 +1537,7 @@ test('scheduled worker exposes partial delivery failure after saving the retry s
  }
  const response={status(code){this.code=code;return this},setHeader(){},json(body){this.body=body}}
  await handler({method:'GET',headers:{authorization:'Bearer fixture'}},response)
- assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
+ assert.equal(loginChecked,true);assert.equal(recorded,true);assert.equal(response.code,503);assert.deepEqual(response.body,{processed:1,sent:0,failed:1})
 })
 
 test('outbox recovery uses its durable source ID even when another message sorts first',async()=>{

@@ -92,7 +92,10 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
             .eq('account_id',account).order('created_at',{ascending:false}).order('id')
         }
         case 'members': {
-          const q = db.from('profiles').select(memberFields).is('admin_roles',null)
+          const accountStatus = getQueryString(req,'accountStatus')
+          if (accountStatus && !['active','inactive','frozen'].includes(accountStatus)) return null
+          const q = db.from('profiles').select(accountStatus ? (`${memberFields},accounts!inner()` as const) : memberFields).is('admin_roles',null)
+          if (accountStatus) q.eq('accounts.status',accountStatus)
           if (member) return q.eq('id',member).order('id')
           if (uuid.test(search)) return q.eq('id',search).order('id')
           const term = search.replace(/[^\p{L}\p{N}@+. -]/gu,' ').trim()
@@ -134,6 +137,22 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     const result = await query.range(page*25,page*25+25)
     if (result.error || !result.data) throw Error()
     const pageRows = result.data.slice(0,25)
+    if (view === 'members' && member && pageRows.length) {
+      const profile: unknown = pageRows[0]
+      if (pageRows.length !== 1 || !profile || typeof profile !== 'object' || !('id' in profile) || profile.id !== member) {
+        throw Error('Member detail mismatch')
+      }
+      // Return only verification status, never the Auth record or its metadata.
+      let emailVerified: boolean | null = null
+      try {
+        const identity = await db.auth.admin.getUserById(member)
+        const account = identity.data.user
+        if (!identity.error && account?.id === member && account.email) {
+          emailVerified = !!account.email_confirmed_at
+        }
+      } catch { /* Keep authorized profile data available during provider outages. */ }
+      return res.status(200).json({rows:[{...profile, emailVerified}],more:false})
+    }
     // The report needs a short account reference, never the full account or member ID.
     const rows = (view === 'transactions' || view === 'register') ? pageRows.map(row => {
       const {account_id,member_id: _owner,...entry} = row as Record<string,unknown>

@@ -1,3 +1,4 @@
+import { memberRequest } from '@/lib/memberRequest'
 import { watchSupport } from '@/lib/supportRealtime'
 import { supabase } from '@/lib/supabase'
 import { CONTACT_EMAIL } from '@/components/site/ContactChannels'
@@ -25,13 +26,14 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
   const sending = useRef(false)
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState<ComplaintCategory>('General Enquiry')
   const [params] = useSearchParams()
+  const recovery = params.get('chat') === 'recovery'
+  const [category, setCategory] = useState<ComplaintCategory>(recovery ? 'Account Access' : 'General Enquiry')
   const [human, setHuman] = useState(params.get("chat") !== "ai")
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
+  const [subject, setSubject] = useState(recovery ? 'Sign-in email recovery' : '')
+  const [body, setBody] = useState(recovery ? 'I no longer have access to my old inbox. Please start an independent identity review for my sign-in email.' : '')
   const [creating, setCreating] = useState(false)
-  const [showForm, setShowForm] = useState(["ai", "1"].includes(params.get("chat") ?? ""))
+  const [showForm, setShowForm] = useState(["ai", "1", "recovery"].includes(params.get("chat") ?? ""))
   useEffect(() => {
     const mode = params.get('chat')
     if (mode === '1' || mode === 'ai') { setHuman(mode === '1'); setShowForm(true) }
@@ -66,7 +68,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
       const key = attempt.current.key
-      const result = await supportService.submit(key, null, title, body)
+      const result = await memberRequest(user.id, authorization => supportService.submit(key, null, title, body, authorization))
       if (result.error) throw result.error
       if (typeof result.data !== 'string') throw new Error()
       navigate(`${ROUTES.SUPPORT}/${result.data}`, {state:{received:true}})
@@ -86,7 +88,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={creating} aria-pressed={showForm && human} onClick={() => { setHuman(true); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0504AA]"><Headphones size={16} /> Chat with EVERMONT Support</button>
-          <button type="button" disabled={creating} aria-pressed={showForm && !human} onClick={() => { setHuman(false); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl border border-[#C9A227] px-4 py-3 text-sm font-semibold"><MessageCircle size={16} /> Ask EVERMONT AI</button>
+          <button type="button" disabled={creating || recovery} aria-pressed={showForm && !human} onClick={() => { setHuman(false); setShowForm(true) }} className="inline-flex items-center gap-2 rounded-xl border border-[#C9A227] px-4 py-3 text-sm font-semibold"><MessageCircle size={16} /> Ask EVERMONT AI</button>
         </div>
       </div>
       {showForm && (
@@ -94,6 +96,7 @@ export const SupportPage: React.FC<{ embedded?: boolean }> = ({ embedded = false
           onSubmit={create}
           className="mt-6 rounded-2xl border border-[#C9A227]/50 bg-white p-6 shadow-sm"
         >
+          {recovery && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">This request opens a private case with staff. Never share passwords, verification codes, links or identity documents here. Approval does not change your sign-in address. You must still verify the new inbox through the secure email process.</p>}
           <h2 className="private-heading">{human ? 'Message a support agent' : 'Ask EVERMONT AI'}</h2>
           <p className="mt-1 text-sm text-slate-600">{human ? 'Your message goes directly to the member support inbox.' : 'Get guidance on using the member portal. For account balances, disputed payments or personal issues, contact a support agent.'}</p>
           {!human && <div className="mt-4 flex flex-wrap gap-2">{['Where can I find statements?', 'How do I check activation?'].map(prompt => <button type="button" key={prompt} disabled={creating} onClick={() => setBody(prompt)} className="rounded-full border px-3 py-2 text-sm text-[#0504AA]">{prompt}</button>)}</div>}

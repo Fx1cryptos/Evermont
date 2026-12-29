@@ -31,6 +31,7 @@ import { useSupportTyping } from '@/hooks/useSupportTyping'
 type Status = 'open' | 'pending_member' | 'pending_support' | 'resolved' | 'closed'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
 type Conversation = {
+  updated_at: string
   id: string
   user_id: string
   subject: string
@@ -171,33 +172,44 @@ const InboxWorkspace: React.FC = () => {
   }, [user,id,refreshInbox,refreshDetail])
 
   const updateTicket = async (updates: { status?: Status; priority?: Priority; assignSelf?: boolean; handling?: string }) => {
-    if (!id || !canManageSupport) return
+    if (!id || working || !canManageSupport || detail?.conversation.id !== id) return
     if ((updates.status === 'closed' || updates.status === 'resolved' || updates.handling) && !window.confirm('Confirm this change to the member’s support case?')) return
     setWorking(true)
     setActionError('')
     try {
       await supportRequest('/api/support', {
         method: 'PATCH',
-        body: JSON.stringify({ conversationId: id, ...updates }),
+        body: JSON.stringify({ conversationId: id, expectedUpdatedAt: detail.conversation.updated_at, ...updates }),
       })
       await Promise.all([refreshInbox(), refreshDetail()])
     } catch (error) {
+      await refreshDetail().catch(()=>undefined)
       setActionError(error instanceof Error ? error.message : 'Ticket update failed.')
     } finally {
       setWorking(false)
     }
   }
 
-  async function escalate() {
-    if (!id || working || !canManageSupport || !window.confirm('Escalate this case to urgent human support?')) return
-    setWorking(true);setActionError('')
+  async function routeCase(action: 'escalate' | 'reassign') {
+    if (!id || working || !canManageSupport || detail?.conversation.id !== id) return
+    if (action === 'escalate' && !window.confirm('Escalate this case to urgent human support?')) return
+    const agent = action === 'reassign'
+      ? window.prompt('Authorized staff user ID, or leave blank to return to the support team') : ''
+    if (agent === null) return
+    setWorking(true)
+    setActionError('')
     try {
-      const result = await supabase.rpc('escalate_support_case',{p_ticket:id})
+      const result = await supabase.rpc('route_support_case', {
+        p_ticket:id, p_expected:detail.conversation.updated_at, p_action:action, p_agent:agent.trim() || null,
+      })
       if (result.error) throw result.error
-      if (!result.data) setActionError('The case is already escalated or is no longer open.')
-      await Promise.all([refreshInbox(),refreshDetail()])
-    } catch {setActionError('Escalation could not be confirmed. Check the case before retrying.')}
-    finally {setWorking(false)}
+      if (result.data !== true) setActionError('Case not changed. Review the latest status and assignment.')
+    } catch {
+      setActionError('Case update could not be confirmed. Check the assignment and status before retrying.')
+    } finally {
+      await Promise.allSettled([refreshInbox(),refreshDetail()])
+      setWorking(false)
+    }
   }
   const replyAttempt = useRef<{intent: string; key: string} | null>(null)
   const replySending = useRef(false)
@@ -408,8 +420,8 @@ const InboxWorkspace: React.FC = () => {
               Status:statusLabel[detail.conversation.status], Assignment:detail.conversation.assigned_to===user?.id?'Assigned to you':detail.conversation.assigned_to||'Unassigned',
               Reference:detail.conversation.id
             }).map(([label,value])=><div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd>{value}</dd></div>)}</dl>
-            {(role==='ADMIN'||role==='SUPER_ADMIN') && <button disabled={working} onClick={async()=>{const agent=window.prompt('Authorized staff user ID, or leave blank to return to the support team');if(agent===null)return;setWorking(true);try{const r=await supabase.rpc('reassign_support_case',{p_ticket:id,p_agent:agent.trim()||null});if(r.error)throw r.error;await Promise.all([refreshDetail(),refreshInbox()])}catch{setActionError('Reassignment failed. Verify the staff ID and case status.')}finally{setWorking(false)}}}>Reassign case</button>}
-            {canManageSupport && !['closed','resolved'].includes(detail.conversation.status) && <button type="button" disabled={working} onClick={()=>void escalate()} className="rounded-lg border p-2 text-sm">Escalate to urgent support</button>}
+            {(role==='ADMIN'||role==='SUPER_ADMIN') && <button disabled={working} onClick={()=>void routeCase('reassign')}>Reassign case</button>}
+            {canManageSupport && !['closed','resolved'].includes(detail.conversation.status) && <button type="button" disabled={working} onClick={()=>void routeCase('escalate')} className="rounded-lg border p-2 text-sm">Escalate to urgent support</button>}
             {canManageSupport && <section className="border-t pt-3"><h3 className="text-sm font-bold">Private staff notes</h3>{detail.messages.some(m=>m.is_internal)?<ul className="space-y-2">{detail.messages.filter(m=>m.is_internal && m.body.toLowerCase().includes(messageSearch.trim().toLowerCase())).map(m=><li key={m.id} className="break-words rounded-lg bg-amber-50 p-2 text-sm"><time className="block text-xs">{formatDate(m.created_at)}</time>{m.body}</li>)}</ul>:<p className="text-xs text-slate-500">No private notes.</p>}</section>}
           </aside>}
         </div>

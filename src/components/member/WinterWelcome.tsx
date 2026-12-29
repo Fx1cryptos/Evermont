@@ -101,10 +101,8 @@ export function WinterGreetingBanner({active}: {active:boolean}) {
 export function WinterWelcome({onboarding=false}: {onboarding?:boolean}) {
   const pending = useSeason()
   if (!pending) return null
-  return <>
-    {!onboarding && <WinterGreetingBanner active={pending}/>}
-    <section aria-label="Evermont New Member Welcome Gift" className={'winter-offer'+(onboarding?' winter-compact':'')}>
-    {!onboarding && <Greeting/>}
+  if (!onboarding) return <><WinterGreetingBanner active={pending}/><Greeting/></>
+  return <section aria-label="Evermont New Member Welcome Gift" className="winter-offer winter-compact">
     <div className="relative max-w-xl">
       <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#F5D982]"><Gift size={17} aria-hidden/> Pending approval · No claims</p>
       <h2 className="my-3 font-serif text-2xl leading-tight sm:text-3xl">Evermont New Member Welcome Gift</h2>
@@ -118,7 +116,5 @@ export function WinterWelcome({onboarding=false}: {onboarding?:boolean}) {
         </div>
       </details>
     </div>
-    {!onboarding && <div className="winter-amount" aria-hidden="true">$500<small>Proposed gift</small></div>}
   </section>
-  </>
 }

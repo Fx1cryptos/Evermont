@@ -22,8 +22,9 @@ export function ReportTable({view,member}:{view:Report;member?:string}) {
   const [params,setParams]=useSearchParams()
   const activity=view==='transactions'||view==='register'
   const status=activity && !member ? params.get('status')||'' : ''
+  const [accountStatus,setAccountStatus]=useState('')
   const [q,search]=useState(''),[kind,filter]=useState(''),[page,setPage]=useState(0)
-  const url='/api/admin-center?'+new URLSearchParams({view,page:String(page),kind,status,...(q?{action:'search'}:{}),...(member?{member}:{})})
+  const url='/api/admin-center?'+new URLSearchParams({view,page:String(page),kind,status,...(view==='members' && accountStatus?{accountStatus}:{}),...(q?{action:'search'}:{}),...(member?{member}:{})})
   const {data,error,isLoading,mutate}=useSWR(user ? ['operations-report',user.id,url,q]:null,()=>supportRequest<{rows:Row[];more:boolean}>(url,q?{method:'POST',body:JSON.stringify({term:q})}:{}))
   const {title,cols}=reports[view]
   const format=(r:Row,c:string)=>{
@@ -34,6 +35,12 @@ export function ReportTable({view,member}:{view:Report;member?:string}) {
     return String(v)
   }
   return <section className="min-w-0 space-y-4 rounded-xl border bg-white p-4 sm:p-6"><h2 className="text-xl font-bold text-[#07142D]">{title}</h2>
+    {view==='members' && <label className="block text-sm">Bank account status
+      <select className="ml-2 rounded border p-2" value={accountStatus} onChange={e=>{setAccountStatus(e.target.value);setPage(0)}}>
+        <option value="">All accounts</option><option value="active">Active</option>
+        <option value="inactive">Inactive</option><option value="frozen">Frozen</option>
+      </select>
+    </label>}
     {view==='transactions' && <label className="block text-sm">Ledger activity <select className="ml-2 rounded border p-2" value={kind} onChange={e=>{filter(e.target.value);setPage(0)}}>{['','deposit','withdrawal','transfer'].map(k=><option key={k} value={k}>{k||'All entries'}</option>)}</select></label>}
     {activity && !member && <label className="block text-sm">Record status <select value={status} onChange={e=>{setPage(0);setParams(e.target.value?{status:e.target.value}:{})}} className="ml-2 rounded border p-2">{['','pending','completed','failed','reversed'].map(v=><option key={v} value={v}>{v||'All statuses'}</option>)}</select></label>}
     {(view==='members' ||activity) && <label className="block text-sm">{view==='members'?'Search by name, email or member ID':'Find exact transaction reference'}<input type="search" className="mt-1 block w-full rounded-lg border p-2" maxLength={100} value={q} onChange={e=>{search(e.target.value);setPage(0)}}/></label>}

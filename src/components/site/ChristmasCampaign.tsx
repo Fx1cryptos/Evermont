@@ -111,7 +111,7 @@ export function SeasonalPopup() {
       <button ref={closeButton} type="button" className="seasonal-dialog__close" onClick={dismiss} aria-label="Close seasonal message"><X size={20} /></button>
       <div className="seasonal-dialog__art" role="img" aria-label="Snowy evergreens and warm festive lights at a winter lodge" />
       <div className="seasonal-dialog__content">
-        <img src="/images/evermont-mark.svg" alt="" width="42" height="42" />
+        <img src="/images/evermont-logo.jpeg" alt="Evermont Credit Union" className="mb-3 h-auto w-28 object-contain" />
         <p className="seasonal-kicker">EVERMONT · CHRISTMAS 2026</p>
         <h2 id="seasonal-dialog-title">A Christmas Welcome from EVERMONT 🎄</h2>
         <p id="seasonal-dialog-copy">Your next financial chapter could begin this Christmas. Discover a more personal banking experience and explore our exclusive seasonal membership opportunities.</p>

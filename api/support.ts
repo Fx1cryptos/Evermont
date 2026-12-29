@@ -22,6 +22,13 @@ export default async function handler(request: RequestLike, response: ResponseLi
     response.status(401).json({ error: 'Sign in to continue.' })
     return
   }
+  if (request.method === 'POST' || request.method === 'PATCH') {
+    const bytes = Buffer.byteLength(JSON.stringify(request.body ?? null))
+    if (bytes > 32768) {
+      response.status(413).json({error:'Support request is too large.'})
+      return
+    }
+  }
   let client
   try {
     client = getSupabaseAdmin()
@@ -287,14 +294,21 @@ export default async function handler(request: RequestLike, response: ResponseLi
         response.status(400).json({ error: 'A valid ticket ID is required.' })
         return
       }
+      const expected = body?.expectedUpdatedAt
+      if (typeof expected !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(expected) || !Number.isFinite(Date.parse(expected))) {
+        response.status(400).json({error:'Refresh this case before editing.'})
+        return
+      }
+      const conflict = 'This case has changed. Review the refreshed details before trying again.'
+      const updatedAt = new Date(Math.max(Date.now(), Date.parse(expected) + 1)).toISOString()
       const updates: Record<string, string | null> = {}
       if (body?.handling === 'ai' || body?.handling === 'human') {
         const human = body.handling === 'human'
         const {data,error} = await client.from('support_conversations')
-          .update({human_requested:human,assistant_resumed:!human,assigned_to:human ? user.id : null,status:human ? 'pending_support':'open'})
-          .eq('id',id).not('status','in','(resolved,closed)').select('id').maybeSingle()
+          .update({updated_at:updatedAt,human_requested:human,assistant_resumed:!human,assigned_to:human ? user.id : null,status:human ? 'pending_support':'open'})
+          .eq('id',id).eq('updated_at', expected).not('status','in','(resolved,closed)').select('id').maybeSingle()
         if (error) throw error
-        response.status(data ? 200 : 409).json(data ? {conversation:data} : {error:'Reopen the ticket first.'})
+        response.status(data ? 200 : 409).json(data ? {conversation:data} : {error:conflict})
         return
       }
       if (body?.assignSelf === true) updates.assigned_to = user.id
@@ -318,13 +332,17 @@ export default async function handler(request: RequestLike, response: ResponseLi
         response.status(400).json({ error: 'No ticket changes were provided.' })
         return
       }
-      updates.updated_at = new Date().toISOString()
+      updates.updated_at = updatedAt
       const { data, error } = await client.from('support_conversations')
         .update(updates)
-        .eq('id', id)
+        .eq('id', id).eq('updated_at', expected)
         .select('id,status,priority,updated_at')
         .maybeSingle()
-      if (error || !data) throw new Error('Unable to update the support ticket')
+      if (error) throw error
+      if (!data) {
+        response.status(409).json({error:conflict})
+        return
+      }
       response.status(200).json({ conversation: data })
       return
     }

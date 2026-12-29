@@ -75,15 +75,12 @@ export const profileService = {
       const { data, error } = await supabase
         .from('profiles')
         .update({
-          first_name: updates.firstName,
-          last_name: updates.lastName,
           phone: updates.phone,
           street: updates.street,
           city: updates.city,
           state: updates.state,
           zip_code: updates.zipCode,
           country: updates.country,
-          avatar_url: updates.avatarUrl,
           updated_at: new Date().toISOString(),
         })
         .eq('id', userId)

@@ -159,9 +159,9 @@ textarea:focus {
 .seasonal-countdown strong { color: #E0C98E; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .seasonal-expired { color: #E0C98E !important; }
 .seasonal-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 1rem; background: rgb(5 14 28 / 72%); backdrop-filter: blur(5px); animation: seasonal-fade-in .18s ease-out; }
-.seasonal-dialog { position: relative; display: grid; width: min(880px,100%); max-height: min(680px,calc(100dvh - 2rem)); grid-template-columns: .9fr 1.1fr; overflow-y: auto; border: 1px solid rgb(214 186 122 / 60%); border-radius: 1.1rem; background: #F7F5EF; color: #0B1930; box-shadow: 0 30px 100px rgb(0 0 0 / 34%); animation: seasonal-rise-in .25s ease-out; }
-.seasonal-dialog__art { min-height: 380px; background: #0B1930 url('/images/evermont-winter-campaign.webp') center/cover no-repeat; }
-.seasonal-dialog__content { align-self: center; padding: clamp(1.5rem,4vw,3rem); }
+.seasonal-dialog { position: relative; display: grid; width: min(620px,100%); max-height: min(540px,calc(100dvh - 2rem)); grid-template-columns: .78fr 1.22fr; overflow-y: auto; border: 1px solid rgb(214 186 122 / 60%); border-radius: 1.1rem; background: #F7F5EF; color: #0B1930; box-shadow: 0 30px 100px rgb(0 0 0 / 34%); animation: seasonal-rise-in .25s ease-out; }
+.seasonal-dialog__art { min-height: 290px; background: #0B1930 url('/images/evermont-winter-campaign.webp') center/cover no-repeat; }
+.seasonal-dialog__content { align-self: center; padding: clamp(1rem,3vw,2rem); }
 .seasonal-dialog__content h2 { margin: .4rem 0 .8rem; font-size: clamp(1.8rem,3vw,2.5rem); font-weight: 400; line-height: 1.12; }
 .seasonal-dialog__content > p:not(.seasonal-kicker) { color: #4E5A69; font-size: .95rem; line-height: 1.7; }
 .seasonal-dialog__close { position: absolute; top: .75rem; right: .75rem; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgb(11 25 48 / 15%); border-radius: 50%; background: #F7F5EF; color: #0B1930; cursor: pointer; }
@@ -178,8 +178,8 @@ textarea:focus {
   .seasonal-feature__greeting { align-items: flex-start; font-size: 1.2rem; text-align: left; }
   .seasonal-feature__greeting strong { font-size: 1.6rem; }
   .seasonal-dialog { grid-template-columns: 1fr; }
-  .seasonal-dialog__art { min-height: 150px; }
-  .seasonal-dialog__content { padding: 1.5rem; }
+  .seasonal-dialog__art { min-height: 90px; }
+  .seasonal-dialog__content { padding: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .seasonal-feature::after,.seasonal-backdrop,.seasonal-dialog { animation: none !important; }

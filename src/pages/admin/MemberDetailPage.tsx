@@ -8,7 +8,7 @@ import {useAdminAuth} from '@/contexts/AdminAuthContext'
 import {useAuth} from '@/contexts/AuthContext'
 import {supportRequest} from '@/services/adminSupportRequest'
 
-type Member={id:string;first_name:string;last_name:string;email:string;created_at:string}
+type Member={id:string;emailVerified:boolean|null;first_name:string;last_name:string;email:string;created_at:string}
 export function MemberDetailPage(){
   const {role}=useAdminAuth(), {user}=useAuth(), {id}=useParams()
   const allowed=role==='SUPER_ADMIN'
@@ -21,7 +21,9 @@ export function MemberDetailPage(){
     {error ? <p role="alert">Member details unavailable. <button className="underline" onClick={()=>void mutate()}>Retry</button></p> :
       isLoading ? <p role="status">Loading member details…</p> : !member ? <p>No matching member.</p> :
       <><section className="private-surface break-words p-5"><h2>{[member.first_name,member.last_name].filter(Boolean).join(' ') || 'Member'}</h2>
-        <p>{member.email}</p><p>Member ID: {member.id}</p><p>Joined: {new Date(member.created_at).toLocaleDateString()}</p></section>
+        <p>{member.email}</p>
+        <p>Sign-in email: {member.emailVerified == null ? 'Verification unavailable' : member.emailVerified ? 'Verified' : 'Not verified'}</p>
+        <p>Member ID: {member.id}</p><p>Joined: {new Date(member.created_at).toLocaleDateString()}</p></section>
         <LoginRecoveryReview key={member.id+"-recovery"} member={member.id}/>
         <MemberCreditsPanel key={member.id} member={member.id}/>
         {(['credits','accounts','transactions','requests','conversations'] as const).map(view=><ReportTable key={member.id+view} view={view} member={member.id}/>)}</>}

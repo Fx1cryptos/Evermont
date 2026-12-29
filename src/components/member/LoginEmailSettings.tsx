@@ -79,7 +79,7 @@ export function LoginEmailSettings() {
       <label className="grid gap-1 text-sm font-semibold">Confirm your current password<input value={password} onChange={e=>setPassword(e.target.value)} required type="password" autoComplete="current-password" className="rounded-xl border p-3 font-normal" /></label>
       <button type="submit" disabled={busy || !account.data || !!account.error} className="member-action member-action--primary">{busy?'Verifying…':'Request sign-in email change'}</button>
     </form>}
-    <p className="mt-4 text-sm">Lost your old inbox or unable to verify? <Link className="underline" to={ROUTES.SUPPORT}>Open a private identity review case</Link> and request login email recovery. Never send passwords, codes or identity documents in chat.</p>
+    <p className="mt-4 text-sm">Lost your old inbox or unable to verify? <Link className="underline" to={ROUTES.SUPPORT + '?chat=recovery'}>Open a private identity review case</Link> and request login email recovery. Never send passwords, codes or identity documents in chat.</p>
     {notice && <p className="mt-4 text-sm" role="status">{notice}</p>}
     {failure && <p className="mt-4 text-sm text-red-700" role="alert">{failure}</p>}
   </section>

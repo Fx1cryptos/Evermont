@@ -189,10 +189,12 @@ export const supportService = {
     return { data: history, error: null }
   },
   // The database commits the ticket, message and outbox event before acknowledging.
-  async submit(requestId: string, ticket: string | null, subject: string | null, body: string) {
-    const result = await supabase.rpc('submit_member_support_message', {
+  async submit(requestId: string, ticket: string | null, subject: string | null, body: string, authorization?: string) {
+    const request = supabase.rpc('submit_member_support_message', {
       p_request: requestId, p_ticket: ticket, p_subject: subject, p_body: body.trim(),
     }).abortSignal(AbortSignal.timeout(15000))
+    if (authorization) request.setHeader('Authorization',authorization)
+    const result = await request
     if (result.error) return result
     if (typeof result.data !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.data)
         || (ticket !== null && result.data !== ticket)) {

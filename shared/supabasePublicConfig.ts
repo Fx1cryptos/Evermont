@@ -60,24 +60,15 @@ async function probePublicKey(url: string, key: string): Promise<'accepted' | 'r
 
 type TargetEnv = Record<string, string | undefined>
 
-// A private scheduler may not receive Vercel metadata. Honor its staging pin too.
-export function requiresStagingTarget(env: TargetEnv): boolean {
-  return env.VERCEL_ENV === 'preview' ||
-    (env.VERCEL_ENV !== 'production' && env.STAGING_SUPABASE_PROJECT_REF !== undefined)
+// Reject retired runner settings and non-production Vercel runtimes before any network access.
+export function blocksHostedAccess(env: TargetEnv): boolean {
+  return env.VERCEL_ENV !== 'production' && (
+    env.VERCEL === '1' || env.VERCEL_ENV === 'preview' || env.STAGING_SUPABASE_PROJECT_REF !== undefined
+  )
 }
 
 export function resolveSupabaseUrl(env: Record<string, string | undefined>, requireBrowserUrl = false): string {
-  if (requiresStagingTarget(env)) {
-    const expected = env.STAGING_SUPABASE_PROJECT_REF?.trim()
-    if (!expected || !/^[a-z0-9]+$/.test(expected) || expected === INTENDED_SUPABASE_REF)
-      throw new Error('Preview requires a non-production STAGING_SUPABASE_PROJECT_REF.')
-    if (expected !== 'buwormipuvioeqowwseq') throw new Error('Preview requires the approved staging project reference.')
-    if (projectRefFromUrl(env.VITE_SUPABASE_URL) !== expected ||
-        projectRefFromUrl(env.SUPABASE_URL) !== expected ||
-        (env.NEXT_PUBLIC_SUPABASE_URL !== undefined && projectRefFromUrl(env.NEXT_PUBLIC_SUPABASE_URL) !== expected))
-      throw new Error('Preview Supabase URLs must all match the approved staging project.')
-    return `https://${expected}.supabase.co`
-  }
+  if (blocksHostedAccess(env)) throw new Error('Preview access to hosted Supabase is disabled.')
   if (requireBrowserUrl && !env.VITE_SUPABASE_URL?.trim()) throw new Error('Set VITE_SUPABASE_URL explicitly for this build.')
   const value = env.VITE_SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL ?? env.SUPABASE_URL
   const ref = projectRefFromUrl(value)

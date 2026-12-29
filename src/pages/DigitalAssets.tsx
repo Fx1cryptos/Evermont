@@ -1,3 +1,4 @@
+import { TokenIdentity } from '@/components/TokenIdentity'
 import {useEffect,useState} from 'react'
 import {Link,NavLink,Navigate,useParams} from 'react-router-dom'
 import {PortalShell} from '@/components/member/PortalShell'
@@ -23,6 +24,7 @@ export function DigitalAssets(){
   function execute(buy:boolean){try{const q=rows.find(r=>r.id===asset);if(!q)throw Error('A current provider price is required.');setBook(trade(book,q,qty,buy,Date.now()));setNotice('Simulated trade recorded.');setQty('')}catch(e){setNotice((e as Error).message)}}
   const visible=rows.filter(q=>(section!=='watchlist'||stars.includes(q.id))&&(section!=='markets'||(q.id+' '+assets[q.id]).toLowerCase().includes(search.toLowerCase())))
   return <PortalShell title="Digital Assets"><header className="rounded-2xl bg-[#081937] p-6 text-white"><p className="text-sm text-[#E8C866]">EVERMONT · Member education</p><h2 className="text-3xl font-semibold">{tabs[section as keyof typeof tabs]}</h2><p>Explore public market prices and your watchlist. No custody or real trading is available.</p></header>
+  <TokenIdentity/>
   <nav aria-label="Digital assets" className="my-4 flex flex-wrap gap-2">{Object.entries(tabs).map(([k,v])=><NavLink key={k} to={'/digital-assets/'+k} className={({isActive})=>'rounded-lg border px-3 py-2 '+(isActive?'bg-[#0504AA] text-white':'bg-white')}>{v}</NavLink>)}</nav>
   {section==='support'?<section className="private-surface p-5"><h2>Talk to member support</h2><p>For account access or security concerns, request human support. Never send seed phrases or private keys.</p><Link className="underline" to="/support">Open secure support inbox</Link></section>:<>
   <p>Source: <a className="underline" href="https://www.coingecko.com/">CoinGecko</a> · USD quotes · <button disabled={status.startsWith('Loading')} onClick={()=>setRefresh(n=>n+1)}>Refresh prices</button></p><p role="status">{status}</p>{!status&&rows.length<Object.keys(assets).length&&<p>Some assets have no verified provider quote.</p>}

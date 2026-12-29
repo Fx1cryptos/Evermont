@@ -49,35 +49,14 @@ test('Vite accepts the unprefixed public key without crossing environment bounda
     assert.deepEqual(preferred.config.define, prod.config.define)
     await assert.rejects(configure('production', productionRef, keyFor(productionRef, 'service_role')), /service-role key/)
     await assert.rejects(configure('production', stagingRef, keyFor(stagingRef)), /Production Supabase target/)
-    const preview = { STAGING_SUPABASE_PROJECT_REF: stagingRef }
-    const staging = await configure('preview', stagingRef, keyFor(stagingRef), preview)
-    assert.equal(staging.config.define['import.meta.env.VITE_SUPABASE_URL'], JSON.stringify(url(stagingRef)))
-    assert.equal(staging.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(''))
-    const review = await configure('preview',stagingRef,keyFor(stagingRef),{...preview,EVERMONT_REVIEW_BALANCE_WORKSPACE:'true'})
-    assert.equal(review.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'],JSON.stringify('true'))
-    for (const value of ['', 'false', 'TRUE', '1', ' true ', 'unexpected']) {
-      const disabled = await configure('preview', stagingRef, keyFor(stagingRef), {
-        ...preview, EVERMONT_REVIEW_BALANCE_WORKSPACE:value,
-      })
-      assert.equal(disabled.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'], undefined)
+    for (const ref of [productionRef, stagingRef]) {
+      for (const pin of ['',stagingRef,productionRef]) {
+        await assert.rejects(configure('preview',ref,keyFor(ref),{
+          STAGING_SUPABASE_PROJECT_REF:pin, EVERMONT_REVIEW_BALANCE_WORKSPACE:'true',
+          EVERMONT_GITHUB_OAUTH_ORIGIN:origin,
+        }), /Preview access/)
+      }
     }
-    delete process.env.EVERMONT_REVIEW_BALANCE_WORKSPACE
-    const missing = await loadConfigFromFile(build, 'vite.config.ts', undefined, 'silent')
-    assert.equal(missing.config.define['import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE'], undefined)
-    const enabled = await configure('preview', stagingRef, keyFor(stagingRef), {
-      ...preview, EVERMONT_GITHUB_OAUTH_ORIGIN: origin,
-    })
-    assert.equal(enabled.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(origin))
-    for (const invalid of ['https://evermontcredit.online', origin + '/unexpected', 'http://approved-staging.vercel.app']) {
-      const rejected = await configure('preview', stagingRef, keyFor(stagingRef), {
-        ...preview, EVERMONT_GITHUB_OAUTH_ORIGIN: invalid,
-      })
-      assert.equal(rejected.config.define['import.meta.env.VITE_GITHUB_OAUTH_ORIGIN'], JSON.stringify(''))
-    }
-    await assert.rejects(configure('preview', stagingRef, keyFor(productionRef), preview), /other-project anon key/)
-    await assert.rejects(configure('preview', productionRef, keyFor(productionRef), {
-      STAGING_SUPABASE_PROJECT_REF: productionRef,
-    }), /non-production STAGING_SUPABASE_PROJECT_REF/)
   } finally {
     global.fetch = previousFetch
     for (const name of names) {
