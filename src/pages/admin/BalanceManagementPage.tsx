@@ -1,6 +1,9 @@
+import { supportRequest } from '@/services/adminSupportRequest'
+import { maskAccount } from '@/lib/bankingServices'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { useLocation } from 'react-router-dom'
+import { FinancialAccess } from '@/components/admin/FinancialAccess'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -59,7 +62,6 @@ interface Detail {
     timestamp: string
     staff_id: string
     action: string
-    details: Record<string, unknown>
   }[]
 }
 async function read<T>(
@@ -74,6 +76,10 @@ async function read<T>(
 const input =
   'rounded border border-slate-500 bg-slate-950 px-3 py-2 text-white'
 export function BalanceManagementPage() {
+  return <FinancialAccess><BalanceManagementWorkspace /></FinancialAccess>
+}
+
+function BalanceManagementWorkspace() {
   const { role } = useAdminAuth()
   const { user } = useAuth()
   const [classification, setClassification] = useState('All')
@@ -94,14 +100,18 @@ export function BalanceManagementPage() {
   const [selectedPending, setSelectedPending] = useState('')
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
-  const enabled = (role === 'SUPER_ADMIN' || role === 'ADMIN') && !!user
+  const enabled = role === 'SUPER_ADMIN' && !!user
+  const report = <T,>(operation:string, args:Record<string,unknown>) =>
+    supportRequest<T>('/api/admin-center?view=account-operations',{
+      method:'POST',body:JSON.stringify({operation,...args}),
+    },user!.id)
   const [queuePage, setQueuePage] = useState(0)
   const queue = useSWR(
     enabled && path.includes('reconciliation')
       ? ['funding-queue', user?.id, queuePage]
       : null,
     () =>
-      read<
+      report<
         {
           account_id: string
           account_number: string
@@ -113,11 +123,11 @@ export function BalanceManagementPage() {
   )
   const members = useSWR(
     enabled && search ? ['balance-search', user?.id, search] : null,
-    () => read<Match[]>('balance_review', { p_search: search }),
+    () => report<Match[]>('balance_review', { p_search: search }),
   )
   const detail = useSWR(
     enabled && id ? ['balance-detail', user?.id, id, page] : null,
-    () => read<Detail>('balance_detail', { p_account: id, p_page: page }),
+    () => report<Detail>('balance_detail', { p_account: id, p_page: page }),
   )
   const pendingIntents = useSWR(
     enabled && id ? ['pending-funding-intents', user?.id, id] : null,
@@ -252,7 +262,7 @@ export function BalanceManagementPage() {
           </h1>
         </header>
         {!enabled ? (
-          <p>ADMIN or Super Admin access required.</p>
+          <p>Super Admin access required.</p>
         ) : (
           <>
             {path.includes('reconciliation') && (
@@ -264,8 +274,8 @@ export function BalanceManagementPage() {
                   <p>Loading queue…</p>
                 ) : queue.data?.length ? (
                   <ul>
-                    {queue.data.map((r) => (
-                      <li key={r.reference}>
+                    {queue.data.map((r,index) => (
+                      <li key={r.account_id+":"+index}>
                         <button
                           disabled={busy}
                           className="underline"
@@ -275,7 +285,7 @@ export function BalanceManagementPage() {
                             clear()
                           }}
                         >
-                          {r.account_number} · {r.reference} · {r.amount}{' '}
+                          {maskAccount(r.account_number)} · {r.reference} · {r.amount}{' '}
                           {r.currency}
                         </button>
                       </li>
@@ -306,6 +316,12 @@ export function BalanceManagementPage() {
                 e.preventDefault()
                 select('')
                 clear()
+                if (/^\d{5,}$/.test(query.trim())) {
+                  setSearch('')
+                  setQuery('')
+                  setNotice('Search by name, email or member ID. Do not enter an account number.')
+                  return
+                }
                 setSearch(query.trim())
               }}
             >
@@ -319,7 +335,7 @@ export function BalanceManagementPage() {
                   required
                   disabled={busy}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Name, email, ID or number"
+                  placeholder="Name, email or member ID"
                 />
               </label>
               <button
@@ -347,7 +363,7 @@ export function BalanceManagementPage() {
                           clear()
                         }}
                       >
-                        {m.member_name} · {m.email} · {m.account_number}
+                        {m.member_name} · {m.email} · {maskAccount(m.account_number)}
                       </button>
                     </li>
                   ))}
@@ -363,7 +379,7 @@ export function BalanceManagementPage() {
               d && (
                 <>
                   <h2 className="text-xl">
-                    {d.account} · {d.status} · {d.currency}
+                    {maskAccount(d.account)} · {d.status} · {d.currency}
                   </h2>
                   <dl className="grid gap-3 sm:grid-cols-3">
                     {[
@@ -472,9 +488,9 @@ export function BalanceManagementPage() {
                       <p className="font-semibold">{intent.amount} {intent.currency} · {intent.status.replace(/_/g, ' ')}</p>
                       <p className="text-sm text-slate-300">{intent.reason} · Recorded {intent.created_at}</p>
                       {intent.status==='pending' && <div className="mt-3 space-y-2">
-                        <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button>
+                        {intent.created_by===user?.id ? <button type="button" className="underline" onClick={()=>setSelectedPending(selectedPending===intent.id?'':intent.id)}>Attach settlement evidence when available</button> : <p>Only the original maker can attach settlement evidence.</p>}
                         <button type="button" className="text-rose-300 underline" disabled={busy || !pendingReason.trim()} onClick={()=>void cancelPendingIntent(intent)}>Cancel pending intent using the reason above</button>
-                        {selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
+                        {intent.created_by===user?.id && selectedPending===intent.id && <form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submitPendingForVerification(intent)}}>
                           <label>External settlement reference<input className={input+' block w-full'} required maxLength={180} value={pendingReference} onChange={e=>setPendingReference(e.target.value)}/></label>
                           <label>Evidence document identifier<input className={input+' block w-full'} required maxLength={500} value={pendingEvidence} onChange={e=>setPendingEvidence(e.target.value)}/></label>
                           <p className="text-xs text-slate-300 sm:col-span-2">Also enter a reason in the Funding reconciliation section below. A different staff member must independently verify the settlement, and a separate staff member must approve it.</p>
@@ -562,7 +578,7 @@ export function BalanceManagementPage() {
                           {['approve', 'reject'].map((a) => (
                             <button
                               key={a}
-                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && !r.verified)}
+                              disabled={busy || !reason.trim() || r.created_by === user?.id || (a === 'approve' && (!r.verified || r.verified_by === user?.id))}
                               className="underline"
                               onClick={() => void act(a, r.id)}
                             >
@@ -578,14 +594,7 @@ export function BalanceManagementPage() {
                   <h2>Administrative audit history</h2>
                   {!d.audit.length && <p>No linked audit records.</p>}
                   {d.audit.map((a) => (
-                    <details key={a.id}>
-                      <summary>
-                        {a.timestamp} · {a.action} · {a.staff_id}
-                      </summary>
-                      <pre className="overflow-auto whitespace-pre-wrap">
-                        {JSON.stringify(a.details, null, 2)}
-                      </pre>
-                    </details>
+                    <p key={a.id}>{a.timestamp} · {a.action} · {a.staff_id}</p>
                   ))}
                 </>
               )

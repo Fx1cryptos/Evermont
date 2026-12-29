@@ -1,3 +1,4 @@
+import { TokenIdentity } from '@/components/TokenIdentity'
 import React from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, LockKeyhole } from 'lucide-react'
@@ -63,6 +64,7 @@ export const ServicePage: React.FC = () => {
           </div>
           <aside className="rounded-3xl bg-[#101533] p-8 text-white shadow-xl"><div className="flex size-12 items-center justify-center rounded-2xl bg-[#C9A227] text-[#101533]"><LockKeyhole className="size-6" /></div><h2 className="mt-6 text-2xl font-semibold">A thoughtful place to start</h2><ul className="mt-6 flex flex-col gap-4">{content.points.map((point) => <li key={point} className="flex items-start gap-3 text-sm leading-6 text-slate-200"><CheckCircle2 className="mt-1 size-4 shrink-0 text-[#f1d56f]" />{point}</li>)}</ul></aside>
         </div>
+        {service === 'digital-assets' && <TokenIdentity/>}
       </section>
     </PublicLayout>
   )

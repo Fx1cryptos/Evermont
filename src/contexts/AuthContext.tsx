@@ -1,3 +1,4 @@
+import { PasswordChangeError } from '@/lib/settingsPassword'
 import { readAdminRole } from '@/services/adminRole'
 import { changeSettingsPassword } from '@/lib/settingsPassword'
 import { invalidateAuthAttempts, captureAttempt, guardedInstall } from '@/lib/authAttempt'
@@ -44,7 +45,7 @@ async function resolveMember(sessionUser: SessionUser): Promise<User> {
     result = await read()
   }
   if (result.error || result.data?.id !== sessionUser.id) throw Error('Member profile unavailable')
-  return memberFromRow(result.data)
+  return memberFromRow({ ...result.data, email: sessionUser.email ?? '' })
 }
 
 function authRedirect(path: string) {
@@ -190,37 +191,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetPassword = async (email: string) => {
     setError(null)
     if (!isSupabaseConfigured) throw new Error('Password reset is temporarily unavailable. Please try again later.')
+    const failure = 'Password reset is temporarily unavailable. Please try again later.'
+    let result
     try {
-      const { error } = await getRecoveryAuth().resetPasswordForEmail(email, { redirectTo: authRedirect('/reset-password') })
-      if (!error) return
-      const code = error.code || ''
-      if (code === 'over_request_rate_limit' || error.status === 429) {
-        throw new Error('Too many reset attempts. Please wait a moment and try again.')
-      }
-      if (error.status === 0 || error.name === 'AuthRetryableFetchError') {
-        throw new Error('Connection failed. Check your internet connection and try again.')
-      }
-      if ((error.status || 0) >= 500) throw new Error('Password reset is temporarily unavailable. Please try again later.')
-      // A redirect-allowlist or unknown-user response must not reveal whether the email exists.
-      console.error('Password reset was not accepted', code || error.name)
-      throw new Error('Password reset is temporarily unavailable. Please try again later.')
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Password reset failed'
-      setError(message)
-      throw err
+      result = await getRecoveryAuth().resetPasswordForEmail(email.trim(), { redirectTo: authRedirect('/reset-password') })
+    } catch {
+      throw new Error(failure)
     }
+    const { error } = result
+    if (!error || error.code === 'user_not_found') return
+    if (error.status === 429 || error.code === 'over_request_rate_limit' || error.code === 'over_email_send_rate_limit')
+      throw new Error('Too many reset attempts. Please wait before requesting another link.')
+    if (error.status === 0 || error.name === 'AuthRetryableFetchError')
+      throw new Error('Connection failed. Check your internet connection and try again.')
+    throw new Error(failure)
   }
 
-  const updatePassword = async (currentPassword: string, password: string) => {
+  const updatePassword = async (currentPassword: string, password: string, code?: string) => {
     setError(null)
     let verifier: ReturnType<typeof privatePasswordAuth> | undefined
     try {
       verifier = privatePasswordAuth()
-      await changeSettingsPassword(supabase.auth,verifier,user?.id,captureAttempt().current,currentPassword,password)
+      await changeSettingsPassword(supabase.auth,verifier,user?.id,captureAttempt().current,currentPassword,password,code)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Password update failed'
+      const message = err instanceof PasswordChangeError
+        ? err.message : 'Password update could not be confirmed. Check your connection and sign in again.'
       setError(message)
-      throw err
+      throw new Error(message)
     } finally { await verifier?.dispose() }
   }
 

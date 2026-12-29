@@ -1,18 +1,22 @@
+import { AccessFrame } from '@/components/site/PortalFrame'
+import { Link } from 'react-router-dom'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { adminAuthService } from '@/services/adminAuthService'
 import { AdminLayout } from '@/components/admin/AdminLayout'
-import { Link } from 'react-router-dom'
 import React from 'react'
 import { BrowserRouter, useLocation, Navigate, Route, Routes } from 'react-router-dom'
 import { invalidateRouteAttempts } from '@/lib/authAttempt'
 import { useAuth } from '@/contexts/AuthContext'
 import { BalanceManagementPage } from '@/pages/admin/BalanceManagementPage'
-import { AccountOpeningPage } from '@/pages/admin/AccountOpeningPage'
 import { OperationsReport, type Report } from '@/pages/admin/OperationsReport'
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { MemberDetailPage } from '@/pages/admin/MemberDetailPage'
 import { AccountHistoryPage } from '@/pages/admin/AccountHistoryPage'
-import { AdminComingSoonPage } from '@/pages/admin/AdminComingSoonPage'
+import { AccountOpeningPage } from '@/pages/admin/AccountOpeningPage'
+import { CreditsPage } from '@/pages/member/CreditsPage'
+import { ManagedRoleForm } from '@/components/admin/ManagedRoleForm'
+import { AITrainingPage } from '@/pages/admin/AITrainingPage'
+import { NotificationQueuePage } from '@/pages/admin/NotificationQueuePage'
 import { AdminAutomationPage } from '@/pages/admin/AdminAutomationPage'
 import { AdminSupportPage } from '@/pages/admin/AdminSupportPage'
 import { Login } from '@/pages/auth/Login'
@@ -42,12 +46,15 @@ import { NotFoundPage } from '@/pages/public/NotFoundPage'
 import { PAGES } from '@/pages/public/content'
 import { AdminRoute } from '@/components/admin/AdminRoute'
 import { NoIndex } from '@/components/Seo'
+import { SWRConfig } from 'swr'
 import { ROUTES } from '@/constants/routes'
+
+const privateCache = { provider: () => new Map() }
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth()
-  if (loading) return <main className="flex min-h-screen items-center justify-center text-sm text-slate-600">Loading member portal...</main>
-  return user ? <React.Fragment key={user.id}>{children}</React.Fragment> : <Navigate to={ROUTES.LOGIN} replace />
+  if (loading) return <AccessFrame><p role="status">Loading member portal…</p></AccessFrame>
+  return user ? <SWRConfig key={user.id} value={privateCache}>{children}</SWRConfig> : <Navigate to={ROUTES.LOGIN} replace />
 }
 
 /** Private screens: protected + noindex. */
@@ -58,28 +65,37 @@ const Private: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const Auth: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => <><NoIndex title={title} />{children}</>
 const Admin: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   const { user } = useAuth()
-  return <><NoIndex title={title} /><AdminRoute key={user?.id}>{children}</AdminRoute></>
+  return <><NoIndex title={title} /><AdminRoute key={user?.id}><SWRConfig value={privateCache}>{children}</SWRConfig></AdminRoute></>
 }
 
 function MemberDashboardEntry() {
-  const { adminRole, adminRoleUnavailable } = useAuth()
+  const { user, adminRole, adminRoleUnavailable } = useAuth()
   if (adminRole === 'SUPER_ADMIN' || adminRole === 'ADMIN') return <Navigate to={ROUTES.ADMIN_DASHBOARD} replace />
   if (adminRoleUnavailable) return <main className="p-8" role="alert">We could not verify your portal access. <button className="underline" type="button" onClick={() => window.location.reload()}>Retry</button></main>
-  return <MemberDashboardPage />
+  return <MemberDashboardPage key={user?.id} />
 }
 
 function AdminSection({section}:{section:string}) {
   const { role } = useAdminAuth()
   if (section==='roles' || section==='security') return <AdminLayout><h1 className="text-2xl font-bold">{section==='roles'?'Admin Roles & Permissions':'Security Settings'}</h1><p className="mt-3">Current staff role: {role || 'Unavailable'}</p>
+    {section==='roles' && role && adminAuthService.permissions(role).length===0 && <p>Only personal staff settings and role information are available.</p>}
     {section==='roles' && role && <ul>{adminAuthService.permissions(role).map(p=><li key={p}>{p==='*'?'Full authorized administrative access':p}</li>)}</ul>}
+    {section==='roles' && role==='SUPER_ADMIN' && <ManagedRoleForm/>}
     {section==='security' && <Link className="underline" to="/settings">Open your profile and sign-in settings</Link>}</AdminLayout>
   const reports:Record<string,Report> = {members:'members',accounts:'accounts',register:'register',transactions:'transactions','audit-logs':'audit',requests:'requests'}
-  if ((role==='SUPER_ADMIN' || role==='ADMIN') && reports[section]) return <OperationsReport view={reports[section]} />
+  if (role==='SUPER_ADMIN' && reports[section]) return <OperationsReport view={reports[section]} />
 
-  return <AdminComingSoonPage section={section} />
+  if (section==='settings') return <AdminLayout><section className="private-surface p-6">
+    <p className="private-overline">Administration</p><h1 className="private-heading">Staff settings</h1>
+    <ul className="mt-4 space-y-3 text-[#0504AA] underline">
+      <li><Link to="/admin/roles">Your role and permissions</Link></li>
+      <li><Link to="/admin/security">Sign-in and profile settings</Link></li>
+      {(role==='SUPER_ADMIN' || role==='ADMIN') && <li><Link to="/admin/automation">Check integration and worker health</Link></li>}
+    </ul></section></AdminLayout>
+  return <AdminLayout><p role="alert">Your staff role does not have access to this report.</p></AdminLayout>
 }
 
-const ADMIN_SOON = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
+const ADMIN_SECTIONS = ['members', 'accounts', 'transactions', 'audit-logs', 'roles', 'security', 'register', 'requests', 'settings']
 
 /** Router-agnostic route table, shared by the browser app and the build-time prerenderer. */
 export const AppRoutes: React.FC = () => (
@@ -118,16 +134,20 @@ export const AppRoutes: React.FC = () => (
     <Route path={`${ROUTES.SUPPORT}/:id`} element={<Private title="Support"><SupportThreadPage /></Private>} />
     <Route path={ROUTES.SUPPORT} element={<Private title="Help & Support"><SupportPage /></Private>} />
 
+    <Route path="/accounts/credits" element={<Private title="Evermont Credits"><CreditsPage /></Private>} />
+    {import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE === 'true' && <Route path="/admin/account-opening" element={<Admin title="Account opening"><AccountOpeningPage /></Admin>} />}
     <Route path="/admin" element={<Navigate to={ROUTES.ADMIN_DASHBOARD} replace />} />
+    {import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE === 'true' && <Route path="/admin/accounts/open" element={<Navigate to="/admin/account-opening" replace />} />}
     <Route path={ROUTES.ADMIN_DASHBOARD} element={<Admin title="Admin Dashboard"><AdminDashboardPage /></Admin>} />
     <Route path="/admin/members/:id" element={<Admin title="Member Detail"><MemberDetailPage /></Admin>} />
-    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management"><BalanceManagementPage /></Admin>} />)}
-    <Route path="/admin/accounts/open" element={<Admin title="Open Member Account"><AccountOpeningPage /></Admin>} />
+    {['balance-management','funding-reconciliation'].map(path => <Route key={path} path={'/admin/'+path} element={<Admin title="Account management">{import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE === 'true' ? <BalanceManagementPage /> : <AdminLayout><h1 className="text-xl font-bold">Funding reconciliation unavailable</h1><p>This workflow requires an approved settlement integration.</p><Link className="underline" to="/admin/accounts">View institution accounts</Link></AdminLayout>}</Admin>} />)}
     <Route path="/admin/accounts/:id" element={<Admin title="Account History"><AccountHistoryPage /></Admin>} />
     <Route path="/admin/support/:id" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
+    <Route path="/admin/ai-training" element={<Admin title="AI training center"><AITrainingPage /></Admin>} />
+    <Route path="/admin/notification-queue" element={<Admin title="Notification queue"><NotificationQueuePage /></Admin>} />
     <Route path="/admin/automation" element={<Admin title="Automation"><AdminAutomationPage /></Admin>} />
     <Route path="/admin/support" element={<Admin title="Support"><AdminSupportPage /></Admin>} />
-    {ADMIN_SOON.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
+    {ADMIN_SECTIONS.map(s => <Route key={s} path={`/admin/${s}`} element={<Admin title="Admin"><AdminSection section={s} /></Admin>} />)}
 
     <Route path="*" element={<NotFoundPage />} />
   </Routes>

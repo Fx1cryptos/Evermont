@@ -1,5 +1,3 @@
-import { supabase } from '@/lib/supabase'
-
 export interface MemberPendingFundingRow {
   account_id: string
   account_number: string
@@ -15,10 +13,14 @@ export interface MemberPendingFundingRow {
   intent_status: string | null
 }
 
-export const pendingFundingService = {
+// The inspected contract provides no pending summary. Never derive it from
+// account balances or transaction statuses.
+export const pendingFundingService: {
+  available:boolean
+  getMemberSummary(owner:string):Promise<MemberPendingFundingRow[]>
+} = {
+  available: false,
   async getMemberSummary(): Promise<MemberPendingFundingRow[]> {
-    const { data, error } = await supabase.rpc('member_pending_funding_summary')
-    if (error) throw new Error('Pending funding information is unavailable.')
-    return (data ?? []) as MemberPendingFundingRow[]
+    throw Error('Pending funding information is unavailable.')
   },
 }

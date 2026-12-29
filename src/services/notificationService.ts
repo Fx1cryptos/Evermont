@@ -1,4 +1,4 @@
-import { Notification, NotificationPreference, NotificationType } from '@/types'
+import { Notification, NotificationPreference } from '@/types'
 import { supabase } from '@/lib/supabase'
 const DEFAULT_PREFERENCES: NotificationPreference = {
   id: 'pref-default',
@@ -12,110 +12,31 @@ const DEFAULT_PREFERENCES: NotificationPreference = {
   updatedAt: new Date().toISOString(),
 }
 
+interface AlertFeed {
+  available: boolean
+  getNotifications(owner:string, limit?:number, offset?:number): Promise<Notification[]>
+  getUnreadCount(owner:string): Promise<number>
+  markAsRead(id:string, owner:string): Promise<void>
+  markAllAsRead(owner:string): Promise<void>
+  deleteNotification(id:string, owner:string): Promise<void>
+}
+
+async function unavailable(): Promise<never> {
+  throw Error('Notifications are unavailable.')
+}
+
+// Preference storage is independent of the unavailable notification feed.
+const feed: AlertFeed = {
+  available: false,
+  getNotifications: unavailable,
+  getUnreadCount: unavailable,
+  markAsRead: unavailable,
+  markAllAsRead: unavailable,
+  deleteNotification: unavailable,
+}
+
 export const notificationService = {
-  async getNotifications(userId: string, limit = 20, offset = 0): Promise<Notification[]> {
-    try {
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(limit)
-        .range(offset, offset + limit - 1)
-
-      if (error) {
-        throw error
-      }
-
-      return (
-        data?.map((notif) => ({
-          id: notif.id,
-          userId: notif.user_id,
-          type: notif.type as NotificationType,
-          title: notif.title,
-          message: notif.message,
-          read: notif.read,
-          actionUrl: notif.action_url,
-          createdAt: notif.created_at,
-          readAt: notif.read_at,
-        })) || []
-      )
-    } catch (error) {
-      throw new Error('Notifications are currently unavailable.')
-    }
-  },
-
-  async getUnreadCount(userId: string): Promise<number> {
-    try {
-      const { count, error } = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .eq('read', false)
-
-      if (error) {
-        console.warn('Failed to fetch unread count:', error)
-        return 0
-      }
-
-      return count || 0
-    } catch (error) {
-      console.error('Error fetching unread count:', error)
-      return 0
-    }
-  },
-
-  async markAsRead(notificationId: string, userId: string): Promise<void> {
-    try {
-      const { error } = await supabase
-        .from('notifications')
-        .update({ read: true, read_at: new Date().toISOString() })
-        .eq('id', notificationId)
-        .eq('user_id', userId)
-
-      if (error) {
-        throw error
-      }
-    } catch (error) {
-      console.error('Error marking notification as read:', error)
-      throw new Error('Failed to mark notification as read')
-    }
-  },
-
-  async markAllAsRead(userId: string): Promise<void> {
-    try {
-      const { error } = await supabase
-        .from('notifications')
-        .update({ read: true, read_at: new Date().toISOString() })
-        .eq('user_id', userId)
-        .eq('read', false)
-
-      if (error) {
-        throw error
-      }
-    } catch (error) {
-      console.error('Error marking all notifications as read:', error)
-      throw new Error('Failed to mark all notifications as read')
-    }
-  },
-
-  async deleteNotification(notificationId: string, userId: string): Promise<void> {
-    try {
-      const { error } = await supabase
-        .from('notifications')
-        .delete()
-        .eq('id', notificationId)
-        .eq('user_id', userId)
-
-      if (error) {
-        throw error
-      }
-    } catch (error) {
-      console.error('Error deleting notification:', error)
-      throw new Error('Failed to delete notification')
-    }
-  },
-
+  ...feed,
   async getPreferences(userId: string): Promise<NotificationPreference> {
     try {
       const { data, error } = await supabase
@@ -124,8 +45,7 @@ export const notificationService = {
         .eq('user_id', userId)
         .single()
 
-      if (error) {
-        console.warn('Failed to fetch preferences:', error)
+      if (error || data?.user_id !== userId) {
         return { ...DEFAULT_PREFERENCES, userId }
       }
 
@@ -142,8 +62,7 @@ export const notificationService = {
             updatedAt: data.updated_at,
           }
         : { ...DEFAULT_PREFERENCES, userId }
-    } catch (error) {
-      console.error('Error fetching preferences:', error)
+    } catch {
       return { ...DEFAULT_PREFERENCES, userId }
     }
   },
@@ -168,25 +87,19 @@ export const notificationService = {
         .select()
         .single()
 
-      if (error) {
-        throw error
+      if (error || !data?.id || data.user_id !== userId) throw new Error()
+      return {
+        id: data.id,
+        userId: data.user_id,
+        emailTransactions: data.email_transactions,
+        emailSecurity: data.email_security,
+        emailPromotional: data.email_promotional,
+        pushTransactions: data.push_transactions,
+        pushSecurity: data.push_security,
+        smsTransactions: data.sms_transactions,
+        updatedAt: data.updated_at,
       }
-
-      return data
-        ? {
-            id: data.id,
-            userId: data.user_id,
-            emailTransactions: data.email_transactions,
-            emailSecurity: data.email_security,
-            emailPromotional: data.email_promotional,
-            pushTransactions: data.push_transactions,
-            pushSecurity: data.push_security,
-            smsTransactions: data.sms_transactions,
-            updatedAt: data.updated_at,
-          }
-        : { ...DEFAULT_PREFERENCES, userId, ...updates }
-    } catch (error) {
-      console.error('Error updating preferences:', error)
+    } catch {
       throw new Error('Failed to update notification preferences')
     }
   },

@@ -1,21 +1,29 @@
+import {memberRequest} from '@/lib/memberRequest'
+import {useVisibleReceipts} from '@/hooks/useVisibleReceipts'
+import {useCallback} from 'react'
+import {useSWRConfig} from 'swr'
+import { watchSupport } from '@/lib/supportRealtime'
 import { isHumanComplaint } from '../../shared/supportCategories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowLeft, Send, Headphones } from 'lucide-react'
 import useSWR from 'swr'
 import { PortalShell } from '@/components/member/PortalShell'
+import { useSupportTyping } from '@/hooks/useSupportTyping'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROUTES } from '@/constants/routes'
 import { supabase } from '@/lib/supabase'
-import { memberAction, supportService } from '@/services/supportService'
+import { submissionFailure, memberAction, supportService } from '@/services/supportService'
 
 function Thread({ owner, id }: { owner: string; id: string }) {
+  const typingState = useSupportTyping(id, true)
   const location = useLocation()
   const attempt = useRef<{ draft: string; key: string } | null>(null)
   const sending = useRef(false)
   const [draft, setDraft] = useState<string>(
     typeof location.state?.draft === 'string' ? location.state.draft : '',
   )
+  const [receiptError,setReceiptError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(
     location.state?.firstMessageFailed
@@ -33,36 +41,26 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     },
     { refreshInterval: 15000 },
   )
-  useEffect(() => {
-    const channel = supabase
-      .channel('thread-' + id)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'support_messages', filter: 'conversation_id=eq.' + id },
-        () => {
-          void mutate()
-        },
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
+  useEffect(() => watchSupport(supabase, {owner, ticket:id}, () => {
+    void mutate().catch(() => undefined)
+  }), [owner, id, mutate])
+  const { mutate: refresh } = useSWRConfig()
+  const transcript = useVisibleReceipts(error || data, "", useCallback(async ids => {
+    if (!await memberAction(id, 'read', ids, owner)) {
+      setReceiptError(true)
+      throw Error('Receipt unavailable')
     }
-  }, [id, mutate])
-  useEffect(() => {
-    if (!data) return
-    const unread = data.messages
-      .filter((m) => m.sender_role !== 'member' && !m.read_by_member)
-      .map((m) => m.id)
-    for (let i = 0; i < unread.length; i += 100) void memberAction(id, 'read', unread.slice(i, i + 100))
-  }, [id, data])
+    setReceiptError(false)
+    await Promise.all([mutate(), refresh(['member-unread', owner]), refresh(['support-list', owner])])
+  }, [id, owner, mutate, refresh]))
   const closed = ['resolved', 'closed'].includes(data?.conversation.status || '')
-  const assistantMode = data && !closed && !data.conversation.human_requested && !data.conversation.assigned_to &&
-    (!isHumanComplaint(data.conversation.subject) || data.conversation.assistant_resumed)
+  const assistantMode = data && data.conversation.status === 'open' && !data.conversation.assigned_to &&
+    !isHumanComplaint(data.conversation.subject)
   const pendingAnswer = assistantMode && data?.messages[data.messages.length - 1]?.sender_role === 'member'
   async function retryAssistant() {
     setBusy(true)
-    const ok = await memberAction(id, 'assistant')
-    setNotice(ok ? 'Checked the current turn for a response.' : 'The assistant could not be reached. Your message is saved. Retry or request a human.')
+    const ok = await memberAction(id, 'assistant', undefined, owner)
+    setNotice(ok ? 'Assistant reply saved.' : 'No new reply confirmed. Your message is saved. Retry or request a human.')
     setBusy(false)
     void mutate().catch(() => undefined)
   }
@@ -74,14 +72,17 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     setBusy(true)
     try {
       if (attempt.current?.draft !== draft) attempt.current = { draft, key: crypto.randomUUID() }
-      const result = await supportService.submit(attempt.current.key, id, null, draft)
-      if (result.error || result.data !== id) throw new Error('Message not confirmed')
+      const requestId = attempt.current.key
+      const result = await memberRequest(owner, authorization => supportService.submit(requestId, id, null, draft, authorization))
+      if (result.error) throw result.error
+      if (result.data !== id) throw new Error('Message not confirmed')
       attempt.current = null
+      typingState.stop()
       setDraft('')
       setNotice('Message saved.')
       void mutate().catch(() => undefined)
-    } catch {
-      setNotice('Delivery could not be confirmed. Your draft is here; retry Send message.')
+    } catch (error) {
+      setNotice(submissionFailure(error))
     } finally {
       sending.current = false
       setBusy(false)
@@ -89,7 +90,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
   }
   async function handoff() {
     setBusy(true)
-    const ok = await memberAction(id, 'handoff')
+    const ok = await memberAction(id, 'handoff', undefined, owner)
     setNotice(
       ok
         ? 'Your request for a human agent is saved.'
@@ -98,7 +99,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
     setBusy(false)
     if (ok) {
       void mutate().catch(() => undefined)
-      void memberAction(id, 'notify')
+      void memberAction(id, 'notify', undefined, owner)
     }
   }
   return (
@@ -115,7 +116,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             <p className="text-xs font-bold uppercase tracking-widest text-[#C9A227]">Member services</p>
             <h2 className="mt-1 text-xl font-semibold">{assistantMode ? 'EVERMONT AI' : 'Secure conversation'}</h2>{data && <p className="mt-2 break-all text-sm text-blue-100">Ticket ID: {data.conversation.id} · {closed ? "Resolved" : data.conversation.status === "pending_support" ? "Awaiting Human Support" : data.messages[data.messages.length-1]?.sender_role === "system" ? "AI Responded" : data.messages.some(m=>m.sender_role === "support") ? "In Progress" : "Open"}</p>}
           </div>
-          {data && <p className="text-sm">{closed ? 'Conversation closed' : data.conversation.human_requested || data.conversation.assigned_to || (isHumanComplaint(data.conversation.subject) && !data.conversation.assistant_resumed) ? 'Human support' : 'EVERMONT AI Support'}</p>}
+          {data && <p className="text-sm">{closed ? 'Conversation closed' : assistantMode ? 'EVERMONT AI Support' : 'Human support'}</p>}
           {assistantMode && (
             <button
               className="flex items-center gap-2 rounded-xl border border-white/40 px-3 py-2 text-sm"
@@ -126,7 +127,8 @@ function Thread({ owner, id }: { owner: string; id: string }) {
             </button>
           )}
         </header>
-        <div className="space-y-4 bg-slate-50 p-4 sm:p-7">
+        {receiptError && <p role="status" className="px-4 py-2 text-sm text-amber-900">Read status could not be saved. Retrying while messages are visible.</p>}
+        <div role="log" aria-label="Conversation history" aria-live="polite" ref={transcript} className="space-y-4 bg-slate-50 p-4 sm:p-7">
           {error ? (
             <button onClick={() => void mutate()}>Unable to load this thread. Retry</button>
           ) : !data ? (
@@ -136,9 +138,9 @@ function Thread({ owner, id }: { owner: string; id: string }) {
           ) : (
             data.messages.map((m) => (
               <article
-                key={m.id}
+                key={m.id} data-unread={m.sender_role !== 'member' && !m.read_by_member ? m.id : undefined}
                 className={
-                  'w-fit max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ' +
+                  'w-fit max-w-[90%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm shadow-sm ' +
                   (m.sender_role === 'member'
                     ? 'ml-auto bg-[#0504AA] text-white'
                     : 'border bg-white text-[#07142D]')
@@ -156,7 +158,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 <p className="my-1">
                   {m.sender_role === 'system' ? m.body.replace(/^EVERMONT AI Support: /, '') : m.body}
                 </p>
-                <time className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
+                <time dateTime={m.created_at} className="text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>{m.sender_role !== 'member' && <span className="ml-2 text-xs">{m.read_by_member?'Read':'Unread'}</span>}{m.sender_role === 'member' && <span className="ml-2 text-xs opacity-75">{m.read_by_support ? 'Seen by support' : 'Saved to conversation'}</span>}
               </article>
             ))
           )}
@@ -171,7 +173,7 @@ function Thread({ owner, id }: { owner: string; id: string }) {
         )}
         {closed ? (
           <p className="p-5 text-sm">
-            This conversation is closed. Start a new conversation for further help.
+            This conversation is closed. <Link to="/support?chat=1" className="font-semibold underline">Start a new conversation</Link>
           </p>
         ) : (
           data && (
@@ -184,16 +186,17 @@ function Thread({ owner, id }: { owner: string; id: string }) {
                 id="reply"
                 className="rounded-xl border p-3"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => { setDraft(e.target.value); typingState.typing() }}
                 maxLength={4000}
                 rows={3}
                 required
               />
+              {typingState.otherTyping && <p role="status" className="text-xs text-[#0504AA]">Support is typing…</p>}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <small>Never share passwords, PINs or sign-in codes.</small>
                 <button
                   disabled={busy || !draft.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0504AA] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                  className="member-action member-action--primary"
                 >
                   <Send size={15} /> {busy ? 'Working…' : 'Send message'}
                 </button>

@@ -112,3 +112,48 @@ test('cancelled, ambiguous and bearer-only callbacks cannot enable the reset for
   }
   assert.equal(capturePasswordLink(new URL('https://preview.example/auth/callback?code=email'),()=>assert.fail()),null)
 })
+
+test('portal root recovery returns select the branded reset route before routing, without retaining secrets', async()=>{
+  const {createServer}=await import('vite')
+  const {resolve}=await import('node:path')
+  const server=await createServer({configFile:false,envFile:false,appType:'custom',
+    ssr:{noExternal:['react-helmet-async']},esbuild:{jsx:'automatic'}, resolve:{alias:{'@':resolve('src'),'react-router-dom':new URL(import.meta.resolve('react-router-dom')).pathname}},
+    server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true,include:[]}})
+  try {
+    let location=new URL('https://portal.example/?type=recovery&token_hash=fixture')
+    globalThis.window={location,history:{replaceState(_state,_title,path){
+      location=new URL(path,location)
+      window.location=location
+    }}}
+    const {passwordLink}=await server.ssrLoadModule('/src/lib/authCallback.ts')
+    delete globalThis.window
+    assert.equal(location.href,'https://portal.example/reset-password')
+    const session={access_token:'synthetic',user:{id:'recipient'}}
+    assert.equal(await passwordLink.verify({verifyOtp:async input=>{
+      assert.deepEqual(input,{type:'recovery',token_hash:'fixture'})
+      return {data:{session},error:null}
+    }}),'recipient')
+    const {render}=await server.ssrLoadModule('/src/entry-server.tsx')
+    const {html}=render(location.pathname)
+    assert.match(html,/Choose a new password/)
+    assert.match(html,/evermont-logo.jpeg/)
+    assert.doesNotMatch(html,/fixture|token_hash/)
+  } finally {delete globalThis.window;await server.close()}
+})
+
+test('fallback PKCE still requires recovery purpose; unrelated landings stay untouched', async()=>{
+  for (const suffix of ['/?code=fixture','/#type=recovery&token_hash=fixture','/reset-password/?code=fixture']){
+    let path
+    const link=capturePasswordLink(new URL('https://portal.example'+suffix),value=>{path=value})
+    assert.equal(path,'/reset-password')
+    await assert.rejects(link.verify({
+      exchangeCodeForSession:async()=>({data:{redirectType:null,session:{access_token:'wrong',user:{id:'other'}}}}),
+      verifyOtp:async()=>({error:{code:'otp_expired'}}),
+    }))
+    assert.equal(link.expired,suffix.includes('token_hash'))
+    assert.equal(link.matchesSession('wrong'),false)
+  }
+  for (const suffix of ['/','/?code=x&provider=github','/?type=signup&code=x','/auth/callback?code=x']) {
+    assert.equal(capturePasswordLink(new URL('https://portal.example'+suffix),()=>assert.fail()),null)
+  }
+})

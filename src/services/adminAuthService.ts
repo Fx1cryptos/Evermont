@@ -2,45 +2,13 @@ import { AdminRole } from '@/types/admin'
 
 const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
   SUPER_ADMIN: ['*'],
-  ADMIN: [
-    'members:view',
-    'members:update',
-    'accounts:view',
-    'accounts:update_status',
-    'accounts:open',
-    'transactions:view',
-    'transactions:review',
-    'funding:coordinate',
-    'service_requests:manage',
-    'audit_logs:view',
-    'support:view',
-    'support:manage',
-  ],
-  OPERATIONS: [
-    'members:view',
-    'accounts:view',
-    'transactions:view',
-    'support:view',
-    'audit_logs:view',
-  ],
-  SUPPORT: [
-    'members:view',
-    'accounts:view',
-    'support:view',
-    'support:manage',
-  ],
-  COMPLIANCE: [
-    'members:view',
-    'accounts:view',
-    'transactions:view',
-    'audit_logs:view',
-    'security:view',
-  ],
-  READ_ONLY: [
-    'members:view',
-    'accounts:view',
-    'transactions:view',
-  ],
+  // Describe the modules actually available through the guarded APIs.
+  ADMIN: ['support:view', 'support:manage', 'ai:manage', 'notifications:manage', 'automation:view'],
+  OPERATIONS: ['support:view'],
+  SUPPORT: ['support:view', 'support:manage'],
+  COMPLIANCE: [],
+  READ_ONLY: [],
+
 }
 
 export const adminAuthService = {

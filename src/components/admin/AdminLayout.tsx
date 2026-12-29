@@ -1,11 +1,13 @@
+import { HomeLogo, PortalFooter, PortalHeader } from '@/components/site/PortalFrame'
+import {useInboxUpdates} from '@/hooks/useInbox'
+import { StaffEvents } from './StaffEvents'
 import useSWR from 'swr'
 import { supportRequest } from '@/services/adminSupportRequest'
-import { LOGO_PATH } from '@/config/site'
 import React from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
-import { NavLink } from 'react-router-dom'
-import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, Bell, LogOut, Menu, X } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
+import { Activity, Archive, BookOpen, CircleDollarSign, ClipboardList, Gauge, Headphones, KeyRound, PanelLeftClose, ShieldCheck, UserRound, Wallet, MessageCircle, LogOut, Menu, X } from 'lucide-react'
 
 interface AdminLayoutProps {
   children: React.ReactNode
@@ -23,9 +25,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const { user, signOut } = useAuth()
   const { role } = useAdminAuth()
   const canViewSupport = role && ['SUPER_ADMIN','ADMIN','OPERATIONS','SUPPORT'].includes(role)
+  useInboxUpdates(canViewSupport ? user?.id : undefined, true)
   const {data: counts, error: countError} = useSWR(
     canViewSupport && user ? ['admin-support-unread',user.id] : null,
-    () => supportRequest<{unread:number; waiting:number}>('/api/support?summary=unread'),
+    () => supportRequest<{unread:number; waiting:number | null}>('/api/support?summary=unread',{},user?.id),
     { refreshInterval: 10000 },
   )
   const unread = countError ? undefined : counts?.unread
@@ -38,20 +41,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   const adminMenuItems = [
     {label:'Admin overview',path:'/admin/dashboard',icon:Gauge},
-    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [
+    ...(role==='SUPER_ADMIN' ? [
       {label:'Member directory',path:'/admin/members',icon:UserRound},
       {label:'Institution accounts',path:'/admin/accounts',icon:Wallet},
-      {label:'Open member account',path:'/admin/accounts/open',icon:UserRound},
-      {label:'Balance management',path:'/admin/balance-management',icon:Wallet},
-      {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign},
+      ...(import.meta.env.VITE_REVIEW_BALANCE_WORKSPACE === 'true' ? [{label:'Account opening',path:'/admin/account-opening',icon:Wallet},{label:'Balance management',path:'/admin/balance-management',icon:Wallet},
+      {label:'Funding reconciliation',path:'/admin/funding-reconciliation',icon:CircleDollarSign}] : []),
       {label:'Financial operations',path:'/admin/transactions',icon:Activity},
+      {label:'Transaction register',path:'/admin/register',icon:ClipboardList},
       {label:'Service requests',path:'/admin/requests',icon:ClipboardList},
       {label:'Administrative audit',path:'/admin/audit-logs',icon:Archive},
     ] : []),
     ...(canViewSupport ? [{label:'Support inbox',path:'/admin/support',icon:Headphones}] : []),
-    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'Automation health',path:'/admin/automation',icon:ShieldCheck}] : []),
+    ...(role==='SUPER_ADMIN'||role==='ADMIN' ? [{label:'AI training center',path:'/admin/ai-training',icon:BookOpen},{label:'Automation health',path:'/admin/automation',icon:ShieldCheck},{label:'Notification queue',path:'/admin/notification-queue',icon:ShieldCheck}] : []),
     {label:'Role & permissions',path:'/admin/roles',icon:BookOpen},
-    {label:'Access settings',path:'/admin/security',icon:KeyRound},
+    {label:'Security settings',path:'/admin/security',icon:ShieldCheck},
+    {label:'Staff settings',path:'/admin/settings',icon:KeyRound},
   ]
   const links = (expanded:boolean) => adminMenuItems.map(({label,path,icon:Icon})=>(
     <NavLink key={path} to={path} aria-label={label} onClick={()=>setMobileMenuOpen(false)}
@@ -59,16 +63,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       <Icon size={18} aria-hidden="true"/>{expanded && label}
     </NavLink>))
   return (
-    <div className="flex h-screen bg-evermont-light">
+    <div className="flex h-dvh bg-evermont-light">
       {/* Sidebar */}
       <aside
         className={`${
           sidebarOpen ? 'w-64' : 'w-20'
-        } bg-[#07142D] text-white transition-all duration-300 flex flex-col hidden md:flex`}
+        } bg-[#07143D] text-white transition-all duration-300 flex flex-col hidden md:flex`}
       >
         <div className="p-4 border-b border-blue-700">
           <div className="flex items-center gap-3">
-            <img src={LOGO_PATH} alt="EVERMONT Credit Union" className="size-10 rounded-lg" />
+            <HomeLogo to="/admin/dashboard" label="Staff dashboard" />
             {sidebarOpen && <span className="font-bold">EVERMONT · Staff</span>}
           </div>
         </div>
@@ -89,10 +93,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </aside>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="min-w-0 flex-1 flex flex-col overflow-y-auto">
         {/* Header */}
-        <header className="bg-white border-b border-evermont-border px-3 sm:px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <PortalHeader className="bg-white border-b border-evermont-border px-3 sm:px-6 py-3 flex flex-wrap gap-2 items-center justify-between">
+          <div className="flex items-center gap-1 sm:gap-4">
             <button
               aria-label="Open administration navigation" aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -100,19 +104,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
-            <h1 className="text-base sm:text-xl font-bold text-evermont-blue">Staff portal</h1>
+            <HomeLogo to="/dashboard" label="Member dashboard" />
+            <h1 className="hidden sm:block text-base sm:text-xl font-bold text-evermont-blue">Staff portal</h1>
           </div>
 
-          <div className="flex items-center gap-4">
-            {canViewSupport && <a href="/admin/support" className="relative flex items-center gap-2 p-2 rounded hover:bg-gray-100"
-              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting ?? 0} handoffs awaiting staff`}>
+          <div className="flex items-center gap-1 sm:gap-4">
+            {canViewSupport && <Link to={unread ? '/admin/support?unread=1' : '/admin/support'} className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 p-2 rounded hover:bg-gray-100"
+              aria-label={unread == null ? 'Support inbox, unread count unavailable' : `Support inbox, ${unread} unread messages, ${waiting == null ? 'handoff count unavailable' : waiting + ' handoffs awaiting staff'}`}>
               {Boolean(waiting) && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{waiting} waiting</span>}
-              <Bell size={20} className="text-gray-600" />
+              <MessageCircle size={22} aria-hidden="true" className="text-[#0504AA]" />
               {unread != null && unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-700 px-1.5 text-xs font-bold text-white">{unread}</span>}
-            </a>}
+            </Link>}
 
-            <div className="flex items-center gap-3 pl-4 border-l border-evermont-border">
-              <div className="hidden sm:block text-right">
+            <div className="hidden sm:flex items-center gap-3 pl-4 border-l border-evermont-border">
+              <div className="hidden max-w-44 truncate lg:block text-right">
                 <div className="font-medium text-sm text-gray-900">{staffName}</div>
                 <div className="text-xs text-gray-500">{staffRole}</div>
               </div>
@@ -130,16 +135,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </button>
           </div>
           {logoutError && <p role="alert">Sign out failed. Please try again.</p>}
-        </header>
+        </PortalHeader>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">{children}</main>
+        <main className="flex-1 p-3 sm:p-6">{canViewSupport && user && <StaffEvents staff={user.id}/>} {children}</main>
+        <PortalFooter />
       </div>
 
       {/* Mobile menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-black bg-opacity-50">
-          <aside className="w-64 h-full overflow-y-auto bg-[#07142D] text-white">
+          <aside className="w-64 h-full overflow-y-auto bg-[#07143D] text-white">
             <button autoFocus aria-label="Close navigation" onClick={()=>setMobileMenuOpen(false)} className="m-3 rounded p-2"><X/></button>
             <nav className="p-4 space-y-2">
               {links(true)}

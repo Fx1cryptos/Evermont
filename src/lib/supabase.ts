@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { authLink } from '@/lib/authCallback'
+import { authLink, emailChangeReturn, isProviderCallbackPath } from '@/lib/authCallback'
 import { authStorage } from '@/lib/authStorage'
 
 // Capture the email or recovery redirect before the client removes it from the URL.
@@ -58,7 +58,7 @@ export const supabase = createClient(
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      detectSessionInUrl: !emailChangeReturn && typeof window !== 'undefined' && isProviderCallbackPath(window.location.pathname),
       storage: authStorage,
     },
   },
@@ -85,10 +85,14 @@ export function getRecoveryAuth() {
   }).auth
 }
 
-export function privatePasswordAuth() {
+export function privatePasswordClient() {
   if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) throw Error('Verification unavailable')
   return createClient(supabaseUrl, supabaseAnonKey, {auth:{
     persistSession:false, detectSessionInUrl:false, autoRefreshToken:false,
     storageKey:'evermont-private-' + crypto.randomUUID(),
-  }}).auth
+  }})
+}
+
+export function privatePasswordAuth() {
+  return privatePasswordClient().auth
 }

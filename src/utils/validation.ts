@@ -89,3 +89,8 @@ export const combineErrors = (...errorArrays: ValidationError[][]): ValidationEr
     index === self.findIndex(e => e.field === error.field)
   )
 }
+
+export function passwordChangeIssue(current: string, next: string, confirmation: string): string | null {
+  if (!current) return 'Enter your current password to verify your identity.'
+  return strongPasswordIssue(next) || (next !== confirmation ? 'New passwords do not match.' : null)
+}

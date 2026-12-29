@@ -13,7 +13,11 @@ import { GithubSignIn } from './GithubSignIn'
 
 export const Login: React.FC = () => {
   const navigate = useNavigate()
-  const { signIn, error: authError } = useAuth()
+  const { signIn, user, error: authError } = useAuth()
+  const [awaitingProfile, setAwaitingProfile] = useState(false)
+  React.useEffect(() => {
+    if (awaitingProfile && user) navigate(ROUTES.DASHBOARD, { replace:true })
+  }, [awaitingProfile,user,navigate])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -38,10 +42,11 @@ export const Login: React.FC = () => {
     }
     if (!begin()) return
     try {
+      setAwaitingProfile(false)
       setRememberMe(remember)
       await signIn(username, password)
       // The dashboard entry waits for the verified session and routes staff before rendering.
-      navigate(ROUTES.DASHBOARD, { replace: true })
+      setAwaitingProfile(true)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sign-in is temporarily unavailable. Please try again later.'
       setError(message)

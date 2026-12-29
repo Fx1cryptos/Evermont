@@ -3,7 +3,7 @@ export const BANKING_SERVICES = {
     type: 'ach',
     title: 'ACH Transfer',
     path: '/services/ach',
-    description: 'Prepare a transfer request to another U.S. bank account.',
+    description: 'Routing number pending. ACH is unavailable.',
   },
   mobile: {
     type: 'mobile_deposit',
@@ -21,7 +21,7 @@ export const BANKING_SERVICES = {
     type: 'wire',
     title: 'Wire Transfer',
     path: '/services/wire',
-    description: 'Prepare a wire request. Nothing is sent from this page.',
+    description: 'Routing number pending. Wire transfers are unavailable.',
   },
 } as const
 
@@ -29,11 +29,11 @@ export type BankingServiceKey = keyof typeof BANKING_SERVICES
 
 export const GATED_FEATURES = [
   { key: 'transfer', title: 'Transfer', path: '/services/transfer', description: 'Move money between your accounts.' },
-  { key: 'ach', title: 'ACH Transfer', path: '/services/ach', description: 'Send a request to another U.S. bank.' },
+  { key: 'ach', title: 'ACH Transfer', path: '/services/ach', description: 'Routing number pending. ACH is unavailable.' },
   { key: 'bill-pay', title: 'Bill Pay', path: '/services/bill-pay', description: 'Prepare a bill payment request.' },
   { key: 'mobile', title: 'Mobile Deposit', path: '/services/mobile-deposit', description: 'Prepare a deposit with check images.' },
   { key: 'check', title: 'Check Deposit', path: '/services/check-deposit', description: 'Prepare a deposit to one of your accounts.' },
-  { key: 'wire', title: 'Wire Transfer', path: '/services/wire', description: 'Prepare a wire request.' },
+  { key: 'wire', title: 'Wire Transfer', path: '/services/wire', description: 'Routing number pending. Wire transfers are unavailable.' },
   { key: 'virtual-card', title: 'Virtual Card', path: '/services/virtual-card', description: 'Card access is not connected yet.' },
   { key: 'digital-assets', title: 'Buy & Sell Digital Assets', path: '/services/digital-assets-trade', description: 'Trading is not connected yet.' },
 ] as const
@@ -83,7 +83,9 @@ export function accountLast4(value: string): string | null {
   return digits.slice(-4)
 }
 
-export function maskAccount(value: string): string {
-  const last4 = accountLast4(value)
+export function maskAccount(value?: string | null): string {
+  if (value && /^••••[0-9]{4}$/.test(value)) return value
+  // Never expose a short legacy identifier in full.
+  const last4 = value && /^[0-9]{5,17}$/.test(value) ? value.slice(-4) : null
   return last4 ? `••••${last4}` : '••••'
 }

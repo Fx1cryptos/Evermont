@@ -6,7 +6,7 @@ type Check = { state: State; detail: string }
 const unavailable = (detail: string): Check => ({state:'unavailable',detail})
 
 export async function geminiStatus(): Promise<Check> {
-  const key = process.env.GEMINI_API_KEY
+  const key = process.env.GEMINI_API_KEY?.trim()
   const model = process.env.GEMINI_MODEL
   if (!key || !model) return {state:'not_configured',detail:'Gemini configuration is incomplete.'}
   if (!/^gemini-[a-z0-9.-]+$/.test(model)) return unavailable('Model configuration is invalid.')
@@ -35,8 +35,10 @@ export async function gmailStatus(): Promise<Check> {
 }
 
 async function authAvailable(): Promise<boolean> {
+  // Preview has no hosted backend; never probe Production with Preview secrets.
+  if (process.env.VERCEL_ENV === 'preview') return false
   const base = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
   if (!base || !key) return false
   try {
     const result = await fetch(new URL('/auth/v1/health', base), {

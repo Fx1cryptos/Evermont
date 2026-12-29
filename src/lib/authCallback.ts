@@ -41,7 +41,7 @@ export const githubCallback = typeof window === 'undefined' ? null : captureGith
 
 export const passwordLink = typeof window === 'undefined' ? null : capturePasswordLink(
   new URL(window.location.href),
-  () => window.history.replaceState(window.history.state, '', window.location.pathname),
+  path => window.history.replaceState(window.history.state, '', path),
 )
 
 /** Prefer a link parsed before Supabase clears the URL, then any later hash. */
@@ -63,4 +63,19 @@ export function authLinkMessage(link: AuthLink = authLink): string {
   if (link.errorCode === 'otp_expired') return 'This link has expired. Request a new one.'
   if (link.hasError) return 'This link is invalid or has already been used. Request a new one.'
   return 'We could not use this link. Request a new one.'
+}
+
+/** Only the auth callback is allowed to exchange credentials found in a URL. */
+export function isProviderCallbackPath(pathname: string): boolean {
+  return pathname === '/auth/callback' || pathname === '/auth/callback/'
+}
+
+/** An implicit email-change link is confirmed by Auth before it redirects here.
+ * Its returned tokens must not replace a different, already signed-in account.
+ */
+export const emailChangeReturn = typeof window !== 'undefined' && isProviderCallbackPath(window.location.pathname) &&
+  (new URLSearchParams(window.location.search).get('intent') === 'email-change' || authLink.type === 'email_change')
+
+if (emailChangeReturn && !githubCallback && !passwordLink) {
+  window.history.replaceState(window.history.state, '', window.location.pathname + '?intent=email-change')
 }

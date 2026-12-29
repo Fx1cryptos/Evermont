@@ -50,11 +50,16 @@ const toActivity = (entry: MappedLedgerEntry): LedgerActivity => ({
 })
 
 
-const mapTransactionRow = (row: Parameters<typeof mapLedgerRow>[0] & {user_id?: string; direction?: string}) => {
+const mapTransactionRow = (row: Parameters<typeof mapLedgerRow>[0] & {user_id?: string; direction?: string; reference?: string | null}) => {
   const direction = String(row.direction || '').toLowerCase()
   const side = ['credit','deposit','in','incoming'].includes(direction) ? 'credit' :
     ['debit','withdrawal','out','outgoing'].includes(direction) ? 'debit' : undefined
-  return {...toActivity(mapLedgerRow({...row, member_id:row.user_id, entry_type:row.entry_type || side})), source:'transactions' as const}
+  return {...toActivity(mapLedgerRow({...row, reference_id:row.reference, member_id:row.user_id, entry_type:row.entry_type || side})), source:'transactions' as const}
+}
+
+function isIllustrativeRecord(row: {is_demo?: unknown; is_sample?: unknown; isSample?: unknown; description?: unknown}) {
+  if (typeof row.description === 'string' && /^\s*\[demo\]/i.test(row.description)) return true
+  return [row.is_demo,row.is_sample,row.isSample].some(value=>value != null && value !== false)
 }
 
 /** Ledger rows win when the same id is present in both tables. */
@@ -176,6 +181,54 @@ function calculateDemoHistory(accountId: string, rows: LedgerActivity[]): DemoAc
 }
 
 export const transactionService = {
+  async getRecentActivity(owner: string) {
+    const {rows} = await this.getHistoryPage(owner, {
+      page: 0, account: null, search: '', status: null, side: null, from: null, until: null, sort: 'newest',
+    })
+    return rows.slice(0, 8)
+  },
+
+  async getHistoryPage(owner: string, filters: {
+    page:number; account:string|null; search:string; status:string|null; side:string|null;
+    from:string|null; until:string|null; sort:string
+  }) {
+    if (!owner || !Number.isSafeInteger(filters.page) || filters.page < 0 || filters.page > 214748364 ||
+        !['newest','oldest','highest','lowest'].includes(filters.sort)) throw Error('History unavailable')
+    const search = (filters.search || '').trim().toLowerCase()
+    const offset = filters.page * 10
+    // Both registers are paged using the caller's JWT. Merge by ID before applying
+    // status/search so a pending transaction cannot shadow its posted ledger record.
+    const [accounts, activity] = await Promise.all([
+      supabase.from('accounts').select('id,user_id').eq('user_id',owner),
+      this.getTransactions(owner, {accountId:filters.account || undefined}),
+    ])
+    if (accounts.error || !Array.isArray(accounts.data)) throw Error('History unavailable')
+    const owned = new Set(accounts.data.filter(a=>a.user_id===owner).map(a=>a.id))
+    if (filters.account && !owned.has(filters.account)) throw Error('History unavailable')
+    const rows = activity.filter(row=>{
+      if (!row.id || !owned.has(row.accountId) || (filters.account && row.accountId !== filters.account))
+        throw Error('History unavailable')
+      const time = Date.parse(row.createdAt)
+      return (!filters.status || row.status === filters.status) &&
+        (!filters.side || row.direction === filters.side) &&
+        (!filters.from || time >= Date.parse(filters.from)) &&
+        (!filters.until || time < Date.parse(filters.until)) &&
+        [row.description,row.category,row.entryType,row.referenceId].join(' ').toLowerCase().includes(search)
+    })
+    if (filters.sort === 'oldest') rows.reverse()
+    if (filters.sort === 'highest' || filters.sort === 'lowest') {
+      const sign = filters.sort === 'highest' ? -1 : 1
+      rows.sort((a,b)=>{
+        if (!a.displayAmount || !b.displayAmount) return Number(!a.displayAmount)-Number(!b.displayAmount)
+        const [x,xf='']=a.displayAmount.split('.'), [y,yf='']=b.displayAmount.split('.')
+        const places=Math.max(xf.length,yf.length)
+        const left=BigInt(x+xf.padEnd(places,'0')), right=BigInt(y+yf.padEnd(places,'0'))
+        return left===right ? 0 : left>right ? sign : -sign
+      })
+    }
+    return {more:rows.length>offset+10,rows:rows.slice(offset,offset+10)}
+  },
+
   /**
    * Member activity comes from public.ledger_entries and public.transactions.
    * Where an id exists in both, the ledger row is kept. An empty result stays empty.
@@ -207,8 +260,18 @@ export const transactionService = {
             if (table === 'transactions' && ['42P01','PGRST205'].includes(error.code)) break
             throw new Error('Unable to load transaction history.')
           }
-          if (!data?.length) break
-          for (const row of data) entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          if (!Array.isArray(data) || (!data.length && count != null && offset < count)) throw Error('Unable to load transaction history.')
+          if (!data.length) break
+          for (const row of data) {
+            if ((table==='ledger_entries' ? row.member_id : row.user_id) !== userId) throw Error('Unable to load transaction history.')
+            if (isIllustrativeRecord(row)) continue
+            if (filters.accountId && row.account_id !== filters.accountId) throw Error('Unable to load transaction history.')
+            for (const amount of [table==='transactions' ? row.amount : null,row.debit,row.credit]) {
+              if (amount != null && !/^\d+(?:\.\d+)?$/.test(String(amount))) throw Error('Unable to load transaction history.')
+            }
+            if (Number(row.credit)>0 && Number(row.debit)>0) throw Error('Unable to load transaction history.')
+            entries.push(table === 'ledger_entries' ? toActivity(mapLedgerRow(row)) : mapTransactionRow(row))
+          }
           offset += data.length
           if (count == null ? data.length < size : offset >= count) break
         }
@@ -282,11 +345,11 @@ export const transactionService = {
     }
 
     if (data && data.member_id !== userId) throw new Error('Unable to load transaction.')
-    if (data) return toActivity(mapLedgerRow(data))
+    if (data) return isIllustrativeRecord(data) ? null : toActivity(mapLedgerRow(data))
     const legacy = await supabase.from('transactions').select('*').eq('id',transactionId).eq('user_id',userId).maybeSingle()
     if (legacy.error && !['42P01','PGRST205'].includes(legacy.error.code)) throw new Error('Unable to load transaction.')
     if (legacy.data && legacy.data.user_id !== userId) throw new Error('Unable to load transaction.')
-    return legacy.data ? mapTransactionRow(legacy.data) : null
+    return legacy.data && !isIllustrativeRecord(legacy.data) ? mapTransactionRow(legacy.data) : null
   },
 
   /**

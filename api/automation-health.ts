@@ -13,6 +13,25 @@ export default async function handler(request: RequestLike, response: ResponseLi
     if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
       response.status(403).json({error:'Administrator access required.'}); return
     }
+    if (request.query?.view === 'queue') {
+      const {status = 'all', event = 'all', page = '0'} = request.query
+      if (typeof status !== 'string' || !['all','pending','processing','sent','failed'].includes(status) ||
+          typeof event !== 'string' || !['all','support_message','support_handoff','support_reply','support_staff_alert'].includes(event) ||
+          typeof page !== 'string' || !/^\d{1,6}$/.test(page)) {
+        response.status(400).json({error:'Invalid queue filter.'}); return
+      }
+      const start = Number(page) * 25
+      const query = client.from('support_notification_outbox')
+        .select('id,conversation_id,message_id,event_type,status,created_at,updated_at,locked_at,attempt_count,last_error,available_at,sent_at')
+        .order('created_at',{ascending:false}).order('id',{ascending:false})
+      if (status !== 'all') query.eq('status',status)
+      if (event === 'support_handoff') query.or('payload->>handoff.eq.true,payload->>alert.eq.handoff')
+      else if (event !== 'all') query.eq('event_type',event)
+      const {data,error} = await query.range(start,start+25)
+      if (error || !data) throw Error('Queue unavailable')
+      response.status(200).json({jobs:data.slice(0,25), more:data.length > 25})
+      return
+    }
     const [gemini,gmail,openTickets,failedMail,lastSync,recentJobs,latestRun,lastHealthy,failures] = await Promise.all([
       geminiStatus(),gmailStatus(),
       client.from('support_conversations').select('id',{count:'exact',head:true}).in('status',['open','pending_support','pending_member']),

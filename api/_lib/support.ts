@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-import { requiresStagingTarget, resolveSupabaseUrl } from '../../shared/supabasePublicConfig.js'
+import { resolveSupabaseUrl } from '../../shared/supabasePublicConfig.js'
 
 export type SupportRole = 'SUPER_ADMIN' | 'ADMIN' | 'OPERATIONS' | 'SUPPORT' | 'COMPLIANCE' | 'READ_ONLY'
 export type RequestLike = {
@@ -26,10 +26,13 @@ const viewRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'OPERATIONS', 'S
 const manageRoles = new Set<SupportRole>(['SUPER_ADMIN', 'ADMIN', 'SUPPORT'])
 
 export function getSupabaseAdmin(): SupabaseClient {
-  const url = (requiresStagingTarget(process.env) || process.env.VERCEL_ENV === 'production')
+  if (process.env.VERCEL_ENV === 'preview') {
+    throw new Error('Supabase access is disabled in Vercel Preview deployments.')
+  }
+  const url = process.env.VERCEL_ENV === 'production'
     ? resolveSupabaseUrl(process.env)
     : process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
   if (!url || !serviceRoleKey) throw new Error('Support server configuration is incomplete')
   if (process.env.VITE_SUPABASE_URL &&
       process.env.VITE_SUPABASE_URL.trim().replace(/\/$/,'') !== url.trim().replace(/\/$/,'')) {
@@ -50,7 +53,7 @@ export function getBearerToken(request: RequestLike): string | null {
 export async function authenticateSupportUser(
   client: SupabaseClient,
   request: RequestLike,
-): Promise<AuthenticatedSupportUser | null> {
+): Promise<(AuthenticatedSupportUser & { hasVerifiedFactor: boolean }) | null> {
   const token = getBearerToken(request)
   if (!token) return null
   const { data, error } = await client.auth.getUser(token)
@@ -65,6 +68,7 @@ export async function authenticateSupportUser(
   return {
     id: data.user.id,
     email: data.user.email ?? undefined,
+    hasVerifiedFactor: data.user.factors?.some(factor => factor.status === 'verified') ?? false,
     role: !roleError && roleRow?.role ? roleRow.role as SupportRole : undefined,
   }
 }

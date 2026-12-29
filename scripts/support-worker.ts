@@ -1,3 +1,4 @@
+import { processLoginNotice } from '../api/_lib/loginNotice.js'
 // One bounded run for a private scheduler. Never expose this as a public HTTP route.
 import { randomUUID } from 'node:crypto'
 import { probePlatform } from '../api/_lib/platformHealth.js'
@@ -26,6 +27,9 @@ if (process.argv[2] !== '--deliver-and-sync') {
   console.log('Mailbox:', inbound.status === 'fulfilled' ? inbound.value : 'unavailable')
   if (outbound.status === 'rejected' || outbound.value.failed > 0) failed.add('outbox')
   if (inbound.status === 'rejected') failed.add('mailbox_sync')
+  if (process.argv.includes('--login-notices') && !(await processLoginNotice(client))) {
+    failed.add('outbox')
+  }
   if (process.argv.includes('--record-health')) {
     for (const check of await probePlatform(client)) failed.add(check)
     const { error } = await client.from('support_worker_health').insert({

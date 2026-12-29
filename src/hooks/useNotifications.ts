@@ -1,76 +1,107 @@
-import { useEffect, useState } from 'react'
-import { Notification } from '@/types'
-import { notificationService } from '@/services/notificationService'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import type { Notification } from '@/types'
+import { supabase } from '@/lib/supabase'
+import { notificationService as service } from '@/services/notificationService'
 
-export const useNotifications = (userId: string | undefined) => {
-  const [notifications, setNotifications] = useState<Notification[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+type Snapshot = { owner: string; rows: Notification[]; count: number | undefined; error?: string }
+let channelId = 0
+
+export function useNotifications(userId?: string) {
+  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [saving, setSaving] = useState<string>()
+  const refresh = useRef<() => void>(() => {})
+  const current = userId && snapshot?.owner === userId ? snapshot : undefined
 
   useEffect(() => {
-    if (!userId) {
-      setLoading(false)
-      return
+    setSnapshot(undefined)
+    setSaving(undefined)
+    if (!userId || service.available === false) return
+    let live = true, connected = false, fetching = false, queued = false
+    let channel: ReturnType<typeof supabase.channel> | undefined
+    // Never render change payloads. Serialize reads and repeat if an event raced the query.
+    async function load() {
+      if (!live || !userId) return
+      if (fetching) { queued = true; return }
+      fetching = true
+      do {
+        queued = false
+        try {
+          const [rows, count] = await Promise.all([
+            service.getNotifications(userId), service.getUnreadCount(userId).catch(() => undefined),
+          ])
+          if (live && !queued) setSnapshot({
+            owner:userId, rows, count,
+            error: count === undefined ? 'Unread count unavailable.' : undefined,
+          })
+        } catch {
+          connected = false
+          if (live && !queued) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Alerts could not be refreshed.'}))
+        }
+      } while (live && queued)
+      fetching = false
     }
-
-    const fetchNotifications = async () => {
-      try {
-        setLoading(true)
-        setError(null)
-        const data = await notificationService.getNotifications(userId)
-        setNotifications(data)
-        const count = await notificationService.getUnreadCount(userId)
-        setUnreadCount(count)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load notifications')
-      } finally {
-        setLoading(false)
+    refresh.current = load
+    const resume = () => { if (!document.hidden) void load() }
+    const offline = () => { connected = false }
+    try {
+      channel = supabase.channel('alerts:' + userId + ':' + ++channelId)
+      for (const event of ['INSERT','UPDATE'] as const) {
+        channel.on('postgres_changes', {event, schema:'public', table:'notifications', filter:'user_id=eq.'+userId},
+          payload => { if ('user_id' in payload.new && payload.new.user_id === userId) void load() })
       }
+      channel.subscribe(status => {
+        connected = status === 'SUBSCRIBED'
+        if (connected) void load()
+      })
+    } catch { offline() }
+    void load()
+    // A joined channel alone does not establish publication membership.
+    let ticks = 0
+    const timer = setInterval(() => {
+      if (!connected || ++ticks >= 10) { ticks = 0; resume() }
+    }, 30000)
+    window.addEventListener('online', resume)
+    window.addEventListener('offline', offline)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      live = false
+      refresh.current = () => {}
+      clearInterval(timer)
+      window.removeEventListener('online', resume)
+      window.removeEventListener('offline', offline)
+      document.removeEventListener('visibilitychange', resume)
+      if (channel) void supabase.removeChannel(channel)
     }
-
-    fetchNotifications()
-
-    // Poll for new notifications every 30 seconds
-    const interval = setInterval(fetchNotifications, 30000)
-    return () => clearInterval(interval)
   }, [userId])
 
-  const markAsRead = async (notificationId: string) => {
-    if (!userId) return
+  async function write(action: (owner:string) => Promise<void>) {
+    if (!userId || saving === userId) return
+    const reload = refresh.current
+    setSaving(userId)
     try {
-      await notificationService.markAsRead(notificationId, userId)
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
-      )
-      setUnreadCount((prev) => Math.max(0, prev - 1))
-    } catch (err) {
-      console.error('Error marking notification as read:', err)
+      await action(userId)
+      reload()
+    } catch {
+      if (reload === refresh.current) setSnapshot(previous => ({owner:userId, rows:previous?.owner === userId ? previous.rows : [], count:undefined, error:'Could not update alerts. Try again.'}))
+    } finally {
+      if (reload === refresh.current) setSaving(undefined)
     }
   }
 
-  const markAllAsRead = async () => {
-    if (!userId) return
-    try {
-      await notificationService.markAllAsRead(userId)
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-      setUnreadCount(0)
-    } catch (err) {
-      console.error('Error marking all as read:', err)
-    }
+  return {
+    unavailable: service.available === false,
+    notifications: current?.rows ?? [], unreadCount: current?.error ? undefined : current?.count,
+    loading: service.available !== false && !!userId && !current, updating: !!userId && saving === userId, error: service.available === false ? 'Member notifications are unavailable.' : current?.error,
+    retry: () => refresh.current(),
+    markAsRead: (id:string) => write(owner => service.markAsRead(id,owner)),
+    markAllAsRead: () => write(owner => service.markAllAsRead(owner)),
+    deleteNotification: (id:string) => write(owner => service.deleteNotification(id,owner)),
   }
+}
 
-  const deleteNotification = async (notificationId: string) => {
-    if (!userId) return
-    try {
-      await notificationService.deleteNotification(notificationId, userId)
-      setNotifications((prev) => prev.filter((n) => n.id !== notificationId))
-      const count = await notificationService.getUnreadCount(userId)
-      setUnreadCount(count)
-    } catch (err) {
-      console.error('Error deleting notification:', err)
-    }
-  }
-
-  return { notifications, unreadCount, loading, error, markAsRead, markAllAsRead, deleteNotification }
+export const NotificationContext = createContext<ReturnType<typeof useNotifications> | null>(null)
+export function usePortalAlerts() {
+  const alerts = useContext(NotificationContext)
+  if (!alerts) throw Error('Alerts require the member shell.')
+  return alerts
 }

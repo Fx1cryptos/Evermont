@@ -28,9 +28,10 @@ export function StatementsPage() {
       pdf.setFontSize(16)
       pdf.text('EVERMONT | Account activity', 16, 20)
       pdf.setFontSize(10)
-      pdf.text(account.accountType + ' / ending ' + String(account.accountNumber).slice(-4) + ' / ' + account.currency, 16, 30)
+      pdf.text(account.accountType + ' / ' + maskAccount(account.accountNumber).replace(/•/g, '*') + ' / ' + account.currency, 16, 30)
       pdf.text('Recent activity report. Not an issued monthly statement.', 16, 37)
-      let y = 49
+      pdf.text('Routing number pending', 16, 44)
+      let y = 56
       for (const row of rows) {
         const parts = [row.createdAt ? new Date(row.createdAt).toLocaleDateString() : 'Date unavailable', row.description || 'Ledger entry', row.direction + ' ' + row.displayAmount]
         parts.push('Status: ' + (row.status || 'Unavailable'))

@@ -1,8 +1,7 @@
-import type { Account } from '@/types'
 import { asLedgerDecimal } from './ledgerMapping'
 
 /** Recorded balances only. Keep each currency and its decimal scale independent. */
-export function recordedBalances(accounts: Pick<Account, 'balance' | 'currency'>[]) {
+export function recordedBalances(accounts: { balance: unknown; currency: string }[]) {
   const groups = new Map<string, { units: bigint; scale: number; valid: boolean }>()
   for (const account of accounts) {
     const currency = /^[A-Z]{3}$/.test(account.currency) ? account.currency : ''

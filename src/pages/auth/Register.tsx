@@ -1,3 +1,4 @@
+import { WinterWelcome } from '@/components/member/WinterWelcome'
 import { submissionGate } from '@/lib/authAttempt'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -72,6 +73,7 @@ export const Register: React.FC = () => {
 
   return (
     <AuthCard eyebrow="Membership" title="Create your account" subtitle="Use your legal name and the email where we can reach you.">
+      <WinterWelcome onboarding />
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       {message && (
         <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">

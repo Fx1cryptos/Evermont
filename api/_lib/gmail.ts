@@ -206,9 +206,17 @@ export async function sendSupportReply(input: {
 export const handoffAdminEmail = 'fxcrypto1invest@gmail.com'
 export const supportMailbox = 'evermontcreditunion@gmail.com'
 export function notificationReference(id: string) { return `<notice.${id}@evermontcredit.online>` }
+// The scheduled worker runs outside Vercel. Never send ticket links to the marketing site.
+export function supportPortalOrigin() {
+  if (process.env.VERCEL_ENV !== 'preview') return 'https://app.evermontcredit.online'
+  const host = process.env.VERCEL_URL
+  if (!host || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(host)) throw Error('Preview portal unavailable')
+  return 'https://' + host
+}
+
 export function createRawMessage(content: SupportEmailContent, sender: string, recipient: string): string {
   const safe = (value: string) => redactSensitiveText(cleanHeader(value)).replace(/\d(?:[ -]?\d){3,}/g, '[redacted]').slice(0,120)
-  const origin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://v0-evermont.vercel.app'
+  const origin = supportPortalOrigin()
   // Unrestricted member prose can contain secrets even without labels. Only forward
   // verbatim questions from a small, non-sensitive allowlist; keep the rest in the portal.
   const question = content.question?.trim() || ''
@@ -299,4 +307,42 @@ export async function sendSupportEmail(content: SupportEmailContent, retry = fal
     message = 'Bcc: ' + handoffRecipient + '\r\n' + message
   }
   return sendRawGmailMessage(context.accessToken,message)
+}
+
+/** Separate transactional purpose; no support ticket or inbox ingestion. */
+export async function sendSecondaryContactVerification(recipient: string, link: string, code: string) {
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient)) throw Error('Invalid recipient')
+  const context = await getGmailContext()
+  assertGmailSenderMatches(context)
+  const text = [
+    'Verify a secondary contact email for your Evermont account.',
+    'This address will not become a sign-in or recovery identity.',
+    link,
+    'If prompted, sign in with your existing address and paste this code in Settings:',
+    code,
+    'This code expires after 30 minutes. If you did not request it, ignore this message.',
+  ].join('\n')
+  const raw = [
+    `From: Evermont <${context.senderEmail}>`,`To: ${recipient}`,
+    'Subject: Verify your Evermont contact email','MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
+    Buffer.from(text,'utf8').toString('base64'),'',
+  ].join('\r\n')
+  await sendRawGmailMessage(context.accessToken,raw)
+}
+
+// Fixed content only. The private worker resolves the recipient from confirmed Auth state.
+export async function sendLoginNotice(recipient:string,id:string,retry:boolean) {
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(recipient) ||
+      !/^[a-f0-9-]{36}$/i.test(id)) throw Error('Invalid security notice')
+  const context=await getGmailContext()
+  assertGmailSenderMatches(context)
+  if (retry && await previousNotification(context.accessToken,context.senderEmail,recipient,id)) return
+  const raw=[
+    `From: Evermont <${context.senderEmail}>`,`To: ${recipient}`,`Message-ID: ${notificationReference(id)}`,
+    'Subject: Evermont sign-in email changed','MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',
+    Buffer.from('This address is now your Evermont sign-in email. If you did not request this change, contact Evermont immediately through the member portal. Never share passwords or verification codes.','utf8').toString('base64'),'',
+  ].join('\r\n')
+  await sendRawGmailMessage(context.accessToken,raw)
 }

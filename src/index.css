@@ -81,6 +81,24 @@ textarea:focus {
 
 @media (min-width:1024px){.private-shell > [data-sidebar-open="true"]{margin-left:264px}}
 
+.private-shell main { overflow-wrap: anywhere; }
+.private-shell main input { min-width: 0; max-width: 100%; }
+.private-shell main form label { min-width: 0; }
+.private-shell main :is(input, button, a) { scroll-margin-top: 5.5rem; }
+.private-shell .account-tile:focus-within {
+  border-color: #0504AA;
+  box-shadow: 0 0 0 3px #0504aa12;
+}
+@media (max-width: 399px) {
+  .private-shell header h1 { font-size: .875rem; }
+  .private-shell header > div { padding-inline: .625rem; gap: .5rem; }
+  .private-shell header > div > div:first-child { gap: .5rem; }
+  .private-shell main form { padding-inline: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .private-shell .account-tile { transition: box-shadow .18s, border-color .18s; }
+}
+
 /* Public marketing experience: midnight navy, champagne, ivory and quiet neutrals. */
 .public-site { background: #F7F5EF; color: #0B1930; }
 .public-site h1,.public-site h2,.public-site h3 { font-family: Georgia, 'Times New Roman', serif; }
@@ -141,9 +159,9 @@ textarea:focus {
 .seasonal-countdown strong { color: #E0C98E; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .seasonal-expired { color: #E0C98E !important; }
 .seasonal-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 1rem; background: rgb(5 14 28 / 72%); backdrop-filter: blur(5px); animation: seasonal-fade-in .18s ease-out; }
-.seasonal-dialog { position: relative; display: grid; width: min(880px,100%); max-height: min(680px,calc(100dvh - 2rem)); grid-template-columns: .9fr 1.1fr; overflow-y: auto; border: 1px solid rgb(214 186 122 / 60%); border-radius: 1.1rem; background: #F7F5EF; color: #0B1930; box-shadow: 0 30px 100px rgb(0 0 0 / 34%); animation: seasonal-rise-in .25s ease-out; }
-.seasonal-dialog__art { min-height: 380px; background: #0B1930 url('/images/evermont-winter-campaign.webp') center/cover no-repeat; }
-.seasonal-dialog__content { align-self: center; padding: clamp(1.5rem,4vw,3rem); }
+.seasonal-dialog { position: relative; display: grid; width: min(620px,100%); max-height: min(540px,calc(100dvh - 2rem)); grid-template-columns: .78fr 1.22fr; overflow-y: auto; border: 1px solid rgb(214 186 122 / 60%); border-radius: 1.1rem; background: #F7F5EF; color: #0B1930; box-shadow: 0 30px 100px rgb(0 0 0 / 34%); animation: seasonal-rise-in .25s ease-out; }
+.seasonal-dialog__art { min-height: 290px; background: #0B1930 url('/images/evermont-winter-campaign.webp') center/cover no-repeat; }
+.seasonal-dialog__content { align-self: center; padding: clamp(1rem,3vw,2rem); }
 .seasonal-dialog__content h2 { margin: .4rem 0 .8rem; font-size: clamp(1.8rem,3vw,2.5rem); font-weight: 400; line-height: 1.12; }
 .seasonal-dialog__content > p:not(.seasonal-kicker) { color: #4E5A69; font-size: .95rem; line-height: 1.7; }
 .seasonal-dialog__close { position: absolute; top: .75rem; right: .75rem; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgb(11 25 48 / 15%); border-radius: 50%; background: #F7F5EF; color: #0B1930; cursor: pointer; }
@@ -160,8 +178,8 @@ textarea:focus {
   .seasonal-feature__greeting { align-items: flex-start; font-size: 1.2rem; text-align: left; }
   .seasonal-feature__greeting strong { font-size: 1.6rem; }
   .seasonal-dialog { grid-template-columns: 1fr; }
-  .seasonal-dialog__art { min-height: 150px; }
-  .seasonal-dialog__content { padding: 1.5rem; }
+  .seasonal-dialog__art { min-height: 90px; }
+  .seasonal-dialog__content { padding: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .seasonal-feature::after,.seasonal-backdrop,.seasonal-dialog { animation: none !important; }
@@ -199,3 +217,82 @@ textarea:focus {
   .public-footer .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .public-footer .grid > div:first-child { grid-column: 1 / -1; }
 }
+
+/* Member surfaces only; the public campaign has its own stylesheet and dates. */
+.private-shell .member-overview {
+  background: radial-gradient(ellipse at top right, #0504aa 0, transparent 65%),
+              linear-gradient(120deg,#07142d,#0d2450);
+  box-shadow: 0 14px 36px -22px #07142d99;
+}
+.private-shell .private-surface { box-shadow: 0 10px 32px -24px #0c26534a; }
+.private-shell nav[aria-label="Quick actions"] a {
+  border-bottom: 2px solid #dfe5f5;
+  box-shadow: 0 5px 12px -9px #07142d55;
+}
+.private-shell nav[aria-label="Quick actions"] a:hover { border-color: #c9a227; }
+.private-shell [role="log"] article { line-height: 1.6; }
+.private-shell [role="log"] article.ml-auto { border-bottom-right-radius: .25rem; }
+.private-shell [role="log"] article:not(.ml-auto) { border-bottom-left-radius: .25rem; }
+.private-shell main button:disabled { cursor: not-allowed; }
+.private-shell main :is(input,textarea,select):focus-visible { outline: 2px solid #0504aa; }
+.private-shell .winter-offer {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:1.25rem; padding:clamp(1.2rem,3vw,2rem); border-radius:1.25rem;
+  background:linear-gradient(100deg,#07142dfa 15%,#07142dda 58%,#07142d80),
+             #07142d url('/images/evermont-winter-campaign.webp') center / cover;
+  color:white; border-bottom:3px solid #c9a227;
+}
+.private-shell .winter-compact { padding:1rem; margin-bottom:1.25rem; }
+.winter-compact h2 { font-size:1.25rem; }
+.winter-amount {
+  padding:1rem 1.5rem; background:#07142dbf; border:1px solid #ead09488;
+  border-radius:1rem; font:normal 3.5rem/1 Georgia,serif; text-align:center;
+}
+.winter-amount small { display:block; margin-top:.6rem; font:600 .75rem/1.4 system-ui; color:#f5d982; }
+.winter-dialog {
+  margin:auto; padding:0; width:min(92vw,29rem); max-height:90dvh; overflow:auto;
+  border-radius:1.5rem; background:white; color:#07142d; box-shadow:0 24px 80px #03102e55;
+}
+.private-shell main .winter-dialog form { padding:0; }
+.winter-dialog::backdrop { background:#06153499; }
+.winter-landscape {
+  position:relative; height:clamp(7rem,24vh,14rem); border-bottom:3px solid #c9a227;
+  background:#07142d url('/images/evermont-winter-campaign.webp') center / cover;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .winter-dialog[open] { animation:winter-welcome .24s ease-out; }
+  @keyframes winter-welcome { from { opacity:0; transform:translateY(8px) } }
+}
+
+/* Member-only seasonal presentation and reusable actions. */
+.private-shell .member-winter-greeting {
+  position:relative; overflow:hidden; border:1px solid #a88943;
+  border-radius:1.25rem; padding:clamp(1.2rem,3vw,2rem);
+  background:radial-gradient(circle at 90% 10%,#1f5945 0,transparent 45%),linear-gradient(120deg,#102f28,#09231f);
+  color:#fffdf5; box-shadow:0 16px 32px -25px #09231f;
+}
+.member-winter-greeting h2 { font:500 clamp(1.4rem,3vw,2rem)/1.2 Georgia,serif; margin:.35rem 0 .6rem; }
+.member-winter-greeting p:not(.member-winter-eyebrow) { max-width:42rem; font-size:.9rem; line-height:1.6; }
+.member-winter-eyebrow { color:#f4d48b; font-size:.7rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.member-winter-stars { position:absolute; right:1rem; top:.8rem; color:#f4d48b; opacity:.8; font-size:1.1rem; }
+.private-shell .member-action {
+  display:inline-flex; align-items:center; gap:.5rem; min-height:2.75rem;
+  border:1px solid transparent; border-radius:.8rem; padding:.65rem 1rem;
+  font-size:.875rem; font-weight:700; transition:box-shadow .16s ease,transform .16s ease,background-color .16s ease;
+}
+.private-shell .member-action--primary { color:#fff; background:linear-gradient(135deg,#0504aa,#071c6e); box-shadow:0 8px 18px -12px #0504aa; }
+.private-shell .member-action--secondary { color:#05047d; background:#fff; border-color:#d7deed; }
+.private-shell .member-action:not(:disabled):hover { box-shadow:0 9px 22px -12px #07142d; }
+.private-shell .member-action:not(:disabled):active { transform:translateY(1px); }
+.private-shell .member-action:focus-visible { outline:3px solid #c9a227; outline-offset:3px; }
+.private-shell .member-action:disabled { opacity:.6; cursor:not-allowed; }
+@media (prefers-reduced-motion:reduce) { .private-shell .member-action { transition:none; } }
+
+.portal-header :is(button,a):focus-visible,
+.portal-footer a:focus-visible {
+  outline: 3px solid #C9A227;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px #07142D;
+}
+.portal-header ~ * :is(a,button,input,select,textarea,summary) { scroll-margin-top: 7rem; }
+.portal-footer { overflow-wrap: anywhere; }

@@ -15,6 +15,12 @@ Use a verified **staging Supabase project** for a Member Support Preview running
 
    These links use the staging Site URL directly, including for dashboard invitations that supply no redirect. The fragment is read by the portal and exchanged once with Supabase. A bare link to `{{ .RedirectTo }}` or `{{ .SiteURL }}` cannot establish an Auth session. No browser administrator invite endpoint is needed. If an existing trusted server sends invitations through `auth.admin.inviteUserByEmail`, pass the approved staging `/reset-password` URL as its `redirectTo` option.
 4. Sign into Vercel protection in the test browser **before** opening a private email link. Request **fresh** links after saving the templates. Use two disposable staging identities to test member and staff invitations without granting roles. Establish their own passwords, sign out and sign back in. Use Forgot Password on staging to request a new link for a test identity, change its password and sign back in. Reopen the used link in a new tab; the reset form must not unlock. Keep email links and their fragments out of logs, screenshots and chat.
-5. Production has a separate intended origin, `https://v0-evermont.vercel.app`. Do not copy the staging Site URL, template changes, or redirect settings into Production. Changes to Production require separate approval and a deployment that supports the templates.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:814b23b0554cf1ed2c7b33105c1df63983e2c71e2d65d1df72a20170fe25f38b -->
+
+5. Production member portal: `https://app.evermontcredit.online`. Verify Site URL, recovery `/reset-password` and confirmation `/auth/callback` allow-list entries independently before release. Keep the public homepage separate. Production template and configuration changes require separate approval.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 [Supabase URL configuration](https://supabase.com/docs/guides/auth/redirect-urls) · [Email template variables](https://supabase.com/docs/guides/auth/auth-email-templates)
