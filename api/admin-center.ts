@@ -66,10 +66,10 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
       // profiles to members with at least one account in the requested status;
       // each profile remains one root row even when it owns multiple accounts.
       const activeMemberCount = () => db.from('profiles')
-        .select('id,accounts!inner(id)',{count:'exact',head:true})
+        .select('id,admin_roles(),accounts!inner(id)',{count:'exact',head:true})
         .is('admin_roles',null).eq('accounts.status','active')
       const suspendedMemberCount = () => db.from('profiles')
-        .select('id,accounts!inner(id)',{count:'exact',head:true})
+        .select('id,admin_roles(),accounts!inner(id)',{count:'exact',head:true})
         .is('admin_roles',null).in('accounts.status',['inactive','frozen'])
       const queries = {
         accounts:count('accounts').in('account_type',['checking','savings','money_market']),
