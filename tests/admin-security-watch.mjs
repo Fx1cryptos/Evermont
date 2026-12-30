@@ -9,8 +9,8 @@ const dashboard = read('../src/pages/admin/AdminDashboardPage.tsx')
 const service = read('../src/services/adminDashboardService.ts')
 
 test('admin overview counts distinct member profiles with status-filtered accounts', () => {
-  assert.match(api, /db\.from\('profiles'\)\s*\.select\('id,accounts!inner\(id\)'\s*,\s*\{count:'exact',head:true\}\)\s*\.is\('admin_roles',null\)\s*\.eq\('accounts\.status','active'\)/)
-  assert.match(api, /db\.from\('profiles'\)\s*\.select\('id,accounts!inner\(id\)'\s*,\s*\{count:'exact',head:true\}\)\s*\.is\('admin_roles',null\)\s*\.in\('accounts\.status',\['inactive','frozen'\]\)/)
+  assert.match(api, /db\.from\('profiles'\)\s*\.select\('id,admin_roles(),accounts!inner\(id\)'\s*,\s*\{count:'exact',head:true\}\)\s*\.is\('admin_roles',null\)\s*\.eq\('accounts\.status','active'\)/)
+  assert.match(api, /db\.from\('profiles'\)\s*\.select\('id,admin_roles(),accounts!inner\(id\)'\s*,\s*\{count:'exact',head:true\}\)\s*\.is\('admin_roles',null\)\s*\.in\('accounts\.status',\['inactive','frozen'\]\)/)
   assert.match(api, /active:activeMemberCount\(\), suspended:suspendedMemberCount\(\)/)
   assert.match(api, /counts:Object\.fromEntries\(counts\)/)
   assert.doesNotMatch(api, /active:null|suspended:null/)
