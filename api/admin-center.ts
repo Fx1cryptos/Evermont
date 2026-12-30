@@ -62,6 +62,15 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     if (view === 'overview') {
       const count = (table:string) => db.from(table).select('id',{head:true,count:'exact'})
       const memberCount = () => db.from('profiles').select('id,admin_roles()',{count:'exact',head:true}).is('admin_roles',null)
+      // Count profile rows, not account rows. The embedded inner relation filters
+      // profiles to members with at least one account in the requested status;
+      // each profile remains one root row even when it owns multiple accounts.
+      const activeMemberCount = () => db.from('profiles')
+        .select('id,admin_roles(),accounts!inner(id)',{count:'exact',head:true})
+        .is('admin_roles',null).eq('accounts.status','active')
+      const suspendedMemberCount = () => db.from('profiles')
+        .select('id,admin_roles(),accounts!inner(id)',{count:'exact',head:true})
+        .is('admin_roles',null).in('accounts.status',['inactive','frozen'])
       const queries = {
         accounts:count('accounts').in('account_type',['checking','savings','money_market']),
         openSupport:count('support_conversations').in('status',['open','pending_support','pending_member']),
@@ -70,17 +79,25 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         transactionsFailed:count('transactions').eq('status','failed'),
         transactionsReversed:count('transactions').eq('status','reversed'),
         members:memberCount(),
+        active:activeMemberCount(), suspended:suspendedMemberCount(),
         completed:count('ledger_entries').eq('status','completed'), failed:count('ledger_entries').eq('status','failed'), reversed:count('ledger_entries').eq('status','reversed'),
         pending:count('ledger_entries').eq('status','pending'), requests:count('service_requests').eq('status','pending'),
         complaints:count('support_conversations').in('status',['open','pending_member','pending_support']).or(complaintCategories.map(c=>'subject.like."'+c+': *"').join(',')),
         unread:count('support_messages').eq('sender_role','member').eq('is_internal',false).eq('read_by_support',false),
       }
-      const [counts,deposits,withdrawals,checking,savings,recent] = await Promise.all([
+      const [counts,deposits,withdrawals,checking,savings,recent,alerts] = await Promise.all([
         Promise.all(Object.entries(queries).map(async ([key,q])=>{const r=await q; return [key,r.error?null:r.count]})),
         readCurrencyTotals(db,'deposit'), readCurrencyTotals(db,'withdrawal'), readCurrencyTotals(db,'checking'), readCurrencyTotals(db,'savings'),
         db.from('ledger_entries').select('id,entry_type,status,created_at').order('created_at',{ascending:false}).limit(5),
+        db.from('support_staff_events').select('id,kind,priority,created_at')
+          .order('created_at',{ascending:false}).limit(20),
       ])
-      return res.status(200).json({counts:{...Object.fromEntries(counts),active:null,suspended:null},deposits,withdrawals,checking,savings,recent:recent.data,alerts:null})
+      // A failed event query is an unavailable overview, not a successful empty feed.
+      if (alerts.error || !alerts.data) throw Error('Staff events unavailable')
+      return res.status(200).json({
+        counts:Object.fromEntries(counts),deposits,withdrawals,checking,savings,
+        recent:recent.error ? null : recent.data,alerts:alerts.data,
+      })
     }
     const page = Number(getQueryString(req,'page') || 0)
     const member = getQueryString(req,'member')

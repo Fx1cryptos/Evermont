@@ -34,7 +34,22 @@ export function AdminDashboardPage(){
       const max=Math.max(1,...['pending','completed','failed','reversed'].map(key=>data?.counts[key]??0))
       return <Link key={k} to={'/admin/transactions?status='+k} className="grid grid-cols-[5rem_minmax(0,1fr)_3rem] items-center gap-3 text-sm"><span className="capitalize">{k}</span><span className="rounded-full bg-slate-100"><span className="block h-2 rounded-full bg-[#0504AA]" style={{width:(100*n/max)+'%'}}/></span><strong>{n.toLocaleString()}</strong></Link>
     })}</section>
-    <div className="grid gap-4 lg:grid-cols-2">{(['recent','alerts'] as const).map(k=><section key={k} className="rounded-xl border bg-white p-5"><h2 className="mb-3 font-bold">{k==='recent'?'Recent member ledger activity':'Security watch · failed administrative actions'}</h2>{error||!data?.[k]?<p>{isLoading?'Loading…':'Unavailable'}</p>:data[k].length? <ul className="divide-y">{data[k].map(r=><li key={r.id} className="flex flex-wrap justify-between gap-1 py-2 text-sm"><span>{r.entry_type||r.action} · {r.status}</span><time>{new Date((r.created_at||r.timestamp)!).toLocaleString()}</time></li>)}</ul>:<p>No matching records.</p>}</section>)}</div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="rounded-xl border bg-white p-5">
+        <h2 className="mb-3 font-bold">Recent member ledger activity</h2>
+        {error || !data ? <p>{isLoading ? 'Loading…' : 'Unavailable'}</p>
+          : data.recent === null ? <p>Unavailable</p>
+          : data.recent.length ? <ul className="divide-y">{data.recent.map(r=><li key={r.id} className="flex flex-wrap justify-between gap-1 py-2 text-sm"><span>{r.entry_type || r.action} · {r.status}</span><time>{new Date((r.created_at || r.timestamp)!).toLocaleString()}</time></li>)}</ul>
+          : <p>No recent member ledger activity.</p>}
+      </section>
+      <section className="rounded-xl border bg-white p-5">
+        <h2 className="mb-3 font-bold">Security watch · recent staff/support events</h2>
+        {error || !data ? <p>{isLoading ? 'Loading…' : 'Unavailable'}</p>
+          : data.alerts === null ? <p>Unavailable</p>
+          : data.alerts.length ? <ul className="divide-y">{data.alerts.map(event=><li key={event.id} className="flex flex-wrap justify-between gap-1 py-2 text-sm"><span>{event.kind} · {event.priority}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></li>)}</ul>
+          : <p>No recent staff/support events.</p>}
+      </section>
+    </div>
     </>:<p>Signed in as {role}. Institutional reports and financial controls require Super Admin access.</p>}
     <div className="flex flex-wrap gap-3">{(enabled?[['Member directory','members'],['Financial operations','transactions'],['Audit history','audit-logs']]:[]).concat(role && ['SUPER_ADMIN','ADMIN','OPERATIONS','SUPPORT'].includes(role)?[['Support inbox','support']]:[]).concat(role==='ADMIN'||enabled?[['AI training','ai-training'],['Notification queue','notification-queue'],['Automation health','automation']]:[],[['Role and permissions','roles'],['Security settings','security']]).map(([label,path])=><Link key={path} className="inline-flex items-center gap-3 rounded-lg bg-[#0504AA] px-4 py-3 text-sm font-medium text-white" to={'/admin/'+path}>{label}<ArrowUpRight size={16}/></Link>)}</div>
     </div></AdminLayout>
